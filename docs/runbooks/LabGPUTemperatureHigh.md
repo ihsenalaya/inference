@@ -1,16 +1,16 @@
 # LabGPUTemperatureHigh
 
-**Symptôme.** La température du GPU dépasse le seuil.
+**Symptôme.** La température du GPU dépasse 85 °C pendant 5 min avec le seuil par défaut.
 
-<!-- mots: throttling -->
+<!-- mots: alerte, runbook -->
 > **Mots à connaître**
-> - **Throttling / limite de puissance** : Watts maximum que le GPU peut consommer : 70 W par défaut sur notre T4, réglable de 60 à 70 W (`nvidia-smi -pl`). Quand il l'atteint, le GPU baisse sa fréquence (throttling).
+> - **Alerte / runbook** : Notification d'un problème / fiche qui dit quoi vérifier et quoi faire (`docs/runbooks/`).
 > - Tous les mots : [glossaire](../sre/GLOSSAIRE.md).
 <!-- /mots -->
 
 ## Vérifications
 
-- Dashboard 02 : température, puissance, throttling.
+- Dashboard 07, température, puissance et bridage.
 
 ## Leviers d'optimisation
 

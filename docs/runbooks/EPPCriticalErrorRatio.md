@@ -1,6 +1,6 @@
 # EPPCriticalErrorRatio
 
-**Symptôme.** Plus de 20 % des requêtes EPP échouent : chemin d'inférence dégradé.
+**Symptôme.** Le taux global d'erreurs EPP sur 5 min dépasse 20 % pendant 5 min.
 
 <!-- mots: epp -->
 > **Mots à connaître**
@@ -10,8 +10,8 @@
 
 ## Vérifications
 
-- Idem EPPHighErrorRatio.
+- Suivre [EPPHighErrorRatio](EPPHighErrorRatio.md).
 
 ## Leviers d'optimisation
 
-- Idem ; envisager un rollback du scénario.
+- Vérifier la chronologie du dernier changement de scénario avant d'envisager un retour en arrière.

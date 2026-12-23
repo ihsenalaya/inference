@@ -19,7 +19,7 @@ Deux éléments distincts :
 Istio n'est **pas** utilisé comme service mesh (réseau de proxys autour de chaque pod) : pas de sidecar (proxy ajouté à chaque pod), pas de mTLS automatique (chiffrement mutuel entre pods) (label `sidecar.istio.io/inject: false` sur les pods de la Gateway).
 
 ## Place dans l'architecture
-`LiteLLM -> Gateway (Envoy) -> EPP (ext_proc) -> pod vLLM`. La Gateway est dans le namespace `inference`, Service `inference-gateway-istio` (ClusterIP, port 80 ; l'annotation `networking.istio.io/service-type: ClusterIP` évite le LoadBalancer).
+LiteLLM transmet la requête à la Gateway Envoy. Envoy consulte l'EPP par `ext_proc`, reçoit l'adresse du pod choisi puis lui envoie directement la requête. La Gateway se trouve dans le namespace `inference`, avec le Service interne `inference-gateway-istio` sur le port 80.
 
 ## Relations
 - Reçoit les requêtes de LiteLLM (HTTP).
@@ -27,7 +27,7 @@ Istio n'est **pas** utilisé comme service mesh (réseau de proxys autour de cha
 - Exporte ses métriques à Prometheus (`:15090`, `/stats/prometheus`) et ses **access logs JSON** sur stdout (collectés par Alloy -> Loki).
 
 ## Configuration retenue (config : `gitops/platform/istiod/values.yaml`, `gitops/gateway/inference-gateway`)
-- Chart Helm `istiod` seul (le profil « minimal » n'existe que pour `istioctl` : le chart `istiod` suffit).
+- Le chart `istio-base` installe les CRD et le chart `istiod` fournit le plan de contrôle. Le dépôt des charts est `blob.istio.io` et les images viennent de `docker.io/istio` ([décision D-41](../DECISIONS.md)).
 - Variables de pilot : `SUPPORT_GATEWAY_API_INFERENCE_EXTENSION=true`, `ENABLE_GATEWAY_API_INFERENCE_EXTENSION=true`.
 - `meshConfig` : `accessLogFile: /dev/stdout`, `accessLogEncoding: JSON`, `proxyStatsMatcher` ouvert (`.*`), Prometheus merge activé.
 - **`DestinationRule` par modèle** (`gitops/serving/chart/templates/epp-tls.yaml`) : hôte `<modèle>-epp-service`, TLS `SIMPLE` avec `insecureSkipVerify: true`. Indispensable : l'EPP sert son gRPC en TLS auto-signé ; sans cette règle Envoy parle en clair -> `ext_proc_error_gRPC_error_14`, HTTP 500 (**observé**).
@@ -41,7 +41,7 @@ Aucune authentification des appelants au niveau de la Gateway ; pas de `PeerAuth
 Le **contenu intégral des requêtes et réponses** (prompts, tokens générés) transite en clair dans Envoy ; l'EPP en reçoit les en-têtes et le corps. Les access logs contiennent chemin, code, durées, upstream (pas le corps).
 
 ## Contribution à l'inférence
-Aiguillage : choix du modèle par le chemin (`/inference/<modèle>/...`), réécriture du chemin vers `/v1/...`, délégation du **choix du pod** à l'EPP. Ajoute une latence de quelques millisecondes (non isolée précisément : l'écart LiteLLM vs Gateway directe est de +25 à +50 ms au total, dont la part d'Istio est inconnue).
+Envoy identifie le modèle à partir du chemin `/inference/<modèle>/...`, réécrit le chemin vers `/v1/...` et délègue le choix du pod à l'EPP. Les écarts de 25 à 50 ms observés entre les cibles `litellm` et `gateway` concernent deux trajets qui passent tous deux par Istio. Pour estimer le coût combiné de la Gateway et du routage, comparer `gateway` et `direct` avec le même profil et un seul réplica ([banc de charge](bench.md)).
 
 ## Métriques à suivre
 `istio_requests_total{response_code}`, `istio_request_duration_milliseconds_bucket`, `envoy_cluster_upstream_rq_time_*`, `envoy_cluster_upstream_rq_timeout`. Logs : `{namespace="inference", container="istio-proxy"}` avec `response_code_details` (cause des erreurs).

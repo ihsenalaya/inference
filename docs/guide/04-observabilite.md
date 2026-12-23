@@ -27,7 +27,7 @@ Grafana les réunit dans des tableaux de bord. Ce chapitre dit où chaque chiffr
 Grafana (13.3.1) est le point d'entrée : datasources `Prometheus`, `Loki` et `Alertmanager`, 15 dashboards provisionnés depuis Git (9 « Lab » + 6 importés) (`lab.sh ui` -> http://localhost:3000).
 Il n'y a **pas de traces** (OpenTelemetry/Tempo non déployés).
 
-**Persistance :** les disques survivent à `lab.sh stop`, **pas** à `lab.sh down` (les mesures sont perdues). Avant une destruction : `./lab.sh snapshot-metrics` (non testé sur cluster) exporte l'historique des règles `lab:*` dans `results/`.
+**Persistance.** Les disques persistent après `lab.sh stop` et disparaissent avec `lab.sh down`. Avant la destruction, `./lab.sh snapshot-metrics` exporte par défaut les 12 dernières heures des séries `lab:*` et de certaines métriques DCGM, au pas d'une minute. Cette commande reste à tester sur cluster. Elle laisse de côté les séries `slo:*` et les journaux Loki.
 
 ## 2. D'où viennent les métriques (collecte)
 
@@ -47,7 +47,7 @@ Scrape : 15 s pour vLLM, l'EPP, LiteLLM, Envoy ; 30 s par défaut ailleurs.
 | cert-manager, Argo CD | ServiceMonitor / PodMonitor | | |
 | Kubernetes (kubelet, cAdvisor, kube-state-metrics, node-exporter) | inclus dans kube-prometheus-stack | | scheduler, controller-manager, etcd **désactivés** (plan de contrôle managé AKS) |
 
-Vérification en un coup d'oeil : Prometheus -> *Status -> Targets* (36 cibles `up` mesurées sur Azure) ; le test `lab.sh smoke` échoue si une cible `lab-*` est en erreur.
+Dans Prometheus, ouvrir *Status → Targets*. Sur Azure, 36 cibles `up` ont été observées. Quand le Service Prometheus est présent, `./lab.sh smoke` contrôle les cibles actives dont le groupe contient `lab-`. Une cible absente de cette liste demande une vérification distincte.
 
 ## 3. Les règles d'enregistrement `lab:*`
 
@@ -61,7 +61,7 @@ Des requêtes lourdes précalculées (`gitops/observability/config/templates/rul
 | `lab:generation_tokens:rate1m`, `lab:prompt_tokens:rate1m`, `lab:requests:rate1m` | débits |
 | `lab:requests_running`, `lab:requests_waiting`, `lab:kv_cache_usage:max`, `lab:preemptions:rate5m` | saturation |
 | `lab:prefix_cache_hit_ratio` | hits / requêtes du cache de préfixes |
-| `lab:tokens_per_second_per_gpu`, `lab:tokens_per_joule`, `lab:cost_per_million_tokens_usd`, `lab:gpu_idle_ratio` | efficacité et coût (prix horaire 0,526 $ codé dans `lab:gpu_hourly_price_usd`) |
+| `lab:tokens_per_second_per_gpu`, `lab:tokens_per_joule`, `lab:cost_per_million_tokens_usd`, `lab:gpu_idle_ratio` | efficacité et coût des nœuds GPU seuls. `lab:gpu_hourly_price_usd` vaut 0,526 par défaut et se règle via `gpuHourlyPrice` |
 | `lab:replica_load_gap`, `lab:epp_decision_seconds:p95`, `lab:litellm_overhead_seconds:p95` | routage et passerelles |
 | `lab:vllm_cpu_cores`, `lab:vllm_cpu_throttled_ratio`, `lab:gpu_capacity/allocatable/allocated/used` | CPU et allocation GPU (déployés et alimentés sur le cluster du 17/11 : `vllm_cpu_cores` de 0,16 à 0,36 coeur en charge) |
 | `slo:error_ratio:rate5m/30m/1h/6h`, `slo:error_budget`, `slo:burn_rate:5m/30m/1h/6h` | SLO par classe de charge : part de requêtes mauvaises, budget d'erreur et vitesse de consommation (`class` = classe, `sli` = `availability`, `ttft` ou `e2e`) ; fichier `templates/slo.yaml` |
@@ -78,19 +78,19 @@ Des requêtes lourdes précalculées (`gitops/observability/config/templates/rul
 | **05 - Logs** | une erreur apparaît | Loki : erreurs vLLM, événements Kubernetes, access logs Envoy |
 | **07 - Santé du GPU** | on veut savoir si le GPU est malade | coup d'œil vert/rouge, thermique, puissance, horloges, bridage décodé, erreurs ECC/XID/PCIe ([docs/gpu/03](../gpu/03-dashboards.md)) |
 | **08 - Efficacité et goulot du GPU** | on veut savoir s'il est saturé, par quoi, et à quel coût | méthode USE, MFU/MBU, énergie par token, coût d'inactivité, comparaison des GPU |
-| **06 - SLO par classe de charge** | on veut savoir si l'objectif est tenu | burn rate (1 h, 5 min, 6 h), part de requêtes mauvaises, budget consommé, goodput et latences par classe (interactive, rag, multiturn, batch) |
+| **06 - SLO par classe de charge** | comment évolue chaque indicateur ? | burn rate, erreurs, délais et débit respectant le TTFT côté LiteLLM. Le [goodput client](../sre/SLO.md) vérifie la réussite et tous les délais applicables à chaque requête |
 | llm-d (5 dashboards importés) | routage, saturation, cache KV | vue du scheduler llm-d v1.0.0 |
 | NVIDIA DCGM Exporter (12239) | santé du GPU | référence NVIDIA |
 
-Chaque panneau porte un titre, une unité et une **description** : ce qu'il mesure et quel levier d'optimisation il éclaire (survolez l'icône « i »).
+Les descriptions des panneaux précisent l'unité et l'interprétation. Sur le dashboard 06, le budget de disponibilité repose sur une moyenne de ratios de 5 min sans pondération par le trafic. La rétention de 7 jours ne permet pas de vérifier directement un objectif sur 30 jours avec ce seul Prometheus.
 
 ## 5. Recettes de lecture : du symptôme à la cause
 
-| Vous voyez... | Regardez... | Cause probable (vérifiée sur ce lab) |
+| Vous voyez... | Regardez... | Hypothèse à vérifier |
 |---|---|---|
-| TTFT élevé, ITL correct | dashboard 01 (prefill, file) ; `vllm:num_requests_waiting` | prefill lent (prompts longs, attention Triton) ou file d'attente |
+| TTFT élevé, ITL correct | dashboard 01, file et durée du prefill par modèle | vérifier si le temps se perd en file ou dans la lecture de prompts longs |
 | ITL élevé, TTFT correct | dashboard 02 (DRAM, puissance, throttling) | batch trop gros, GPU bridé |
-| File non vide, **moteur GPU actif à 80 %+** | dashboard 02 | **saturation de calcul** : c'est ce qui limite le T4 (observé pendant les sweeps) |
+| File non vide, moteur GPU actif | dashboards 02 et 08, activité DRAM, cache KV, puissance et horloges | le GPU peut être limité par le calcul, la bande passante ou la mémoire disponible. L'activité du moteur seule ne suffit pas à trancher |
 | File non vide, GPU peu actif | CPU de vLLM, LiteLLM, Envoy | goulot hors GPU (CPU, passerelle) |
 | `vllm:kv_cache_usage_perc` proche de 1, préemptions | dashboard 00 ligne 2 | mémoire KV saturée |
 | Hit ratio du cache de préfixes bas | `lab:prefix_cache_hit_ratio`, dashboards llm-d | charge sans préfixe commun, ou routage |
@@ -100,13 +100,13 @@ Chaque panneau porte un titre, une unité et une **description** : ce qu'il mesu
 | Un pod vLLM « Running 0/1 » longtemps | `kubectl logs ... -c main` | chargement/compilation (≈ 2,5 min mesurées) |
 
 **Piège d'interprétation** : `DCGM_FI_DEV_GPU_UTIL` est un **rapport cyclique** (« un noyau tournait pendant la période »), pas un taux de travail.
-Il peut afficher 100 % avec un GPU très sous-utilisé. Lire plutôt `DCGM_FI_PROF_GR_ENGINE_ACTIVE` (activité du moteur graphique) et `DCGM_FI_PROF_DRAM_ACTIVE` (bande passante mémoire).
+Il peut afficher 100 % avec une marge de débit. Croiser l'activité du moteur (`DCGM_FI_PROF_GR_ENGINE_ACTIVE`) et celle de l'interface mémoire (`DCGM_FI_PROF_DRAM_ACTIVE`) avec la file et le débit servi.
 Les compteurs fins `SM_ACTIVE`, `SM_OCCUPANCY`, `PIPE_TENSOR_ACTIVE` et `PIPE_FP16_ACTIVE` **sont exposés sur le T4** avec la configuration actuelle (observé le 17/11 sur un cluster installé de zéro : `SM_ACTIVE` 0,88 à 0,97, `PIPE_TENSOR_ACTIVE` 0,04 à 0,32 selon la charge).
 Une première série de mesures avait conclu le contraire ; l'explication probable (non vérifiable, ce cluster-là était détruit) est un exporteur resté sur l'ancienne liste de champs : l'opérateur ne surveille pas ce ConfigMap, il faut redémarrer le DaemonSet de l'exporteur. Exemple de lecture : [module 5 de la formation](../formation/05-lire-un-gpu.md).
 
 ## 6. Les métriques à suivre, par couche
 
-Catalogue complet généré depuis le cluster réel : [docs/METRIQUES.md](../METRIQUES.md) (183 métriques). Les essentielles :
+Le [catalogue du 16/11/2026](../METRIQUES.md) décrit les métriques du premier cluster. La séance du lendemain a ajouté des compteurs GPU. Vérifier la présence de chaque série sur le déploiement étudié.
 
 **vLLM** (préfixe `vllm:`, 70 familles) - santé du moteur
 - `num_requests_running`, `num_requests_waiting` (+ `_by_reason`) : batch et file.
@@ -114,10 +114,10 @@ Catalogue complet généré depuis le cluster réel : [docs/METRIQUES.md](../MET
 - `time_to_first_token_seconds`, `inter_token_latency_seconds`, `e2e_request_latency_seconds`, `request_queue_time_seconds`, `request_prefill_time_seconds`, `request_decode_time_seconds` (histogrammes `_bucket/_sum/_count`).
 - `prompt_tokens_total`, `generation_tokens_total` : débits. `request_success_total{finished_reason}`.
 - `prefix_cache_hits_total` / `prefix_cache_queries_total` : cache de préfixes.
-- `estimated_flops_per_gpu_total`, `estimated_read_bytes_per_gpu_total` : « destinés aux calculs de Model Flops Utilization » (texte d'aide de la métrique) : permettent de mesurer à quel point le GPU est exploité.
+- `estimated_flops_per_gpu_total`, `estimated_read_bytes_per_gpu_total` et `estimated_write_bytes_per_gpu_total` servent aux estimations MFU et MBU avec `--enable-mfu-metrics` (scénario `gpu-health`). Sur le 7B AWQ, le MBU estimé s'écarte fortement du calcul fondé sur les poids et le temps par token. Recouper avec `DRAM_ACTIVE` ([séance GPU, section 4](../gpu/07-resultats-seance.md)).
 - `iteration_tokens_total` : tokens par étape moteur (taille effective des batchs).
 - `admission_rejections_total` : requêtes refusées par une limite de file (si activée).
-- `vllm:corrupted_requests` : **absente** de cette version sans activation ; l'alerte `LabCorruptedRequests` ne peut donc pas se déclencher.
+- La règle `LabCorruptedRequests` lit `vllm:corrupted_requests_total`. Vérifier que le moteur expose cette série. Sans elle, l'alerte ne peut pas se déclencher.
 
 **EPP llm-d** (préfixes `llm_d_epp_`, `inference_extension_`, `inference_objective_`) - routage
 - `llm_d_epp_ready_endpoints` : pods prêts du pool (alerte `EPPNoReadyEndpoints`).
@@ -135,7 +135,7 @@ Catalogue complet généré depuis le cluster réel : [docs/METRIQUES.md](../MET
 **Envoy / Istio** : `istio_requests_total`, `istio_request_duration_milliseconds` (code de réponse, durée).
 
 **GPU (DCGM)** : `DCGM_FI_DEV_GPU_UTIL`, `_FB_USED`/`_FB_FREE` (MiB), `_POWER_USAGE` (W, plafond 70 W sur T4), `_GPU_TEMP`, `_TOTAL_ENERGY_CONSUMPTION` (mJ), `_CLOCK_THROTTLE_REASONS`, `_XID_ERRORS`, `_ECC_*`, `DCGM_FI_PROF_GR_ENGINE_ACTIVE`, `_SM_ACTIVE`, `_SM_OCCUPANCY`, `_PIPE_TENSOR_ACTIVE`, `_PIPE_FP16_ACTIVE`, `_DRAM_ACTIVE`, `_PCIE_TX/RX_BYTES`.
-Labels utiles (observé) : `pod`, `namespace`, `container`, `modelName`, `gpu`, `Hostname`.
+Labels utiles sur le déploiement du 17/11 avec dcgm-exporter 4.8.4 — `pod`, `namespace`, `container`, `modelName`, `gpu` et **`hostname` en minuscules**. Pour un XID, vérifier d'abord la collecte DCGM. Le dashboard 07 affiche aussi zéro si la série est absente.
 
 **KEDA / HPA** : `keda_scaler_metrics_value`, `kube_horizontalpodautoscaler_status_desired_replicas`, `kube_deployment_status_replicas_ready`.
 
@@ -143,8 +143,11 @@ Labels utiles (observé) : `pod`, `namespace`, `container`, `modelName`, `gpu`, 
 
 ## 7. Les alertes
 
-106 règles d'enregistrement (47 dans `rules.yaml`, dont 14 de santé et d'efficacité du GPU, + 59 pour les SLO dans `slo.yaml`) et 33 alertes (24 `lab-alerts`, 2 `LabSLOBurn*` dans `lab-slo`, 7 `lab-epp-alerts` importées de llm-d dans `files/epp-rules.yaml`). Les alertes de santé GPU sont décrites dans [docs/gpu/02-kpi.md](../gpu/02-kpi.md). Chaque alerte porte `severity`, `category` (`slo`, `saturation`, `gpu`, `cost`, `platform`), `component` et une `runbook_url` vers `docs/runbooks/<Alerte>.md` (symptôme, vérifications, leviers).
-Les seuils sont **larges par défaut** et à resserrer après mesure (`alertThresholds` dans les scénarios). Inhibition : une cible de scrape absente (`LabScrapeTargetMissing`) masque les alertes SLO du même `component`.
+Le lab déclare 106 règles d'enregistrement (47 dans `rules.yaml`, dont 14 de santé et d'efficacité GPU, et 59 pour les SLO) et 33 alertes (24 `lab-alerts`, 2 `LabSLOBurn*` et 7 `lab-epp-alerts`). Les [indicateurs de santé GPU](../gpu/02-kpi.md) détaillent les calculs. Chaque alerte porte les labels `severity`, `category`, `component` et une annotation `runbook_url` qui renvoie à sa fiche d'intervention.
+Les valeurs par défaut de `alertThresholds` peuvent être modifiées par scénario. [LabRequestsWaiting](../runbooks/LabRequestsWaiting.md) exige par défaut plus de quatre requêtes en file pour le même modèle à chaque évaluation pendant cinq minutes. Pour connaître le temps d'attente, regarder [LabQueueTimeHigh](../runbooks/LabQueueTimeHigh.md) et `lab:queue_seconds:p95`.
+
+**Limite de l'inhibition.** [LabScrapeTargetMissing](../runbooks/LabScrapeTargetMissing.md) porte `component=scrape`. Les alertes SLO portent `component=vllm` ou `component=litellm`. [Alertmanager](../services/alertmanager.md) exige des valeurs identiques pour les masquer. Lors d'une perte de collecte, vérifier les cibles avant de conclure à une dégradation du service.
+
 Des alertes sont réellement arrivées au récepteur pendant les tests Azure : `LabRequestsWaiting`, `LabGPUIdleCost`, `EPPNoReadyEndpoints` (au démarrage, avant que le modèle soit prêt : normal), et le 17/11 `LabSLOBurnSlow` (classe `rag`). Les anciennes alertes à seuil fixe `LabTTFTHigh`, `LabInterTokenLatencyHigh` et `LabErrorRateHigh` (arrivées au récepteur le 16/11) ont été **remplacées** par les alertes de burn rate par classe.
 
 Les **alertes de burn rate** (budget d'erreur SLO par classe de charge) sont en place : `LabSLOBurnFast` (page, 14,4x sur 1 h confirmé sur 5 min) et `LabSLOBurnSlow` (ticket, 6x sur 6 h confirmé sur 30 min) ; voir [module 4 de la formation](../formation/04-burn-rate-et-alertes.md) et [SLO.md](../sre/SLO.md).
@@ -161,5 +164,5 @@ Les **alertes de burn rate** (budget d'erreur SLO par classe de charge) sont en 
 
 ## 9. Annotations de bench
 
-`lab.sh bench` pose dans Grafana une annotation au début et à la fin de chaque run (profil, scénario, SHA Git, cible). Elles apparaissent sur tous les dashboards ; le dashboard 04 sert à comparer deux plages.
-Les résultats bruts (JSON `inference-perf`) sont dans `results/<date>-<scénario>-<profil>/` ; `tests/collect_baseline.py` les agrège en tableau ; `tests/check_panels.py` vérifie qu'aucun panneau n'est vide.
+`lab.sh bench` tente d'ajouter deux annotations dans Grafana. Celle du début indique le profil, le scénario, la révision Git locale et la cible. Celle de fin indique le profil. Ces repères encadrent le lancement et la collecte du Job, au-delà de la fenêtre d'envoi mesurée. Vérifier les avertissements du script si une annotation manque.
+Les résultats se trouvent dans `results/<date>-<scénario>-<profil>[-cible][-tag]/`. Le [banc de charge](../services/bench.md) décrit les trois chemins et le tunnel Prometheus sur **19090** requis pour l'analyse serveur. `tests/collect_baseline.py` agrège les mesures et `tests/check_panels.py` signale les panneaux Prometheus vides.

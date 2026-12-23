@@ -45,10 +45,12 @@ Scrapes anonymes en HTTP, sauf EPP et KServe (jeton `bearerTokenFile` du Service
 Des **séries numériques** (étiquettes + valeurs), jamais de contenu de requête. Attention aux étiquettes à forte cardinalité : LiteLLM expose `hashed_api_key`, `model_id`...
 
 ## Contribution à l'inférence
-Fournit les signaux pour décider : file d'attente, cache KV, latences, utilisation GPU. Sert aussi de **bus** : l'autoscaling KEDA et l'EPP (côté métriques de pods) en dépendent indirectement. Si Prometheus tombe, KEDA perd son signal (comportement à tester).
+Prometheus donne accès à la file d'attente, au cache KV, aux latences et à l'utilisation GPU. Dans les scénarios avec KEDA, le HPA dépend de la requête Prometheus pour ajuster les réplicas. L'[EPP](llm-d-epp.md) lit directement les métriques des pods vLLM pour ses décisions de routage.
+
+Pour consulter Prometheus, `./lab.sh ui` ouvre le port local 9090. Les scripts de mesure et d'essai d'alerte attendent le port **19090**. Laisser ouvert `kubectl -n monitoring port-forward svc/kps-prometheus 19090:9090` dans un autre terminal avec le contexte du cluster mesuré.
 
 ## Métriques à suivre sur Prometheus lui-même
-`up` (cibles), `prometheus_tsdb_head_series`, `prometheus_rule_evaluation_failures_total`, `scrape_duration_seconds`. 36 cibles `up` observées sur Azure ; alerte `LabScrapeTargetMissing`.
+`up` (cibles), `prometheus_tsdb_head_series`, `prometheus_rule_evaluation_failures_total`, `scrape_duration_seconds`. Sur Azure, 36 cibles `up` ont été observées. [LabScrapeTargetMissing](../runbooks/LabScrapeTargetMissing.md) surveille la disparition de certaines familles de séries. Chercher aussi les cibles présentes en échec avec `up == 0`.
 
 ## Pannes et diagnostic
 | Symptôme | Cause |

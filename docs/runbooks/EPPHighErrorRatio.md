@@ -1,6 +1,6 @@
 # EPPHighErrorRatio
 
-**Symptôme.** Plus de 5 % des requêtes traitées par l'EPP échouent.
+**Symptôme.** Le taux global d'erreurs EPP sur 5 min dépasse 5 % pendant 10 min.
 
 <!-- mots: epp, tls -->
 > **Mots à connaître**
@@ -11,9 +11,8 @@
 
 ## Vérifications
 
-- Logs de l'EPP : `kubectl -n inference logs deploy/<modèle>-kserve-router-scheduler`.
+- Identifier les pools concernés et consulter `kubectl -n inference logs deploy/<modèle>-kserve-router-scheduler`.
 
 ## Leviers d'optimisation
 
-- TLS Gateway -> EPP (DestinationRule).
-- Pods vLLM NotReady.
+- Vérifier la liaison TLS Gateway → EPP et les pods vLLM prêts.

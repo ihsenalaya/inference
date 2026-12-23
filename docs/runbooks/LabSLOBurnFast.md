@@ -1,6 +1,6 @@
 # LabSLOBurnFast
 
-**Symptôme.** Le budget d'erreur d'une classe de charge fond vite : 2 % du budget de 30 jours part en 1 h (burn rate > 14,4x, confirmé sur 5 min).
+**Symptôme.** Pour la même classe et le même indicateur, le burn rate dépasse 14,4 sur 1 h et sur 5 min. À trafic régulier, ce rythme consomme plus de 2 % du budget d'erreur de 30 jours en une heure.
 
 <!-- mots: ttft, cache kv, keda, burn rate, budget d'erreur, slo -->
 > **Mots à connaître**
@@ -22,6 +22,6 @@
 
 ## Leviers d'optimisation
 
-- Surcharge : ajouter un réplica (`lab.sh gpu-scale 2`), limiter le débit de la classe (rpm/tpm LiteLLM), activer KEDA.
-- Classe RAG : prefill de prompts longs, modèle plus petit ou prompts plus courts.
-- Ne pas relever le seuil du SLO pour faire taire l'alerte : décider d'abord si l'objectif est le bon.
+- En cas de surcharge, limiter le débit de la classe dans LiteLLM. Vérifier les GPU disponibles et le scénario avant de demander un réplica. [KEDA](../services/keda.md) ajuste le nombre de pods sur les nœuds existants.
+- Pour la classe RAG, mesurer le prefill et tester des prompts plus courts ou un modèle plus petit.
+- Avant de modifier le SLO, vérifier que l'objectif correspond encore à l'usage.

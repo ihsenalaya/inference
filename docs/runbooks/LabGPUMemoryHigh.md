@@ -1,18 +1,18 @@
 # LabGPUMemoryHigh
 
-**Symptôme.** La mémoire du GPU approche de la limite : risque d'OOM CUDA.
+**Symptôme.** La mémoire utilisée dépasse 95 % du total utilisé et libre pendant 5 min avec le seuil par défaut.
 
-<!-- mots: alerte, runbook -->
+<!-- mots: cache kv, vram -->
 > **Mots à connaître**
-> - **Alerte / runbook** : Notification d'un problème / fiche qui dit quoi vérifier et quoi faire (`docs/runbooks/`).
+> - **Cache KV** : Mémoire où le modèle garde ce qu'il a déjà « compris » du texte, pour ne pas le refaire à chaque token. Il vit dans la mémoire du GPU.
+> - **GPU / VRAM** : Le processeur de calcul (ici un NVIDIA T4) et sa mémoire (16 Go). Le modèle et le cache KV doivent y tenir.
 > - Tous les mots : [glossaire](../sre/GLOSSAIRE.md).
 <!-- /mots -->
 
 ## Vérifications
 
-- Dashboard 02 : mémoire par pod.
+- Comparer la VRAM sur le dashboard 02 et l'occupation du cache KV sur le dashboard 00. vLLM préalloue une grande partie de la VRAM dès le démarrage.
 
 ## Leviers d'optimisation
 
-- Réduire `gpu-memory-utilization` ou `max-model-len`.
-- Scénario gpu-sharing : revoir la répartition des parts.
+- Rechercher une erreur CUDA ou une hausse inhabituelle de la mémoire. Évaluer une baisse de `gpu-memory-utilization` en vérifiant que le cache KV reste suffisant.

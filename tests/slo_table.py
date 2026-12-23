@@ -1,18 +1,38 @@
 #!/usr/bin/env python3
-"""Tableau Markdown « mesures par classe » à partir des goodput.json / server_window.json des runs de classe.
-Usage : tests/slo_table.py <scénario> [tag]   ex. tests/slo_table.py baseline-7b   (dossiers results/*-<scénario>-<profil>-class[-tag])"""
-import glob, json, pathlib, sys
-scen = sys.argv[1]; tag = f"-{sys.argv[2]}" if len(sys.argv) > 2 else ""
-rows = [("interactive", "interactive"), ("rag", "long-prompt"), ("multiturn", "multi-turn"), ("batch", "batch")]
-print("| Classe | Run | Requêtes | Échecs | Part bonne | Objectif | Goodput req/s | Goodput tok/s | TTFT p50 / p95 (client) | TPOT p50 | Durée p95 (client) | GPU util | KV max |")
+"""Tableau Markdown des mesures client et GPU d'une classe, sans verdict sur les SLO serveur.
+
+Usage : python3 tests/slo_table.py <scénario> [tag]
+Le RAG nominal du 7B porte le tag « nominal ». Les autres essais de classe sont sans tag.
+"""
+import json
+import pathlib
+import sys
+
+
+def nombre(value, precision=3):
+    return "n/d" if value is None else f"{value:.{precision}g}"
+
+
+def ligne(d):
+    g = json.loads((d / "goodput.json").read_text(encoding="utf-8"))
+    server = d / "server_window.json"
+    s = json.loads(server.read_text(encoding="utf-8")) if server.exists() else {}
+    ratio = g["good_ratio"]
+    part = f"{ratio * 100:.1f} %" if ratio is not None else "n/d"
+    # Une requête peut dépasser les deux seuils. Seul good_ratio mesure leur respect conjoint.
+    ttft = g["bad_ttft"] if g["slo"]["ttft_le"] is not None else "—"
+    return (
+        f"| {g['class']} | `{d.name}` | {g['requests']} | {g['errors']} | {ttft} / {g['bad_e2e']} | "
+        f"{part} | {g['goodput_req_s']} | {g['goodput_tok_s']} | "
+        f"{nombre(g['ttft_p50'])} / {nombre(g['ttft_p95'])} s | {nombre(g['tpot_p50'])} s | "
+        f"{nombre(g['e2e_p95'], 4)} s | {s.get('gpu_util', 'n/d')} | {s.get('kv_usage', 'n/d')} |"
+    )
+
+
+scen = sys.argv[1]
+tag = f"-{sys.argv[2]}" if len(sys.argv) > 2 else ""
+print("| Classe | Run | Envois | Échecs | Hors délai TTFT / durée | Conformes côté client | Goodput req/s | Goodput tok/s | TTFT p50 / p95 | TPOT p50 | Durée p95 | GPU util (%) | KV max (fraction) |")
 print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
-for cls, prof in rows:
-    for d in sorted(glob.glob(f"results/*-{scen}-{prof}-class{tag}")):
-        d = pathlib.Path(d)
-        if not (d / "goodput.json").exists():
-            continue
-        g = json.load(open(d / "goodput.json")); s = json.load(open(d / "server_window.json")) if (d / "server_window.json").exists() else {}
-        obj = g["slo"].get("ttft_objective") or g["slo"].get("e2e_objective")
-        ok = "oui" if g["good_ratio"] is not None and g["good_ratio"] >= obj else "**non**"
-        print(f"| {cls} | `{d.name}` | {g['requests']} | {g['errors']} | {g['good_ratio']*100:.1f} % | {obj*100:.0f} % ({ok}) | {g['goodput_req_s']} | {g['goodput_tok_s']} | "
-              f"{g['ttft_p50']:.3g} / {g['ttft_p95']:.3g} s | {g['tpot_p50']:.3g} s | {g['e2e_p95']:.3g} s | {s.get('gpu_util','n/a')} | {s.get('kv_usage','n/a')} |")
+for prof in ("interactive", "long-prompt", "multi-turn", "batch"):
+    for path in sorted(pathlib.Path("results").glob(f"*-{scen}-{prof}-class{tag}/goodput.json")):
+        print(ligne(path.parent))

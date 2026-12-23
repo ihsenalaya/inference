@@ -1,6 +1,6 @@
 # LabPreemptions
 
-**Symptôme.** vLLM évince des requêtes faute de place dans le cache KV.
+**Symptôme.** Le taux de préemptions vLLM du modèle, calculé sur 5 min, reste supérieur à 0,1 par seconde pendant 5 min avec le seuil par défaut.
 
 <!-- mots: cache kv -->
 > **Mots à connaître**
@@ -14,5 +14,5 @@
 
 ## Leviers d'optimisation
 
-- Mêmes leviers que LabKVCacheSaturated.
-- Limiter la concurrence côté LiteLLM (rpm/tpm de l'équipe).
+- Suivre [LabKVCacheSaturated](LabKVCacheSaturated.md).
+- Tester une limite de débit par équipe dans LiteLLM. Les quotas de requêtes ou de tokens par minute régulent les arrivées sans plafonner directement la concurrence.

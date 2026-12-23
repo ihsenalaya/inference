@@ -4,7 +4,7 @@
 
 <!-- mots: cold start, pod, taint, daemonset, digest d'image -->
 > **Mots à connaître**
-> - **Cold start** : Délai entre « on demande un GPU / un pod » et « il répond ». Ici : **721 s** pour un nœud GPU, **~3,5 min** pour changer de modèle (observé).
+> - **Cold start** : Délai de démarrage à froid. Sur le 1,5B, 721 s se sont écoulées entre la création du nœud GPU et le passage du pod vLLM à `Ready`.
 > - **Pod** : La plus petite unité qui tourne : un ou plusieurs conteneurs. Un pod vLLM = un modèle sur un GPU.
 > - **Taint / toleration** : « Chasse-pods » posé sur le nœud GPU (`sku=gpu`) / autorisation pour les pods qui doivent y aller.
 > - **Deployment / DaemonSet / Job** : Programme à N copies / une copie par nœud / tâche qui se termine (un bench).
@@ -34,5 +34,5 @@ Pull anonyme depuis Docker Hub. Aucune donnée.
 Réduit le temps de **cold start** : **-214 s mesurés** (215 s -> 1 s) sur un nœud neuf, et le coût associé d'un nœud GPU facturé mais inutile pendant ce temps (~0,03 $ par démarrage, calcul).
 
 ## Limites connues
-- Un changement d'image dans le scénario exige de **mettre à jour aussi** `prepull.yaml` (sinon le pré-tirage tire l'ancienne image : le test statique le signale).
+- Le test statique compare l'image pré-tirée à l'image **par défaut** du chart. Une surcharge dans un scénario, par exemple vLLM v0.23.0 pour [`attn-v0-23`](../sre/EXPERIENCE-V1.md), n'est pas couverte. Le premier démarrage de cette version peut inclure le téléchargement de l'image.
 - Docker Hub peut limiter les pulls anonymes ; non rencontré.

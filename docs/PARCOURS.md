@@ -10,7 +10,7 @@
 > - **vLLM** : Le programme qui charge le modèle sur le GPU et répond aux requêtes. Le « moteur ».
 > - **SLI** : L'indicateur mesuré (par exemple : part de requêtes avec un TTFT ≤ 5 s).
 > - **SLO** : Un objectif chiffré de qualité de service, par exemple « 95 % des réponses commencent en moins de 5 s ».
-> - **GPU_UTIL** : Part du temps où *au moins un* calcul tournait. **100 % ne veut pas dire saturé** (observé : le même GPU passe de 284 à 933 tokens/s à `GPU_UTIL` constant ou plus bas).
+> - **GPU_UTIL** : Part du temps où au moins un calcul tournait sur le GPU. À 100 %, il faut encore examiner le débit et la file d'attente pour juger la saturation.
 > - **Méthode USE** : Pour chaque ressource, on regarde l'Utilisation (est-elle occupée ?), la Saturation (y a-t-il de la file ?) et les Erreurs.
 > - Tous les mots : [glossaire](sre/GLOSSAIRE.md).
 <!-- /mots -->
@@ -62,7 +62,7 @@ Les modules 1 à 4 de la [formation](formation/README.md), dans l'ordre. Chacun 
 4. [Résultats de la séance GPU](gpu/07-resultats-seance.md) : **lisez seulement les sections 4, 5 et 6** (decode contre prefill, escalier de charge, limite de puissance). Les autres sont de la référence.
 5. Pour plus tard : [01 - Les signaux du GPU](gpu/01-signaux-du-gpu.md) (chaque compteur expliqué) et [02 - KPI](gpu/02-kpi.md).
 
-*Vous avez réussi si* vous pouvez, devant ces trois chiffres (`GPU_UTIL` 100 %, `SM_ACTIVE` 0,45, `DRAM_ACTIVE` 0,10, file vide), dire si le GPU est saturé, et quel levier vous essaieriez ensuite selon le goulot.
+*Vous avez réussi si* vous savez expliquer pourquoi `GPU_UTIL` à 100 %, `SM_ACTIVE` à 0,45, `DRAM_ACTIVE` à 0,10 et une file vide laissent la question de la capacité ouverte. Quelle évolution du débit servi et de la latence chercheriez-vous au palier de charge suivant ?
 
 ### Étape 4 : exploiter, à la demande (au fil des besoins)
 
@@ -82,15 +82,15 @@ Les modules 1 à 4 de la [formation](formation/README.md), dans l'ordre. Chacun 
 
 **Règles pour rester crédible**
 
-- Parlez de ce que **vous avez fait et mesuré** (« j'ai mesuré 3,06 tokens par joule à saturation contre 1,03 à 0,5 req/s »), pas de ce que l'outil sait faire.
-- Dites les limites : un seul GPU, un run par mesure, pas de production, pas de BCM, de Slurm, de MIG ni de NVLink (le chapitre 06 en donne la liste).
-- Montrez **une erreur corrigée** : par exemple « l'estimation MBU de vLLM était 7 fois trop basse, je l'ai recoupée avec un calcul » ou « le label `hostname` vide dans les alertes, trouvé grâce à une alerte réelle ». Cela prouve que vous vérifiez au lieu de recopier.
+- Distinguez les essais que vous avez conduits des archives que vous avez analysées. Un exemple vérifiable dans [les résultats du 7B](../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json) est la différence entre les 60 réponses obtenues et les 53 qui ont respecté les deux délais côté client.
+- Pour la séance GPU, précisez qu'il y avait un seul T4 et un essai par réglage. Le rendement en tokens par joule reste une estimation, car le débit et la puissance ont été calculés sur des périodes différentes. Le chapitre 06 délimite les compétences exercées.
+- Montrez **une erreur corrigée**. Lors de l'injection d'un XID de test, le nom du nœud manquait dans l'alerte reçue. Le rapprochement avec les métriques a révélé que le label s'écrivait `hostname` en minuscules ([D-43](DECISIONS.md)).
 - Le chapitre 06 ne dit **rien** sur votre situation personnelle (certification, poste) : c'est à vous de faire le lien avec votre parcours.
 
 ## Comment lire un document du dépôt
 
 1. Lisez **« En une phrase »** et la boîte « Mots à connaître ».
-2. Repérez les marques de fiabilité : **(observé)** = vu sur le cluster, **(config)** = écrit dans le dépôt, **(doc)** = documentation officielle, **(calcul)** = déduit, **(non vérifié)** = plausible seulement. Fiez-vous d'abord aux deux premières.
+2. Repérez ce que chaque source établit. **(Observé)** décrit un essai daté, **(config)** ce que le dépôt demande de déployer, **(doc)** une référence externe, **(calcul)** une déduction et **(non vérifié)** une hypothèse. Avant de généraliser un chiffre, vérifiez le modèle, le chemin de la requête et la période de mesure.
 3. Parcourez les titres de section, **sautez** ce qui est tableau de référence au premier passage.
 4. Faites l'exercice final **sans regarder la vérification**, puis comparez.
 
@@ -98,4 +98,4 @@ Les modules 1 à 4 de la [formation](formation/README.md), dans l'ordre. Chacun 
 
 - Le détail de **Terraform, Argo CD et des fiches de services** : utile pour reproduire le lab, pas pour comprendre l'inférence.
 - Les 183 métriques ([METRIQUES](METRIQUES.md)), le [RUNBOOK](RUNBOOK.md) et les [captures brutes](reference/README.md) : à ouvrir pour vérifier un détail.
-- Le cluster est **détruit** : vous ne pouvez pas rejouer les mesures sans le redéployer, mais les sorties brutes sont conservées dans `results/session-gpu-2026-11-17/`.
+- Les clusters des séances ont été détruits. Les [mesures archivées](reference/README.md) restent consultables hors ligne. Une nouvelle mesure sur T4 demande un déploiement.

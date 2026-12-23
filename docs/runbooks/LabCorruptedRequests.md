@@ -1,6 +1,6 @@
 # LabCorruptedRequests
 
-**Symptôme.** vLLM détecte des NaN dans les logits : sortie corrompue.
+**Symptôme.** Le compteur `vllm:corrupted_requests_total` a augmenté sur les 10 dernières minutes.
 
 <!-- mots: alerte, runbook -->
 > **Mots à connaître**
@@ -10,9 +10,9 @@
 
 ## Vérifications
 
-- Modèle concerné ; test de bon sens B5 (T=0 et T=0.7).
+- Vérifier que le moteur expose cette série. Son absence sur la configuration de référence rend cette alerte inopérante.
+- Vérifier le modèle concerné et les sorties aux températures 0 et 0,7. Le test de fumée ne valide pas la qualité des réponses.
 
 ## Leviers d'optimisation
 
-- float16 instable (ex. Gemma 3) : changer de modèle.
-- Passer en `--dtype float32` pour diagnostiquer (hors budget mémoire du T4).
+- Comparer avec une configuration connue du même modèle. Si la précision FP16 est en cause, tester un modèle compatible avec le T4 et sa mémoire disponible.

@@ -8,7 +8,7 @@
 > - **TPOT** : *Time Per Output Token* : durée moyenne entre deux tokens de la réponse. C'est la « fluidité » du texte qui s'affiche.
 > - **Percentile (p50, p95, p99)** : p95 = 95 % des requêtes vont plus vite que cette valeur. Le p50 est la médiane. Le p95 montre les cas lents.
 > - **Saturation / plateau** : Point où le serveur ne peut plus servir davantage : le débit n'augmente plus et la file grossit.
-> - **Cold start** : Délai entre « on demande un GPU / un pod » et « il répond ». Ici : **721 s** pour un nœud GPU, **~3,5 min** pour changer de modèle (observé).
+> - **Cold start** : Délai de démarrage à froid. Sur le 1,5B, 721 s se sont écoulées entre la création du nœud GPU et le passage du pod vLLM à `Ready`.
 > - **Cache KV** : Mémoire où le modèle garde ce qu'il a déjà « compris » du texte, pour ne pas le refaire à chaque token. Il vit dans la mémoire du GPU.
 > - Tous les mots : [glossaire](sre/GLOSSAIRE.md).
 <!-- /mots -->
@@ -47,14 +47,11 @@ Cannot use FA version 2 is not supported due to FA2 is only supported on devices
 Using MarlinLinearKernel for AutoAWQMarlinLinearMethod
 ```
 
-- Le T4 (sm_75) n'a que `TRITON_ATTN` ou `FLEX_ATTENTION` : FlashAttention exige sm_80+, FlashInfer est bridé à sm_80+.
-- Depuis Triton 3.3 ces noyaux n'utilisent plus les tensor cores sur Turing (issue vllm #60821).
-- La PR #55380 (« Restore flashinfer support for SM75 ») est **encore ouverte** (non fusionnée) et absente de v0.32.0 comme de v0.33.0rc3 :
-  il n'existe pas de release qui la contienne. La PR #61015 (avertissement) est aussi ouverte.
+- Dans cette image sur T4 (sm_75), les journaux citent `TRITON_ATTN` et `FLEX_ATTENTION` comme candidats et signalent que FlashAttention 2 exige sm_80 ou plus.
+- La baisse d'utilisation des tensor cores par certains noyaux Triton sur Turing est une piste pour expliquer les délais de prefill (issue vLLM #60821). Ces journaux ne suffisent pas à attribuer les latences à un noyau précis.
+- Lors du relevé de novembre, la PR #55380 (« Restore flashinfer support for SM75 ») restait ouverte et son correctif était absent de v0.32.0 et de v0.33.0rc3.
 - `--max-model-len 4096` est conservé pour la base. L'image `llm-d-cuda:v0.9.0` fournie par KServe est compilée sans sm_75 : non utilisable (D-03).
-- **Expérience A/B décrite (non exécutée)** : même scénario avec (A) `vllm/vllm-openai:v0.32.0` (base) et (B) une image construite depuis la branche de la PR #55380
-  (ou une version ultérieure qui l'intègre), profil `long-prompt` puis `sweep`. Critère : TTFT p50 du profil `long-prompt` (base : **102 s**, collapse) et
-  débit de prefill. Un fork communautaire n'est pas utilisé sans accord (règle 10).
+- **Expérience envisagée en novembre.** La première piste était de tester une image intégrant cette PR, sous réserve d'accord pour un fork. Le [protocole V1 du 23/12](sre/EXPERIENCE-V1.md), préparé et encore à exécuter, compare plutôt deux images publiées, v0.32.0 et v0.23.0. Il vise le RAG à 0,1 req/s. Les 102 s de TTFT médian du §5 proviennent d'une surcharge à 0,5 req/s.
 
 ## 3. Cold start (déploiement depuis zéro)
 
@@ -64,7 +61,7 @@ mesuré sur la seconde installation (après `down`), 1 nœud T4, modèle `qwen-7
 | Phase | Durée |
 |---|---|
 | `terraform apply` (groupe de ressources, AKS, pool GPU, Argo CD, secrets, application racine) | 575 s (AKS 5 min 00, pool GPU 1 min 54) |
-| Convergence Argo CD des 19 applications de l'époque (20 aujourd'hui, jusqu'à tout Synced/Healthy) | ~10 min 30 |
+| Convergence Argo CD des 19 applications de cette installation, jusqu'à l'état Synced/Healthy | ~10 min 30 |
 | Pods prêts (driver, modèle, vLLM) | à 03:51:41 |
 | **Total `lab.sh up` jusqu'à `smoke` 9/9 vert** | **28 min 46 s** |
 
@@ -74,7 +71,7 @@ Détail du cold start GPU (nœud GPU créé -> vLLM prêt), lu dans les objets K
 Étape                                              Durée
 nœud GPU créé -> driver NVIDIA démarré (attente Argo CD + GPU Operator)    590 s
 installation du driver (compilation des modules noyau)                  191 s
-nœud GPU créé -> GPU annoncé (nvidia.com/gpu)                           804 s
+nœud GPU créé -> disponibilité estimée du GPU (validateur CUDA)         804 s
 pod vLLM planifié -> modèle téléchargé (storage-initializer)             41 s
 modèle téléchargé -> conteneur vLLM démarré (pull image ~9 Go)          215 s
 conteneur démarré -> Ready (chargement + compilation + graphes CUDA)    154 s
@@ -96,14 +93,14 @@ Lecture :
 
 ### 3 bis. Même mesure sur le second cluster (17/11/2026), après les deux améliorations
 
-GPU Operator en vague 1 et pré-tirage de l'image, modèle 1,5B FP16 (le modèle n'est pas le même : seuls les deux premiers écarts sont attribuables aux changements) :
+La seconde configuration associe GPU Operator en vague 1, pré-tirage de l'image et modèle 1,5B FP16. Les deux premiers écarts concordent avec les optimisations. La comparaison globale mélange aussi les tailles de modèle et les conditions de démarrage.
 
 | Étape | 16/11 (7B) | 17/11 (1,5B) |
 |---|---|---|
 | Nœud GPU créé -> driver NVIDIA démarré | 590 s | **317 s** |
 | Modèle téléchargé -> conteneur vLLM démarré (pull de l'image) | 215 s | **1 s** |
 | Nœud GPU créé -> vLLM Ready | 1 228 s | **721 s** |
-| Début de Terraform -> pod vLLM prêt | 28 min 46 s | **18 min 55 s** |
+| Début de Terraform → fin du smoke en A, pod vLLM prêt en B (bornes distinctes) | 28 min 46 s | **18 min 55 s** |
 
 Détail, calculs et réserves : [module 6 de la formation](formation/06-demarrage-a-froid.md).
 
@@ -120,7 +117,9 @@ La mémoire utilisée dépend surtout de `gpu-memory-utilization`, pas du modèl
 
 Charge : `inference-perf` v0.7.0 depuis le pool système, via LiteLLM (clé virtuelle `lab-bench`) sauf mention « gateway » (Gateway Istio directe).
 Profils synthétiques : prompts 128-1024 tokens (moyenne 512), sorties 64-256 (moyenne 128) ; `shared-prefix` : 4 préfixes de 1024 tokens x 16 utilisateurs ;
-`long-prompt` : 2000-3500 tokens. « $/M tokens » = (nombre de GPU x 0,526 $/h) / (tokens de sortie/s x 3600) x 1e6, hors nœud système ; « tokens/J » = tokens de sortie par joule GPU (DCGM).
+`long-prompt` : 2 000 à 3 500 tokens. Le coût indicatif par million de tokens de sortie vaut (nombre de GPU × 0,526 $/h) / (tokens de sortie/s × 3 600) × 10⁶, hors nœud système. Les tokens/J sont estimés à partir du débit et de la puissance GPU moyenne (DCGM).
+
+[`tests/collect_baseline.py`](../tests/collect_baseline.py) lit le résumé complet des essais. Le débit en req/s correspond aux réponses réussies sur la durée du test et les latences aux succès. Pour comparer des paliers, lire leurs résultats séparément. La [mesure du goodput](sre/SLO.md) utilise une autre fenêtre et tient compte des délais fixés par classe.
 
 | Scénario | Profil | Cible | TTFT p50 (s) | TTFT p95 (s) | TPOT p50 (s) | TPOT p95 (s) | tok/s sortie | req/s | erreurs | GPU | $/M tokens | tokens/J | hit cache préfixes | W moyen | run |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -165,12 +164,9 @@ Profils synthétiques : prompts 128-1024 tokens (moyenne 512), sorties 64-256 (m
 
 
 Lecture :
-- **7B AWQ** : saturation entre 1,5 et 2 req/s (≈ 210-220 tokens/s de sortie). Sous SLO « TTFT p95 < 5 s », le débit maximal est **≈ 2 req/s** (palier 2 : p95 4,2 s).
-  À 3 req/s la file explose (TTFT p50 19 s) ; à 4 req/s, 345 requêtes sur 360 échouent (voir anomalie 2).
-- **1,5B FP16** : plateau à ≈ 5 req/s (≈ 750 tokens/s). Sous SLO « TTFT p95 < 5 s » : **≈ 4 req/s** (palier 4 : p95 5,6 s, légèrement au-dessus) ; le palier 8 est déjà saturé (p95 15 s).
-  Le premier palier (2 req/s) est en échec total : il tombe pendant le redémarrage de LiteLLM après le changement de scénario (artefact, pas une mesure).
-- Pendant les sweeps : utilisation GPU moyenne 71 % (7B) et 77 % (1,5B), **activité du moteur graphique 78-84 %**, activité DRAM seulement **16-22 %**, CPU vLLM ≤ 1,1 coeur :
-  le goulot est le **calcul** (noyaux sans tensor cores), pas la bande passante mémoire ni le CPU.
+- **7B AWQ.** Le palier à **2 req/s demandées** est le dernier avec un TTFT p95 inférieur à 5 s. Le banc mesure **1,47 succès/s** pour ce palier, en incluant la fin des réponses. À 3 req/s demandées, le débit servi monte à peine (1,54) et le TTFT p95 atteint 39,19 s. Au dernier palier, 345 requêtes sur 360 échouent.
+- **1,5B FP16.** Le débit servi plafonne vers 5 req/s (environ 750 tokens/s). Le [palier à 4 req/s](../results/2026-11-17-small-fp16-sweep/stage_1_lifecycle_metrics.json) dépasse le seuil de 5 s (TTFT p95 de **5,59 s**, 10 échecs et 3,50 succès/s). Le premier palier coïncide avec le redémarrage de LiteLLM et échoue entièrement. **Ce balayage ne détermine donc pas la capacité sous 5 s.** L'essai `steady` à 3 req/s a donné 2,97 succès/s et un TTFT p95 de 0,463 s dans d'autres conditions.
+- Pendant les balayages, l'activité du moteur graphique atteint 78 à 84 %, celle de la DRAM 16 à 22 %, et vLLM utilise au plus 1,1 cœur selon les relevés. Ces moyennes suggèrent d'étudier le calcul sur le GPU. Elles ne permettent pas d'identifier à elles seules le noyau limitant.
 
 ## 6. Surcoût de LiteLLM et de la Gateway
 
@@ -179,8 +175,9 @@ Lecture :
 | 7B AWQ, 1 req/s, 3 min | 0,628 s | 0,578 s | **+50 ms** | 146 / 140 |
 | 1,5B FP16, 3 req/s, 5 min / 3 min | 0,226 s | 0,201 s | **+25 ms** | 436 / 423 |
 
-Le TPOT client est plus faible via LiteLLM (explication probable, non vérifiée : regroupement des chunks SSE) : à lire avec prudence. LiteLLM consomme ~1 Gio au repos (OOM à 1,25 Gio sous 300+ flux, anomalie 3).
-Le surcoût de la Gateway Istio elle-même n'est pas isolé (l'écart Gateway/direct vLLM nécessiterait un accès par IP de pod) ; sa latence p95 est visible dans le dashboard 01.
+Les écarts de 50 et 25 ms portent sur un seul essai par trajet. Le 1,5B a même été mesuré sur des durées différentes. Pour estimer le surcoût propre à LiteLLM, répéter sur des durées et échauffements identiques. Le TPOT client plus faible via LiteLLM pourrait venir du regroupement des événements SSE, sans confirmation. LiteLLM consomme environ 1 Gio au repos (anomalie 3).
+
+Le trajet `gateway` passe encore par Istio et le routeur. Le trajet `direct` désormais disponible vise le service de vLLM. Ce tableau ne mesure pas le surcoût d'Istio seul.
 
 ## 7. KEDA (`baseline-7b-keda`, 1 à 2 réplicas, 2 nœuds T4)
 
@@ -194,11 +191,12 @@ Profil `burst` (1 req/s pendant 60 s, puis 4 req/s pendant 240 s, puis 1 req/s).
 | 01:00:13 | modèle téléchargé sur le 2e nœud (40 s) | |
 | 01:03:44 | image vLLM (9 Go) tirée sur ce nœud pour la 1re fois (3 min 31) | |
 | **01:06:20** | **2e pod Ready** (chargement + compilation 2 min 36) | **+6 min 51 après la décision** |
-| **01:06:30** | **premier token servi par le nouveau réplica** | +10 s après Ready |
-| 01:09:15 | retour à 1 réplica (« All metrics below target », cooldown 300 s) | |
+| **01:06:30** | Le script détecte au moins deux séries avec `vllm:request_success_total > 0` | +10 s après Ready |
+| 01:09:15 | retour à 1 réplica (« All metrics below target ») | |
 
-Le délai de décision est court (polling 15 s) ; **le pod Ready est lent** (près de 7 min dont 3,5 min de pull d'image sur un nœud neuf). Avec l'image déjà présente, le délai serait ~3,3 min.
-D'où : pas de scale-to-zero (piège F2) et fenêtre de scale-down de 5 min. KEDA, l'HPA et le ScaledObject sont créés par KServe (`spec.scaling.keda`).
+Les deux nœuds étaient déjà présents. Le téléchargement de l'image représente 3 min 31 s sur les 6 min 51 s entre la décision et le pod prêt. Le [script de suivi](../tests/keda_timeline.sh) compte les séries positives du namespace sans les regrouper par pod. Son message « premier token » ne permet donc ni d'identifier le réplica ni de dater son premier token.
+
+Argo CD déploie [KEDA](services/keda.md). KServe crée le `ScaledObject` et KEDA crée le HPA qui ajuste le nombre de réplicas. Le [scénario](../gitops/scenarios/baseline-7b-keda.yaml) conserve au moins un réplica. Pour comprendre le retour de deux à un, consulter les événements du HPA. Le seul paramètre `cooldownPeriod: 300` ne suffit pas à en déduire le délai.
 
 ## 8. Routage (2 réplicas, `shared-prefix`, 2 req/s, 5 min)
 
@@ -207,23 +205,22 @@ D'où : pas de scale-to-zero (piège F2) et fenêtre de scale-down de 5 min. KED
 | profil par défaut (affinité de préfixes + `token-load-scorer`) | 0,137 s | 0,311 s | 97,9 % / 98,1 % | 277 / 299 |
 | charge seule (`token-load-scorer`) | 0,142 s | 0,322 s | 96,4 % / 95,4 % | 304 / 311 |
 
-Avec 4 préfixes qui tiennent dans le cache des deux pods, l'affinité de préfixes n'apporte presque rien (**+2,5 points de hit ratio**, TTFT identique).
+Avec quatre préfixes qui tiennent en cache sur les deux pods, la médiane de TTFT diffère de 5 ms. Le taux de succès du cache augmente de 1,5 point sur le pod A et de 2,7 points sur le pod B. Une seule paire d'essais ne permet pas de confirmer un gain de latence.
 Les scorers `prefix-cache-scorer` / `load-aware-scorer` du prompt n'existent plus dans llm-d router v0.10 (D-09, D-26). Pour que l'écart devienne visible :
 beaucoup plus de groupes de préfixes (> capacité du cache KV d'un pod) et/ou des préfixes plus longs.
 
 ## 9. Anomalies et pistes d'optimisation observées (classées par gain potentiel ; état du 16/11, les points appliqués depuis sont signalés)
 
-1. **Prefill sur T4 : attention Triton sans tensor cores** (gain potentiel : x5 à x15 sur `long-prompt`). Prompts de 2000-3500 tokens à 0,5 req/s : TTFT p50 **102 s**, 71 erreurs,
-   débit de prefill ≈ 370 tokens/s ; le 1,5B tient (TTFT p50 2,8 s). Pistes : expérience A/B de version d'image (section 2), `max-num-batched-tokens`, prefill chunké, limiter la longueur des prompts, modèle plus petit pour les longs contextes.
+1. **Lenteur du prefill sur T4.** Prompts de 2 000 à 3 500 tokens à 0,5 req/s sur le 7B, TTFT p50 de 102 s, 71 erreurs, débit de prefill d'environ 370 tokens/s. Le 1,5B donne un TTFT p50 de 2,8 s. Les pistes incluent l'[expérience V1](sre/EXPERIENCE-V1.md) sur les images, le budget de tokens par lot, le découpage du prefill et le choix du modèle. La cause exacte et le gain potentiel restent à établir.
 2. **Saturation brutale du 7B au-delà de 2 req/s** : à 3 req/s TTFT p50 19 s, à 4 req/s 96 % d'erreurs (`ClientPayloadError`, connexions réinitialisées).
    Pistes : `max-num-seqs`, deuxième réplica (`gpu-scale 2` : 2 req/s servis sans file avec TTFT p50 0,14 s en `shared-prefix`, 288 tok/s), limiter la concurrence par équipe dans LiteLLM (rpm/tpm), timeouts.
 3. **LiteLLM OOMKilled** à 3-4 req/s (limite 1,25 Gio, ~1 Gio au repos) : limite portée à 2 Gio (D-24). Piste : mesurer l'empreinte mémoire par flux, plusieurs workers.
-4. **Cache KV sous-utilisé** : 130 512 tokens pour `max-model-len 4096` (31,9x de concurrence théorique) alors que le batch réel reste bien plus petit. Pistes : `max-num-seqs` plus élevé, `max-model-len` plus grand si les cas d'usage le demandent.
+4. **Capacité du cache KV.** Les 130 512 tokens correspondent à environ 31,9 contextes de 4 096 tokens. La concurrence réelle dépend de la longueur et du partage des préfixes. Le [test de lot du 7B](sre/SLO.md) a ensuite atteint 99,9 % d'occupation. Vérifier la file et l'occupation par classe avant de relever `max-num-seqs` ou `max-model-len`.
 5. **Pool système juste** : `D4as_v7` à 75 % des requests CPU et 51 % des requests mémoire, mais les limites mémoire sont en sur-allocation de 267 % (OOM du nœud observé une fois). Piste : `D8as_v7` (+0,18 $/h) si l'on ajoute des composants, ou réduire Prometheus/LiteLLM.
-6. **GPU mémoire** : le 1,5B occupe 14 860 MiB (`0.90`) : le modèle partage mal le GPU. Piste : scénario `gpu-sharing` (time-slicing, `gpu-memory-utilization` 0,45 chacun) pour héberger plusieurs petits modèles sur un T4.
+6. **Mémoire GPU.** Le 1,5B occupe 14 860 MiB avec `gpu-memory-utilization=0.90`. Le scénario expérimental [gpu-sharing](../gitops/scenarios/gpu-sharing.yaml) prévoit 0,45 pour Qwen et 0,40 pour BGE-M3. Le fichier `values-sharing.yaml` annoncé pour activer le partage temporel du GPU Operator est absent du dépôt. Le scénario seul ne permet donc pas de reproduire cet essai sur un T4.
 7. **Efficacité énergétique** : ~60-65 W en charge (plafond 70 W), 2,2 tokens/J pour le 7B, 6,9 pour le 1,5B ; le coût par million de tokens de sortie vaut ≈ 1,0 $ (7B) et 0,34 $ (1,5B) à ~1 et 3 req/s.
-   Le coût est dominé par l'utilisation : un nœud inactif coûte 0,526 $/h (alerte `LabGPUIdleCost` après 30 min).
-8. **Cold start d'un 2e nœud GPU** : ~7 min jusqu'au pod Ready, dont le pull de l'image de 9 Go. Pistes : pré-tirer l'image (DaemonSet : **fait et prouvé le 17/11**, pull de 215 s à 1 s), disque d'images partagé, modèle sur un stockage local.
+   Au tarif de cette séance, un nœud inactif coûte 0,526 $/h. Par défaut, [LabGPUIdleCost](runbooks/LabGPUIdleCost.md) exige que la moyenne sur 30 min de l'activité GPU reste sous 1 % pendant 30 min. Après une charge soutenue, le délai peut approcher une heure.
+8. **Ajout d'un deuxième pod.** Le délai de 6 min 51 s du §7 inclut le téléchargement de l'image de 9 Go. Lors d'une [autre installation](formation/06-demarrage-a-froid.md) avec pré-tirage, le délai entre la fin du téléchargement du modèle et le démarrage du conteneur est passé de 215 s à 1 s. Le gain sur le scénario KEDA reste à mesurer.
 9. **Démarrage après `stop`** : les nœuds sont recréés (noms `vmss000002` / `000001`), donc driver recompilé et image retirée : ~16 min au total (`az aks start` 5 min 13).
 10. **inference-perf v0.7.0** : le sweep automatique échoue (`index out of bounds`) ; le générateur synthétique n'accepte que `/v1/completions` ; pas de bloc `observability` (D-23).
 11. **Faux positif de configuration** : l'image `llm-d-cuda:v0.9.0` livrée par KServe v0.21.0 n'a pas de noyau sm_75 (D-03), le driver ouvert (`kernel-open`) ne compile pas sur le noyau AKS 5.15 (D-18).
@@ -238,11 +235,11 @@ beaucoup plus de groupes de préfixes (> capacité du cache KV d'un pod) et/ou d
 | 4 | Cibles Prometheus UP (DCGM, vLLM, EPP, Istio, LiteLLM, KEDA) | validé (36 cibles) |
 | 5 | Jointure GPU / pod vLLM (labels du pod sur DCGM) | validé (`honorLabels`) |
 | 6 | Aucun panneau vide après `bench steady` | validé (`tests/check_panels.py` : 59/59 le 16/11 ; 72 panneaux sur 74 le 17/11, les 2 vides étant des panneaux « budget consommé » de classes sans trafic récent) |
-| 7 | promtool, alerte de test jusqu'au récepteur, alerte de file | promtool : 10 tests (dont 5 de burn rate SLO) ; alertes TTFT/inter-token/GPU inactif reçues par le récepteur le 16/11, puis `LabSLOBurnSlow` le 17/11 (les alertes TTFT et inter-token ont été remplacées par les burn rates) |
+| 7 | promtool, alerte de test jusqu'au récepteur, alerte de file | 10 tests lors de la séance SLO, dont 5 sur le burn rate. Le fichier contient ensuite 18 cas avec les tests GPU. Le récepteur a reçu les alertes TTFT/inter-token/GPU inactif le 16/11 puis `LabSLOBurnSlow` le 17/11. L'alerte rapide a été testée sur données synthétiques. |
 | 8 | Logs vLLM et événements dans Loki/Grafana | validé sur kind (Loki) ; dashboard 05 |
 | 9 | KEDA 1 -> 2 -> 1 avec délais | validé (section 7) |
 | 10 | Routage : hit ratio avec/sans affinité | validé (section 8) |
 | 11 | `stop`, `start`, `smoke` ; `down` ne laisse rien | validé ; `down` vérifié (groupes `inflab-rg` et `inflab-aks-nodes` supprimés) |
-| 12 | Aucun secret dans Git (gitleaks) | **partiel** : aucun secret dans l'arbre de travail (états Terraform ignorés par Git), mais l'historique contient 2 clés virtuelles LiteLLM dans d'anciens `results/*/config.yaml` (le banc de charge écrivait `api_key` dans sa configuration). Les clusters concernés sont détruits : les clés sont invalides. `tests/static.sh` signale donc encore un échec gitleaks sur l'historique ; il disparaîtrait avec une réécriture de l'historique (force-push), **non réalisée** : sujet laissé de côté sur instruction du propriétaire du dépôt. Le banc masque désormais la clé dans ses résultats. |
+| 12 | Contrôle gitleaks | Des clés virtuelles LiteLLM figuraient dans d'anciens résultats. Le banc masque désormais la clé. Le 23/12, les détections historiques connues ont été acceptées dans `.gitleaksignore`, sans réécriture de l'historique ([D-47](DECISIONS.md)). Les journaux `*.log` restent locaux. |
 
 Corrections apportées pendant le déploiement : voir `docs/DECISIONS.md` (D-17 à D-26).

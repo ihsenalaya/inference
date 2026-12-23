@@ -20,7 +20,7 @@ Ce chapitre répond à trois questions : **par où passe une requête**, **qui c
 ```mermaid
 flowchart LR
   subgraph client[Hors cluster]
-    C[client / banc de charge<br/>inference-perf]
+    C[Client via port-forward]
   end
   subgraph gw[namespace gateway]
     L[LiteLLM :4000<br/>clés virtuelles, budgets]
@@ -28,17 +28,20 @@ flowchart LR
     L --- PG
   end
   subgraph inf[namespace inference]
+    B[Job de charge inference-perf]
     G[Gateway Istio<br/>Envoy :80]
     E[EPP llm-d<br/>gRPC :9002]
     V[pod vLLM :8000<br/>1 x T4]
   end
   C -->|HTTP /v1/chat/completions| L
+  B -->|par défaut| L
   L -->|HTTP, api_key: none| G
   G -->|ext_proc gRPC + TLS| E
   E -.->|choisit le pod| G
   G -->|HTTP| V
-  K[KServe llmisvc-controller] -.->|crée et réconcilie| G & E & V
-  KE[KEDA] -.->|HPA : réplicas| V
+  K[KServe llmisvc-controller] -.->|crée les routes de la Gateway| G
+  K -.->|crée et réconcilie| E & V
+  KE[KEDA] -.->|HPA si activé| V
   subgraph obs[namespace monitoring]
     P[Prometheus]-->GR[Grafana]
     P-->AM[Alertmanager]
@@ -48,7 +51,9 @@ flowchart LR
   A[Argo CD] -.->|applique depuis Git| inf & gw & obs
 ```
 
-Trois « plans » à distinguer (en clair : le **trajet** d'une question, ce qui **construit et règle** le système, ce qui **regarde et prévient**) :
+Le schéma représente le chemin par défaut. Le [banc de charge](../services/bench.md) peut aussi viser la Gateway Istio (`--target gateway`) ou le Service Kubernetes de vLLM (`--target direct`). Dans ce dernier cas, il mesure le moteur sans LiteLLM, Gateway ni EPP.
+
+On peut distinguer trois plans.
 
 | Plan | Rôle | Composants |
 |---|---|---|
@@ -65,10 +70,10 @@ Exemple : `POST /v1/chat/completions` avec `model: qwen-7b-awq`.
 | 1 | client -> LiteLLM `:4000` | le client présente une **clé virtuelle** (`Authorization: Bearer sk-...`). LiteLLM vérifie la clé, l'équipe, le budget et les limites dans PostgreSQL | (observé) équipes `lab-bench` / `lab-user`, et depuis le 17/11 une équipe et une clé par classe de charge (`lab-interactive`, `lab-rag`, `lab-multiturn`, `lab-batch`) |
 | 2 | LiteLLM | `model_name: qwen-7b-awq` est traduit en `hosted_vllm/Qwen/Qwen2.5-7B-Instruct-AWQ` et envoyé à `http://inference-gateway-istio.inference.svc.cluster.local/inference/qwen-7b-awq/v1/chat/completions` | (config) `gitops/gateway/litellm/templates/configmap.yaml` |
 | 3 | Gateway Istio (Envoy) | une règle `HTTPRoute` reconnaît le préfixe `/inference/qwen-7b-awq/v1/chat/completions`, le **réécrit** en `/v1/chat/completions` et désigne l'`InferencePool` comme backend. Pas de timeout de requête (`request: 0s`) | (observé) `docs/reference/routing.yaml` |
-| 4 | Envoy -> EPP | un filtre **ext_proc** (mécanisme d'Envoy pour confier une décision à un service externe) envoie les en-têtes (et le corps) de la requête à l'EPP (*Endpoint Picker*, le sélecteur de pod) par gRPC (appels de fonctions entre services) sur `:9002`, **en TLS auto-signé** (chiffré, avec un certificat que personne ne signe) | (observé) sans `DestinationRule` TLS : `ext_proc_error_gRPC_error_14`, HTTP 500 ; (doc) le protocole ext_proc de la Gateway API Inference Extension transmet en-têtes et corps |
+| 4 | Envoy → EPP | le filtre `ext_proc` transmet les en-têtes et le corps à l'EPP par gRPC sur le port 9002 avec un certificat TLS autosigné | (observé) sans la `DestinationRule` TLS, Envoy signale `ext_proc_error_gRPC_error_14` et répond HTTP 500 |
 | 5 | EPP | il connaît tous les pods vLLM du pool et leurs métriques (file, cache KV, cache de préfixes). Il applique ses filtres et scorers et **renvoie l'adresse du pod retenu** | (observé) EPP `qwen-.../router-scheduler`, plugins `approx-prefix-cache-producer`, `inflight-load-producer`, `prefix-cache-affinity-filter`, `token-load-scorer` |
 | 6 | Envoy -> pod vLLM | Envoy envoie la requête **directement à l'IP du pod** désigné, port 8000, en HTTP | (doc) l'EPP renvoie l'endpoint choisi, Envoy s'y connecte ; (observé) les requêtes se répartissent entre les pods (277 / 299 sur 2 réplicas) |
-| 7 | vLLM | tokenise, **prefill**, puis **decode** token par token ; en streaming, chaque token repart en SSE (`data: {...}`) | (observé) |
+| 7 | vLLM | le moteur découpe le texte en tokens, lit le prompt puis génère la réponse. En streaming, les événements SSE peuvent regrouper plusieurs tokens. | (observé) réponse en flux |
 | 8 | retour | pod -> Envoy -> LiteLLM -> client. LiteLLM comptabilise tokens et coût (PostgreSQL) et expose ses métriques sur `:9400` | (observé) |
 
 Les requêtes qui ne sont **pas** des appels d'inférence (par exemple `GET /v1/models`) suivent la règle « catch-all » de l'`HTTPRoute` : elles vont **directement au Service** du workload, sans passer par l'EPP
@@ -88,7 +93,7 @@ Le contrôleur KServe (`llmisvc-controller-manager`) le combine avec des **prese
 | `InferencePool <nom>-inference-pool` | « ces pods forment un pool, voici son EPP » (API Gateway API Inference Extension) |
 | `HTTPRoute <nom>-kserve-route` | règles de routage vers l'InferencePool |
 | `ServiceAccount/Role/RoleBinding <nom>-epp-*` | droits de l'EPP (lire les pods, les InferencePool, les EndpointSlices) |
-| `ScaledObject` + `HPA keda-hpa-...` | si le scénario déclare `spec.scaling.keda` |
+| `ScaledObject` | Si `spec.scaling.keda` est présent, KServe crée le `ScaledObject` puis KEDA crée le HPA. Le HPA règle le nombre de pods sur les nœuds disponibles. |
 
 Ce que nous ajoutons nous-mêmes autour : la `Gateway` (`gitops/gateway/inference-gateway`), la `DestinationRule` TLS vers l'EPP (`gitops/serving/chart/templates/epp-tls.yaml`).
 
@@ -109,7 +114,7 @@ Ce que nous ajoutons nous-mêmes autour : la `Gateway` (`gitops/gateway/inferenc
 
 Deux pools de nœuds **(config, `infra/terraform/main.tf`)** :
 - **système** `Standard_D4as_v7` (4 vCPU, 16 Gio), label `workload=platform`, tout le reste ;
-- **GPU** `Standard_NC4as_T4_v3` (4 vCPU, 28 Gio, 1 T4), label `workload=inference`, taint `sku=gpu:NoSchedule` : seuls vLLM et les DaemonSets du GPU Operator, d'Alloy et de node-exporter y tolèrent le taint.
+- **GPU** `Standard_NC4as_T4_v3` (4 vCPU, 28 Gio, 1 T4), label `workload=inference`, taint `sku=gpu:NoSchedule`. Les pods vLLM et plusieurs DaemonSets tolèrent ce taint, dont ceux du GPU Operator, de pré-tirage de l'image, d'Alloy et de node-exporter.
 
 Le banc de charge (`inference-perf`) s'exécute volontairement sur le pool **système** : il ne doit jamais prendre de CPU au pod vLLM (4 vCPU seulement sur le nœud GPU).
 
@@ -128,8 +133,7 @@ Mini-lexique : **HTTP** = requêtes web ; **SSE** = flux d'événements sur HTTP
 | Argo CD -> GitHub | 443 | HTTPS | dépôt public, accès anonyme |
 | storage-initializer -> Hugging Face | 443 | HTTPS | anonyme (secret `hf-token` vide) |
 
-Rien n'est exposé sur Internet : tous les Services sont `ClusterIP` ; l'accès humain se fait par `kubectl port-forward` (`lab.sh ui`).
-Seule exception réseau sortante : AKS fournit un Standard Load Balancer pour la sortie des nœuds (téléchargements d'images, Hugging Face, GitHub).
+Les services d'inférence et d'observabilité sont internes au cluster. `./lab.sh ui` les rend accessibles localement avec `kubectl port-forward`. Le point d'accès de l'API Kubernetes suit une configuration distincte dans Terraform. AKS utilise un Standard Load Balancer pour la sortie des nœuds vers les registres d'images, Hugging Face et GitHub.
 
 ## 6. Ordre de démarrage (GitOps)
 
@@ -146,9 +150,9 @@ Terraform crée l'infrastructure puis installe **Argo CD** et l'**application ra
 | 9 | ServiceMonitors, règles, dashboards |
 
 **Réserve (observé)** : les vagues ordonnent la création des `Application`, mais Argo CD ne bloque pas toujours la suivante ; certains composants échouent à leur première tentative (CRDs de Prometheus absentes, par exemple)
-puis réussissent aux **réessais** (backoff). La convergence est garantie par réessais, pas par l'ordre.
+puis réussissent aux **réessais** (backoff). Le nombre de tentatives est limité. Vérifier les états `Synced` et `Healthy`, puis la disponibilité réelle des pods.
 Sur l'installation complète du 17/11 **(observé, horodatages Argo CD)** : les 21 applications sont `Healthy` 17 min 57 s après le début de Terraform, dont ~9 min pour la partie Argo CD ; le pod vLLM est prêt à 18 min 55 s.
-Le déplacement du GPU Operator et le pré-tirage en vague 1 sont donc **prouvés** (voir [module 6](../formation/06-demarrage-a-froid.md) pour le détail et les réserves).
+Le déplacement du GPU Operator et le pré-tirage en vague 1 ont été observés lors de cette installation. Le modèle a également changé entre les deux essais ([module 6](../formation/06-demarrage-a-froid.md)).
 
 ## 7. Tout est dans Git
 
@@ -157,10 +161,10 @@ Rien ne se configure à la main :
 | Quoi | Où |
 |---|---|
 | Infrastructure Azure, Argo CD, secrets, application racine | `infra/terraform/` |
-| Liste des composants et versions | `gitops/root/values.yaml`, `gitops/root/versions.yaml` |
+| Composants et versions des charts amont | `gitops/root/values.yaml`, `gitops/root/versions.yaml`. Les images des charts locaux figurent aussi dans leurs fichiers de valeurs et les scénarios. |
 | Valeurs de chaque chart | `gitops/platform/*/values.yaml`, `gitops/observability/*/values*.yaml` |
-| Scénario actif | `gitops/active-azure.yaml` (changé par `lab.sh scenario`) |
+| Scénario actif | `gitops/active-azure.yaml` ou `gitops/active-kind.yaml` selon l'environnement. Sur kind, le paramètre `SCENARIO` fourni au démarrage peut prendre le dessus. |
 | Modèles et réglages vLLM | `gitops/scenarios/<nom>.yaml` + `gitops/serving/chart/values.yaml` |
-| Dashboards, règles, alertes, monitors | `gitops/observability/config/` (les dashboards sont générés par `tests/gen_dashboards.py`) |
+| Dashboards, règles, alertes, monitors | `gitops/observability/config/`. Le script `tests/gen_dashboards.py` génère les dashboards du dossier `Lab`. |
 
 Argo CD a `selfHeal` et `prune` : une modification manuelle est annulée (testé : un `scale` à 0 d'un déploiement est revenu à 1 en 4 secondes).

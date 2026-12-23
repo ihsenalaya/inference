@@ -4,7 +4,7 @@ Comment on **allume**, **met en pause** et **détruit** le lab, combien de temps
 
 <!-- mots: cold start, terraform, aks, pool de nœuds, pvc, vmss, gitops -->
 > **Mots à connaître**
-> - **Cold start** : Délai entre « on demande un GPU / un pod » et « il répond ». Ici : **721 s** pour un nœud GPU, **~3,5 min** pour changer de modèle (observé).
+> - **Cold start** : Délai de démarrage à froid. Sur le 1,5B, 721 s se sont écoulées entre la création du nœud GPU et le passage du pod vLLM à `Ready`.
 > - **Terraform** : Décrit l'infrastructure Azure (AKS, pools, secrets) dans des fichiers et la crée ou la détruit : `apply` / `destroy`.
 > - **AKS** : Kubernetes managé par Azure : Azure gère le « cerveau », vous payez les machines.
 > - **Nœud / pool de nœuds** : Une machine (VM) du cluster / un groupe de machines identiques. Le lab a un pool « système » et un pool « GPU ».
@@ -20,7 +20,7 @@ Comment on **allume**, **met en pause** et **détruit** le lab, combien de temps
 |---|---|---|
 | `preflight` | outils, session `az`, quota T4, SKU, providers | ~3 min (appels `az` lents sous WSL) |
 | `up` | `terraform apply` + attente Argo CD + attente des pods + `smoke` | **28 min 46 s** (16/11, modèle 7B) ; **≈ 19 min** (17/11, modèle 1,5B, après les deux améliorations du §2, reconstitué depuis les horodatages) |
-| `smoke` | chaîne complète sans charge (chat T=0, T=0,7, streaming, Prometheus) | ~30 s |
+| `smoke` | vérifications de la plateforme, du chat et de Prometheus selon les services disponibles | ~30 s |
 | `bench <profil>` | job `inference-perf` sur le pool système, résultats dans `results/` | selon le profil |
 | `scenario <nom>` | commit + push du scénario actif, Argo CD synchronise | **3 min 34 s** pour passer du 1,5B au 7B (observé le 17/11, image vLLM déjà en cache sur le nœud) |
 | `gpu-scale 0/1/2` | `terraform apply` sur le nombre de nœuds GPU | ajout d'un nœud : 1 min 49 ; driver ~3 min |
@@ -29,6 +29,12 @@ Comment on **allume**, **met en pause** et **détruit** le lab, combien de temps
 | `down --yes` | `terraform destroy` (et suppression des groupes de ressources). **Sans `--yes`, la commande attend une confirmation interactive** | ~8 min (16/11, avec réessais, voir §4) ; **11 min 38 s** (17/11) |
 | `idle [--stop-after M]` | durée d'inactivité du GPU ; arrêt optionnel (non testé sur cluster) | |
 | `snapshot-metrics [h]` | exporte l'historique `lab:*` dans `results/` (non testé sur cluster) | |
+
+**Lire le compte rendu du test.** `smoke` peut ignorer le chat si la clé LiteLLM manque et les contrôles Prometheus si le Service est absent. Vérifier les lignes de résultat, y compris les avertissements. Le simulateur kind renvoie une réponse JSON unique. Un test réussi sur kind ne valide donc ni le streaming token par token ni les performances GPU.
+
+**Essai sur kind.** Définir `KIND_DISABLE`, même pour une liste vide, avec `KIND_DISABLE='' ./lab.sh kind-up`. Si la mémoire est limitée, choisir les composants à omettre, par exemple `KIND_DISABLE=loki,alloy` pour un essai sans journaux centralisés. Le script installe l'application racine puis rend la main. Vérifier ensuite la convergence avec `./lab.sh status` en ciblant le bon cluster.
+
+**Capacité sur AKS.** `gpu-scale` applique la taille du pool par Terraform. Vérifier les GPU disponibles et les pods prêts avant le prochain test. [KEDA](../services/keda.md) ajuste les pods dans les scénarios prévus, sans ajouter de nœuds. Pour reprendre après `gpu-scale 0`, prévoir de rétablir la capacité GPU. Les commandes `start` et `up` attendent au moins un pod d'inférence prêt, ce qui exclut le scénario de diagnostic à zéro réplica.
 
 ## 2. Le démarrage à froid, décomposé (mesuré)
 
@@ -73,11 +79,11 @@ Nœud GPU créé -> vLLM prêt : **721 s au lieu de 1 228 s**. Le modèle n'éta
 | 2 T4 + système | 1,234 $/h (≈ 29,6 $/jour) |
 | Disques managés (3 PVC), IP publique, trafic | quelques centimes par jour |
 
-Coût réel de la séance du 17/11 (cluster actif de 08:38 à 12:36, **calcul** : 4 h x 0,708 $/h) : **≈ 2,8 $**.
+Estimation du coût de calcul pour la plage 08 h 38 – 12 h 36 du 17/11 avec un T4 et le nœud système, d'après les tarifs du tableau. Quatre heures à 0,708 $/h représentent **environ 2,8 $**.
 
-Coût d'usage mesuré : à 1 req/s sur le 7B AWQ, ≈ 1,0 $ par million de tokens de sortie ; à 3 req/s sur le 1,5B, ≈ 0,34 $ (GPU seul, `BASELINE.md` §5). Le prix par token dépend **surtout de l'utilisation** : un GPU à 20 % coûte 5 fois plus cher par token.
+Sur les essais `steady`, le coût estimé du GPU seul par million de tokens de sortie vaut environ 1,0 $ à 1 req/s pour le 7B AWQ et 0,34 $ à 3 req/s pour le 1,5B ([campagne initiale, section 5](../BASELINE.md)). À tarif fixe, diviser le débit de sortie par cinq multiplie ce coût unitaire par cinq. `GPU_UTIL` seul ne donne pas ce débit.
 
 ### Garde-fous
-- Budget Azure du groupe de ressources (`azurerm_consumption_budget_resource_group`, 40 $/mois par défaut, alertes 50/80/100 % et prévision à 100 % envoyées aux propriétaires) : **prévient, n'arrête rien**. **Création testée le 17/11** (7 s, aucun refus de l'abonnement) ; l'envoi des e-mails n'a pas été observé.
-- `lab.sh idle --stop-after N` : arrête le cluster si le GPU est inactif depuis N minutes ; à lancer à la main ou par cron (aucun arrêt automatique caché). **Non testé sur cluster.**
-- Alerte `LabGPUIdleCost` : inactif depuis 30 minutes.
+- **Périmètre du budget.** Le budget mensuel Terraform cible `inflab-rg`, avec un montant de 40 par défaut dans la devise de l'abonnement. AKS utilise aussi `inflab-aks-nodes` pour les nœuds. Contrôler les deux groupes pour suivre le coût total, notamment les T4. Le budget prévoit des notifications aux propriétaires à 50, 80 et 100 % du montant réel et à 100 % du montant prévisionnel. Seule sa création a été observée le 17/11. Il ne déclenche aucun arrêt.
+- **Arrêt optionnel.** `lab.sh idle --stop-after N` vérifie par paliers l'activité du GPU et les requêtes en cours. Les paliers sont 5, 10, 15, 30, 60, 120 et 240 min. Un appel contrôle l'état une seule fois. Cette commande reste à tester sur cluster.
+- **Alerte [LabGPUIdleCost](../runbooks/LabGPUIdleCost.md).** La moyenne de `GPU_UTIL` sur 30 min doit rester sous 1 % pendant 30 min. Après une charge soutenue, le délai de déclenchement peut approcher une heure. Le scénario `gpu-health` ramène les deux durées à 5 min.

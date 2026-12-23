@@ -3,7 +3,7 @@
 Ce lab est un **lab d'apprentissage**, pas une production : plusieurs choix ci-dessous sont volontairement simples (HTTP en clair dans le cluster, accès anonyme à Hugging Face).
 Cette page dit **qui s'authentifie auprès de qui**, ce qui protège quoi, et ce qui ne protège **pas**.
 En deux mots : chaque fois qu'un composant en appelle un autre, quelle preuve d'identité présente-t-il ? À l'extérieur du cluster, des mots de passe et des clés ; **à l'intérieur, le plus souvent aucune**
-(le lab est fermé : rien n'est exposé sur Internet).
+(les services d'inférence restent internes au cluster et l'API Kubernetes dispose de sa propre configuration d'accès).
 
 <!-- mots: authentification, clé virtuelle, serviceaccount, rbac, tls, secret, digest d'image -->
 > **Mots à connaître**
@@ -74,7 +74,7 @@ Terraform n'a pas de backend distant dans ce lab. Dans le cluster, ce sont des `
 | Alloy peut lire **tous les secrets du cluster** | c'est le `ClusterRole` livré par la chart (observé : `configmaps`, `secrets` en `get/list/watch`). À restreindre en production |
 | Hugging Face anonyme | limites de débit, pas de modèles privés ; `hf-token` est prévu mais vide |
 | Secrets dans Git | **aucun** dans l'arbre ; **2 clés virtuelles LiteLLM d'anciens clusters détruits** restent dans l'historique (invalides) - voir `BASELINE.md` critère 12 |
-| Supply chain : images épinglées | LiteLLM et vLLM **par digest** ; les autres par tag. Raison pour LiteLLM : les versions PyPI 1.82.7 et 1.82.8 ont été compromises le 24/03/2026 (doc LiteLLM / `versions.yaml`) |
+| Versions des images | LiteLLM, vLLM et inference-perf sont épinglés par digest dans leurs charts locaux. D'autres composants, comme PostgreSQL, utilisent un tag. |
 
 ## 4. Ce qui est privilégié (à connaître)
 

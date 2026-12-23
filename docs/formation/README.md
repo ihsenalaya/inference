@@ -1,30 +1,65 @@
-# Formation : opérer l'inférence LLM sur ce cluster, avec les vrais chiffres
+# Formation · Exploiter un service d’inférence quand on débute
 
-Sept modules courts, pensés pour un **débutant** : aucun prérequis en inférence ni en GPU. Chaque module commence par « En une phrase » et une petite boîte « Mots à connaître » (le [glossaire complet](../sre/GLOSSAIRE.md) réunit tous les mots).
-Chaque module donne ensuite : le concept en quelques lignes, la configuration réelle du dépôt, **les chiffres mesurés sur ce cluster** (AKS, 1 x T4), une lecture guidée, trois points à retenir et **un exercice à faire vous-même**
-(objectif et vérification, pas la solution).
+« Le chat répond lentement. Le GPU affiche 100 %. Est-ce qu’il nous faut une deuxième carte ? »
 
-Marques de fiabilité utilisées partout : **(observé)** vu sur le cluster · **(config)** écrit dans le dépôt · **(doc)** documentation officielle · **(calcul)** déduit d'un calcul · **(non vérifié)** plausible mais pas confirmé
-(comme dans le [guide](../guide/README.md)).
+À la fin de ce parcours, vous saurez demander **ce qui est lent, pour qui, pendant combien de temps** et quelles mesures justifient une intervention. Vous travaillerez sur les résultats du lab, puis vous rédigerez une note de cinq lignes pour la personne qui prend votre relève.
 
-## Par où commencer
+Le **SRE** (*Site Reliability Engineering*) est la pratique qui consiste à mesurer la fiabilité d’un service et à agir quand elle se dégrade. Ici, le service utilise un modèle de langage déjà entraîné pour générer des réponses. C’est **l’inférence**.
 
-Première visite ? Le [parcours de lecture](../PARCOURS.md) donne l'ordre de tous les documents et le temps à prévoir.
+## Commencer en quinze minutes
 
-1. Si vous n'avez jamais touché à un LLM : lisez d'abord le [guide 01 - L'inférence expliquée](../guide/01-inference-expliquee.md), puis revenez ici.
-2. Suivez les modules **dans l'ordre** : chacun s'appuie sur le précédent.
+1. Ouvrez [le module 0 · Du clic au dernier mot](00-premiers-pas.md) et le [carnet de pratique](CARNET.md) côte à côte.
+2. Lisez une ligne réelle du fichier des requêtes. Calculez le temps avant le premier morceau de texte, puis la durée totale.
+3. Écrivez votre réponse dans vos notes avant de déplier le corrigé. Si vous savez expliquer pourquoi les deux temps diffèrent, passez au module 1.
 
-| Module | Sujet | Ce que vous saurez faire |
-|---|---|---|
-| [1](01-mesurer-sans-se-tromper.md) | Mesurer sans se tromper | Distinguer un gain réel du bruit (écarts mesurés sur le 7B et le 1,5B) |
-| [2](02-classes-de-charge-et-sli.md) | Classes de charge et SLI | Définir des types d'usage, savoir où mesurer chaque indicateur, éviter les pièges d'histogrammes |
-| [3](03-slo-et-budget-derreur.md) | SLO et budget d'erreur | Poser un objectif à partir d'une mesure, le convertir en minutes et en requêtes |
-| [4](04-burn-rate-et-alertes.md) | Burn rate et alertes | Calculer et tester des alertes qui réagissent à la vitesse de consommation de la marge d'erreur |
-| [5](05-lire-un-gpu.md) | Lire un GPU | Ne plus confondre « 100 % utilisé » et « saturé » (compteurs réels du T4) |
-| [6](06-demarrage-a-froid.md) | Démarrage à froid | Décomposer un démarrage de cluster et comparer honnêtement deux mesures |
-| [7](07-sante-et-efficacite-du-gpu.md) | Santé et efficacité du GPU | Juger un GPU sur trois axes (santé, saturation, efficacité) ; détail dans le [dossier docs/gpu](../gpu/README.md) |
+**Tout le parcours se fait hors ligne.** Il suffit des fichiers du dépôt, d’une calculatrice et de quoi prendre des notes. Aucune connaissance préalable de Kubernetes, de Python ou des GPU n’est nécessaire. Les manipulations avec du code et les vérifications sur un lab déjà actif sont facultatives et signalées.
 
-Compléments : [SLO par classe](../sre/SLO.md) · [état des lieux de la séance 1](../sre/ETAT-DES-LIEUX.md) · [compte rendu des séances](../sre/SEANCES.md) · [guide technique](../guide/README.md) · [fiches par service](../services/00-index.md).
+## Quatre séances à votre rythme
 
-Les exercices ne sont **pas corrigés** ici : la vérification indique ce qui doit être vrai si vous avez réussi. Les séances 3 à 10 de la campagne SRE (goulots, moteur, quantization, routage, autoscaling, opérations GPU, game days, capacité)
-ajouteront leurs propres modules au fil de l'avancement.
+Comptez environ **3 h 10** avec les exercices, hors approfondissements et atelier facultatif. Vous pouvez aussi faire un module par jour. Chaque module se termine par une note à conserver dans le carnet. Pour une première lecture, laissez les rubriques « Approfondir » et les défis facultatifs fermés.
+
+### Séance 1 · Lire un essai de charge · 55 min
+
+| Module | Décision à prendre | Durée |
+|---|---|---:|
+| [0 · Suivre une réponse](00-premiers-pas.md) | Quels délais décrivent ce que voit la personne devant le chat ? | 15 min |
+| [1 · Mesurer sans se tromper](01-mesurer-sans-se-tromper.md) | Peut-on annoncer une amélioration de 5,5 % ? | 20 min |
+| [2 · Classes de charge et indicateurs](02-classes-de-charge-et-sli.md) | Pourquoi compter 55 débuts à temps mais 53 réponses conformes ? | 20 min |
+
+### Séance 2 · Fixer un objectif et répondre à une alerte · 40 min
+
+| Module | Décision à prendre | Durée |
+|---|---|---:|
+| [3 · Objectif de service et budget d’erreur](03-slo-et-budget-derreur.md) | Combien de retards peut-on tolérer sur 60 envois ? | 20 min |
+| [4 · Vitesse de consommation du budget](04-burn-rate-et-alertes.md) | Quand faut-il prévenir la personne d’astreinte ? | 20 min |
+
+### Séance 3 · Examiner la capacité du service · 60 min
+
+| Module | Décision à prendre | Durée |
+|---|---|---:|
+| [5 · Lire un GPU et sa file d’attente](05-lire-un-gpu.md) | Peut-on livrer 2 100 résultats en cinq minutes ? | 20 min |
+| [6 · Démarrage à froid](06-demarrage-a-froid.md) | Une copie supplémentaire sera-t-elle prête pour un pic de quatre minutes ? | 20 min |
+| [7 · Santé et efficacité du GPU](07-sante-et-efficacite-du-gpu.md) | Comment interpréter un test échoué et choisir un réglage pour le chat ? | 20 min |
+
+### Séance 4 · Assurer l’astreinte · 35 min
+
+Dans [le module 8 · Le chat ralentit au fil de la conversation](08-mise-en-situation.md), partez d’un signalement, classez quatre requêtes, mesurez l’impact sur 150 envois, examinez les erreurs et proposez une action réversible. Rédigez la relève avant de lire les corrections. Huit critères vous indiquent les notions à retravailler.
+
+## Réviser en manipulant les chiffres
+
+L’[atelier interactif](atelier.html) propose **huit décisions**, une par module de 0 à 7. Comptez 10 à 15 minutes. Comparez les mesures, faites varier des hypothèses et obtenez une explication pour chaque réponse. Gardez le cas final pour vous entraîner sans choix proposés.
+
+Depuis chaque module, le lien « Réviser ce module » ouvre directement l’exercice correspondant dans une visionneuse qui accepte les pages locales. Dans votre copie du dépôt, ouvrez **`docs/formation/atelier.html`** avec un navigateur, par exemple en double-cliquant sur le fichier dans l’Explorateur Windows. Si une interface affiche le code de la page, ouvrez le fichier local directement. L’atelier fonctionne sans connexion, ne contacte aucun service et conserve la progression uniquement le temps de l’ouverture de la page. Pour garder vos réponses, utilisez le carnet.
+
+## Comment vérifier les chiffres
+
+Les exemples distinguent les mesures du lab, les règles configurées et les situations inventées pour apprendre. Quand vous hésitez, revenez à la question que la source permet de trancher.
+
+| Ma question | Où regarder |
+|---|---|
+| Qu’a-t-on vraiment envoyé et reçu ? | [Archives de résultats](../../results/) et [mode d’emploi des fichiers](../reference/README.md) |
+| Quels seuils applique le lab ? | [Objectifs par usage](../sre/SLO.md) et [configuration](../../gitops/observability/config/values.yaml) |
+| Comment sont faits les calculs ? | [Réponses conformes côté client](../../tests/goodput.py) et [mesures côté serveur](../../tests/run_window.py) |
+| Que signifie ce terme ? | [Glossaire](../sre/GLOSSAIRE.md) et [trajet d’une requête](../guide/02-architecture.md) |
+
+Après la formation, utilisez le [dossier SRE](../sre/README.md) pour refaire un diagnostic, le [dossier GPU](../gpu/README.md) pour approfondir les compteurs et les [fiches des services](../services/00-index.md) pour retrouver le rôle d’un composant. Le [parcours général](../PARCOURS.md) situe ces lectures dans le reste du lab.

@@ -1,10 +1,16 @@
-# Glossaire : les mots de l'inférence et de ce cluster
+# Glossaire · Les mots de l’inférence et du SRE
 
-Une ligne par mot, sans jargon inutile. Chaque document du dépôt commence par une petite boîte **« Mots à connaître »** qui reprend seulement les mots dont il se sert ; ici, vous avez tout.
-Retour : [README du dépôt](../../README.md) · [guide](../guide/README.md) · [formation](../formation/README.md) · [fiches de services](../services/00-index.md).
+[Accueil SRE](README.md) · [Premier diagnostic](PREMIER-DIAGNOSTIC.md) · [Guide du cluster](../guide/README.md)
 
-**Marques de fiabilité** utilisées dans les docs : **(observé)** = vu sur le cluster ; **(config)** = écrit dans le dépôt ; **(doc)** = tiré de la documentation officielle ;
-**(calcul)** = déduit d'un calcul ; **(non vérifié)** = plausible mais pas confirmé.
+Le **SRE** (*Site Reliability Engineering*) est la pratique qui consiste à mesurer la fiabilité d’un service et à l’améliorer. Pour un chat, on veut par exemple savoir si les utilisateurs reçoivent une réponse et combien de temps ils l’attendent.
+
+**Si vous débutez**, lisez les douze mots ci-dessous puis revenez chercher les termes dont vous avez besoin. Pour trouver un sigle, utilisez `Ctrl+F` ou `⌘F`.
+
+| Ce que vous cherchez à comprendre | Où aller |
+|---|---|
+| Ce que le modèle reçoit et comment il répond | [Le texte](#1-le-modèle-et-le-texte) · [La requête](#2-ce-qui-se-passe-pendant-une-requête) |
+| Les chiffres des essais et les alertes | [Les mesures](#3-les-mesures) · [La fiabilité](#5-fiabilité-sre) · [Les outils de suivi](#8-observabilité) |
+| Les machines et les logiciels du lab | [GPU](#4-le-gpu) · [Kubernetes](#6-kubernetes-et-le-cluster) · [Composants](#7-les-composants-du-lab-en-une-ligne) · [Identités](#9-sécurité-et-identités) |
 
 ## Les 12 mots à connaître en premier
 
@@ -23,33 +29,64 @@ Retour : [README du dépôt](../../README.md) · [guide](../guide/README.md) · 
 | **SLO** | Un objectif chiffré de qualité de service, par exemple « 95 % des réponses commencent en moins de 5 s ». |
 | **GitOps** | L'état voulu du cluster est écrit dans Git ; Argo CD le fait appliquer. On ne modifie pas le cluster à la main. |
 
+**Exemple.** Vous envoyez un document et une question. Le modèle traite le texte d’entrée (*prefill*), puis génère la suite (*decode*). Le temps que vous attendez avant de voir la réponse (*TTFT*) inclut aussi le trajet de la requête et l’attente dans la file.
+
+Deux précisions pour le lab. Le moteur peut découper le traitement d’un long texte en plusieurs blocs. Quand un [objectif](SLO.md) est écrit `≤ 5 s`, une mesure de 5,00 s exactement respecte le délai.
+
 ## 1. Le modèle et le texte
+
+Un *prompt* contient ce que vous envoyez au modèle. Le contexte disponible doit aussi laisser de la place à la réponse. Quand le lab parle d’**API**, il désigne la façon dont un programme envoie sa demande au service et reçoit le résultat.
 
 | Mot | Définition |
 |---|---|
 | **Paramètres / poids** | Les nombres appris par le modèle. « 7B » = 7 milliards. Ils sont chargés une fois dans la VRAM. |
-| **Prompt** | Le texte envoyé au modèle (question, instructions, documents). |
-| **Contexte / `max-model-len`** | Longueur maximale (prompt + réponse) acceptée, en tokens. Ici **4 096**. Au-delà, la requête est refusée (erreur 400). |
-| **FP16** | Nombres sur 16 bits (2 octets) : précision normale, modèle plus lourd. C'est le format de calcul utilisé ici (le T4 ne gère pas bf16). |
+| **Prompt** | Texte transmis au modèle, comprenant la question, les consignes, l’historique et les éventuels documents. |
+| **Contexte / `max-model-len`** | Nombre maximal de tokens que peuvent occuper ensemble le texte d’entrée et la réponse. Avec la limite de 4 096 du lab, une entrée de 3 500 tokens laisse au plus 596 tokens à générer. |
+| **FP16** | Format qui représente un nombre sur 16 bits, soit deux octets. Le petit modèle du lab stocke ses poids dans ce format. |
 | **Quantization / AWQ** | Stocker les poids sur 4 bits au lieu de 16 pour réduire la mémoire. Le 7B AWQ pèse **5,29 Gio** (observé) au lieu d'environ 14 (calcul). |
-| **Marlin** | Les « petits programmes GPU » (noyaux) qui exécutent les modèles quantizés. |
+| **Marlin** | Programme qui permet au GPU de calculer avec les poids compressés du modèle 7B. Le journal de démarrage indique `MarlinLinearKernel`. |
 | **API compatible OpenAI** | Une façon standard de parler à un LLM : `POST /v1/chat/completions`. Tous les composants du lab la parlent. |
 | **Streaming** | La réponse arrive token par token au lieu d'un bloc à la fin. |
-| **Température** | Réglage du hasard dans le choix des tokens. 0 = réponse reproductible. |
+| **Température** | Réglage qui influence le choix du prochain token. À 0, on limite la part de hasard. Cela ne garantit pas deux réponses identiques. |
+
+Dans les essais, le profil **RAG** (*Retrieval-Augmented Generation*, génération assistée par recherche de documents) simule une longue entrée. Une application RAG commence par chercher les passages utiles. Ce temps de recherche reste hors de l’essai.
 
 ## 2. Ce qui se passe pendant une requête
+
+Le **client** envoie une demande. Le **serveur** la reçoit et produit la réponse. Un même serveur peut traiter plusieurs demandes à la fois. Leur nombre à un instant donné s’appelle la **concurrence**.
 
 | Mot | Définition |
 |---|---|
 | **Batching continu** | vLLM traite ensemble les requêtes en cours, token par token ; une nouvelle requête rejoint le groupe sans attendre la fin des autres. |
-| **Attention** | Le calcul qui relie chaque token aux précédents. Il existe plusieurs implémentations (« backends ») ; sur T4 vLLM utilise **Triton** (`TRITON_ATTN`). |
+| **Attention** | Calcul qui relie les tokens entre eux. Le logiciel qui effectue ce calcul est appelé *backend d’attention*. Le lab a observé `TRITON_ATTN` avec vLLM v0.32.0 sur le T4. |
 | **Cache de préfixes** | Réutilise le cache KV quand deux requêtes commencent par le même texte (même consigne système). Taux de réussite = *hit ratio*. |
-| **Préemption** | Faute de place dans le cache KV, vLLM met une requête de côté et la recalculera plus tard : ça ralentit. |
+| **Préemption** | Le moteur suspend une requête pour libérer de la mémoire. Il peut devoir refaire certains calculs quand il la reprend. |
 | **File d'attente** | Requêtes acceptées mais pas encore calculées (`waiting`). `running` = en cours de calcul. Une file qui grossit = capacité dépassée. |
-| **Cold start** | Délai entre « on demande un GPU / un pod » et « il répond ». Ici : **721 s** pour un nœud GPU, **~3,5 min** pour changer de modèle (observé). |
+| **Cold start** | Délai de démarrage à froid. Sur le 1,5B, 721 s se sont écoulées entre la création du nœud GPU et le passage du pod vLLM à `Ready`. |
 | **torch.compile / graphes CUDA** | Optimisations faites au démarrage de vLLM : compiler le modèle et préenregistrer des séquences d'opérations GPU. Elles allongent le démarrage et accélèrent ensuite. |
 
+Une file qui augmente pendant quelques secondes peut correspondre à un pic passager. Pour vérifier une saturation, suivez aussi le débit servi et les délais quand la charge se maintient.
+
 ## 3. Les mesures
+
+Pour lire un essai, commencez par **l’unité**. Secondes (`s`) ou millisecondes (`ms`) indiquent une durée. Requêtes par seconde (`req/s`) et tokens par seconde (`tok/s`) indiquent un débit. Une seconde vaut 1 000 ms.
+
+| Mot dans les fichiers | Comment le lire |
+|---|---|
+| **Banc de charge** | Programme qui imite des utilisateurs en envoyant des requêtes à un rythme choisi. |
+| **Mesure de référence / baseline** | Mesure prise avant un changement pour pouvoir comparer le résultat après. Gardez les mêmes conditions d’essai. |
+| **Profil de charge** | Recette de l’essai, avec la taille des textes et le type de réponse. Le profil `long-prompt` simule le RAG. |
+| **Essai / run** | Une exécution du banc. Le lab conserve ses fichiers ensemble sous `results/`. |
+| **Palier / stage** | Partie d’un essai où le banc vise une cadence donnée. Vérifiez si ce palier correspond à l’échauffement ou à la mesure. |
+| **Fenêtre de mesure** | Période retenue pour le calcul. Le client et le serveur peuvent observer des périodes différentes. |
+| **CSV** | Tableau de données. Dans `requests.csv`, une ligne correspond à une requête. |
+| **JSON** | Format associant des noms à des valeurs. Dans `goodput.json`, `"good": 53` signifie que 53 réponses respectent tous les critères du client. |
+| **E2E** | *End to end*. Durée totale d’une requête, du départ à la fin de la réponse. Elle comprend le TTFT. |
+| **Timeout** | Le programme atteint sa limite d’attente et abandonne la requête. Le serveur peut encore être en train de travailler. |
+
+### Lire les statistiques
+
+Un chat peut terminer beaucoup de réponses par seconde tout en faisant attendre chaque utilisateur. Comparez ensemble **la durée, le débit et les erreurs**.
 
 | Mot | Définition |
 |---|---|
@@ -58,12 +95,20 @@ Retour : [README du dépôt](../../README.md) · [guide](../guide/README.md) · 
 | **Percentile (p50, p95, p99)** | p95 = 95 % des requêtes vont plus vite que cette valeur. Le p50 est la médiane. Le p95 montre les cas lents. |
 | **Saturation / plateau** | Point où le serveur ne peut plus servir davantage : le débit n'augmente plus et la file grossit. |
 | **Boucle ouverte / fermée** | Ouverte : on impose un débit d'arrivée (comme de vrais utilisateurs) ; elle révèle les files. Fermée : N clients attendent chacun leur réponse ; elle masque la surcharge. |
-| **Échauffement** | Début de run exclu de la mesure (caches vides, régime pas encore stable). Ici 60 s. |
-| **Bruit de mesure / CV** | Variation d'un run à l'autre. CV = écart-type / moyenne. Un écart plus petit que le bruit n'est pas un gain. |
-| **Goodput** | Débit des requêtes **réussies et assez rapides** (qui respectent le SLO), pas le débit brut. |
+| **Échauffement** | Phase initiale qui laisse le moteur se stabiliser. Les essais par classe prévoient 60 s, l'escalier GPU 30 s. Vérifiez le palier utilisé pour la mesure. |
+| **Bruit de mesure / CV** | Variation entre répétitions d'un même essai. Le coefficient de variation (écart-type divisé par la moyenne) décrit cette dispersion pour le protocole étudié. |
+| **Goodput** | Débit utile. Le banc compte les requêtes réussies qui respectent tous les délais de leur classe, ou les tokens de sortie de ces requêtes, par seconde. |
 | **Histogramme / seau (bucket)** | Façon de compter les durées par tranches (≤ 1 s, ≤ 2 s, ≤ 5 s...). Les quantiles calculés dessus sont approximatifs. |
 
+**Exemple de lecture.** Pour 100 réponses classées de la plus rapide à la plus lente, regardez la réponse du milieu pour comprendre le p50 et celle proche de la 95ᵉ position pour le p95. Si dix autres requêtes ont échoué, elles n’apparaissent pas dans les percentiles de durée du client. Vérifiez aussi le compteur d’échecs.
+
+Le [premier diagnostic](PREMIER-DIAGNOSTIC.md) montre comment retrouver ces chiffres dans un essai. Pour les trois sens de « vitesse » et le débit utile, voir les [quatre débits d’un même lot](SLO.md#quatre-débits-pour-un-même-lot).
+
 ## 4. Le GPU
+
+Le GPU effectue les calculs du modèle. Pour débuter, repérez **GPU_UTIL** (activité), **VRAM** (mémoire) et **puissance** (watts). Une carte peut être très occupée tout en répondant à temps. Vérifiez la file et le délai des utilisateurs avant d’envisager un GPU supplémentaire.
+
+**Unité d’énergie.** Un GPU à 60 watts pendant 10 secondes consomme 600 joules. S’il produit 1 200 tokens pendant ces mêmes 10 secondes, son rendement vaut 2 tokens par joule. Comparez toujours les mêmes périodes.
 
 | Mot | Définition |
 |---|---|
@@ -73,7 +118,7 @@ Retour : [README du dépôt](../../README.md) · [guide](../guide/README.md) · 
 | **SM / warp** | SM : unité de calcul du GPU (le T4 en a 40, doc NVIDIA) ; warp : groupe de 32 threads qui avancent ensemble. |
 | **Noyau GPU (kernel)** | Petit programme exécuté sur le GPU. À ne pas confondre avec le noyau Linux du nœud. |
 | **DCGM** | Outil NVIDIA qui mesure le GPU ; `dcgm-exporter` publie ces mesures pour Prometheus. |
-| **GPU_UTIL** | Part du temps où *au moins un* calcul tournait. **100 % ne veut pas dire saturé** (observé : le même GPU passe de 284 à 933 tokens/s à `GPU_UTIL` constant ou plus bas). |
+| **GPU_UTIL** | Part du temps où au moins un calcul tournait sur le GPU. À 100 %, il faut encore examiner le débit et la file d'attente pour juger la saturation. |
 | **SM_ACTIVE / TENSOR / DRAM_ACTIVE** | Compteurs plus fins : unités de calcul actives / tensor cores actifs / mémoire du GPU active. |
 | **Throttling / limite de puissance** | Watts maximum que le GPU peut consommer : 70 W par défaut sur notre T4, réglable de 60 à 70 W (`nvidia-smi -pl`). Quand il l'atteint, le GPU baisse sa fréquence (throttling). |
 | **Plafond de puissance (SW power cap)** | Le GPU baisse **lui-même** son horloge pour rester sous sa limite de puissance. C'est le bit `0x4` du masque de bridage : **normal** sous forte charge. |
@@ -87,17 +132,23 @@ Retour : [README du dépôt](../../README.md) · [guide](../guide/README.md) · 
 | **Raisons de bridage (clock event reasons)** | Les causes qui font baisser l'horloge : repos, plafond de puissance, ralentissement thermique ou matériel... Un masque de bits (`DCGM_FI_DEV_CLOCK_THROTTLE_REASONS`) à décoder. |
 | **nvidia-smi** | Commande NVIDIA qui affiche l'état du GPU : température, puissance, horloges, mémoire, erreurs. |
 | **Roofline** | Graphique qui dit si un calcul est limité par la mémoire ou par le calcul, selon le nombre d'opérations faites par octet lu. |
-| **MFU / MBU** | Part du calcul (MFU) ou de la bande passante mémoire (MBU) réellement utilisée par rapport au maximum du GPU. Le MBU est le bon indicateur du décodage. |
+| **MFU / MBU** | Estimations de la part utilisée du calcul maximal (MFU) et de la bande passante mémoire maximale (MBU). Sur le 7B AWQ, le MBU fourni par vLLM diverge des autres mesures. |
 | **DCGM hostengine** | Le processus DCGM qui collecte les mesures du GPU ; l'exporteur peut l'embarquer ou se connecter à un hostengine séparé (doc DCGM). |
-| **MIG / MPS / time-slicing** | Trois façons de partager un GPU entre plusieurs programmes (MIG est absent sur T4). |
+| **MIG / MPS / time-slicing** | Trois approches du partage du GPU. MIG crée des partitions matérielles, MPS fait travailler plusieurs processus ensemble et le partage temporel leur accorde des créneaux à tour de rôle. Le T4 du lab ne prend pas en charge MIG. |
 | **Driver / device plugin** | Pilote du GPU installé sur le nœud / composant qui déclare `nvidia.com/gpu` à Kubernetes. |
 
 ## 5. Fiabilité (SRE)
 
+**SLI, SLO et budget d’erreur dans un même exemple.** Vous visez 95 % de réponses commençant en 10 s ou moins sur 30 jours. C’est le **SLO**. Vous mesurez 960 réponses à temps sur 1 000, soit 96 %. C’est le **SLI**. Vous pouviez tolérer 50 retards et vous en avez compté 40. Vous avez donc utilisé 40 ÷ 50 = **80 % du budget** de ce délai.
+
+Le **burn rate** compare deux proportions, la part d’erreurs observée et la part tolérée. Le convertir en temps avant épuisement suppose un trafic régulier et un rythme qui persiste. Un graphique vide ne prouve ni le succès ni l’échec du service.
+
 | Mot | Définition |
 |---|---|
 | **SLI** | L'indicateur mesuré (par exemple : part de requêtes avec un TTFT ≤ 5 s). |
-| **SLO** | L'objectif sur cet indicateur, sur une fenêtre (par exemple 95 % sur 30 jours). |
+| **Objectif sur 30 jours** | La cible du lab s’évalue sur les 30 jours qui précèdent le moment de la mesure. Un essai de 10 minutes donne seulement un premier point de comparaison. |
+| **SLA** | *Service Level Agreement*. Accord de service avec un client, qui peut prévoir des conséquences si les engagements ne sont pas tenus. Les objectifs de ce lab servent à apprendre. |
+| **Incident** | Événement qui dégrade le service et appelle une intervention. Un chat qui répond systématiquement trop tard peut constituer un incident, même sans erreur technique. |
 | **Budget d'erreur** | La marge autorisée : 100 % − objectif. SLO à 95 % → 5 % de requêtes lentes tolérées. |
 | **Disponibilité** | Part des requêtes qui réussissent (pas d'erreur du côté serveur). |
 | **4xx / 5xx** | Codes de réponse HTTP : 4xx = erreur du côté client (requête invalide, contexte trop long) ; 5xx = erreur du côté serveur ; 408 = délai dépassé. |
@@ -110,9 +161,15 @@ Retour : [README du dépôt](../../README.md) · [guide](../guide/README.md) · 
 | **Page / ticket** | Alerte urgente qui doit réveiller quelqu'un / alerte à traiter pendant les heures ouvrées. |
 | **Fenêtre glissante** | Période qui avance avec le temps (« les 30 derniers jours »). |
 | **promtool** | Outil qui teste les règles Prometheus avec des données fabriquées (`tests/promtool/`). |
-| **Game day** | Panne provoquée exprès pour vérifier que le système et l'équipe réagissent bien (pas encore faits ici). |
+| **Game day** | Exercice où l’équipe simule un incident pour vérifier la détection, les décisions et le rétablissement du service. |
+
+**Dans ce lab**, la classe *batch* correspond au traitement par lot. Un *ticket* ou une *page* décrit le degré d’urgence attendu. Le récepteur de test du cluster sert à vérifier la livraison des alertes.
+
+Une erreur `400` de contexte trop long pénalise le débit utile du client. La règle de disponibilité du serveur exclut les `400`. Pour le cas particulier des `408`, consultez les [différences entre client et serveur](SLO.md#4-pourquoi-le-client-et-le-serveur-ne-comptent-pas-la-même-chose).
 
 ## 6. Kubernetes et le cluster
+
+**Du plus grand au plus petit.** Le cluster regroupe des machines, appelées nœuds. Sur une machine, Kubernetes lance des *pods*. Le pod du moteur vLLM contient le programme qui sert le modèle. Un **réplica** est une copie de ce service, capable de recevoir des requêtes.
 
 | Mot | Définition |
 |---|---|
@@ -138,26 +195,34 @@ Retour : [README du dépôt](../../README.md) · [guide](../guide/README.md) · 
 
 ## 7. Les composants du lab, en une ligne
 
+Pour suivre une requête, commencez par **LiteLLM**. La passerelle transmet la requête à **Istio**, qui demande à **llm-d** quel pod choisir, puis envoie la requête à **vLLM**. Le [schéma d’architecture](../ARCHITECTURE.md) montre aussi les trajets plus courts utilisés pour certains tests.
+
 | Composant | Rôle |
 |---|---|
-| **vLLM** | Charge le modèle sur le GPU et génère les réponses. |
+| **Moteur d’inférence** | Programme qui utilise le modèle pour générer la réponse. Le moteur du lab est vLLM. |
 | **llm-d / EPP** | *Endpoint Picker* : choisit le pod vLLM le mieux placé (peu chargé, cache de préfixes) pour chaque requête. |
 | **KServe / `LLMInferenceService`** | Un seul objet déclare un modèle ; KServe crée les pods, le routage et le choix du pod. |
 | **Gateway API / GIE / Istio** | Standard de routage HTTP / son extension pour l'inférence / l'implémentation qui fait tourner la Gateway (Envoy). |
 | **LiteLLM** | Passerelle OpenAI-compatible : clés virtuelles, budgets, limites, métriques par client. |
 | **KEDA** | Ajoute ou retire des pods selon la file d'attente de vLLM. |
-| **GPU Operator** | Installe le driver NVIDIA et ses outils sur les nœuds GPU. |
+| **GPU Operator** | Composant qui installe sur les machines le pilote NVIDIA et les outils dont Kubernetes a besoin pour utiliser le GPU. |
 | **Prometheus / Alertmanager** | Stocke les métriques / envoie les alertes. |
 | **Grafana / Loki / Alloy** | Tableaux de bord / stockage des logs / agent qui collecte les logs. |
 | **Bench (inference-perf)** | Génère de la charge pour mesurer. |
 | **Clé virtuelle** | Clé d'API LiteLLM par client ; l'alias de la clé sert ici à identifier la **classe de charge**. |
-| **Pré-tirage d'image (`image-prepull`)** | Télécharge l'image vLLM (~9 Go) sur le nœud GPU avant qu'on en ait besoin. |
+| **Pré-tirage d'image (`image-prepull`)** | Téléchargement anticipé du logiciel vLLM sur le nœud GPU. Le modèle et ses poids sont téléchargés séparément. |
+
+**Qui ajoute un réplica ?** KEDA fournit les mesures au contrôleur Kubernetes appelé **HPA**, qui ajuste le nombre de copies du modèle. Pour qu’une deuxième copie démarre sur le 7B du lab, il faut aussi un deuxième GPU disponible. Voir la [chronologie de l’essai](../services/keda.md).
 
 ## 8. Observabilité
+
+L’**observabilité** consiste à comprendre ce qui se passe à l’intérieur du service à partir des informations qu’il produit. Une métrique montre par exemple que le nombre d’erreurs augmente. Un **journal** (*log*) peut donner le message d’erreur précis.
 
 | Mot | Définition |
 |---|---|
 | **Métrique** | Un nombre mesuré dans le temps (ex. `vllm:num_requests_waiting`). *Counter* = ne fait que monter ; *gauge* = monte et descend. |
+| **Label** | Information attachée à une mesure ou à une alerte. Par exemple, `class=rag` indique l’usage concerné et `sli=ttft` désigne le délai du premier token. |
+| **Firing** | État d’une alerte dont les conditions sont réunies. Pour vérifier la livraison, contrôlez aussi le message reçu à destination. |
 | **Scrape / cible** | Prometheus interroge périodiquement chaque programme exposant `/metrics`. |
 | **PromQL** | Langage de requête de Prometheus. |
 | **Recording rule** | Requête PromQL précalculée et enregistrée comme nouvelle métrique (nom en `lab:` ou `slo:`). |
@@ -166,12 +231,16 @@ Retour : [README du dépôt](../../README.md) · [guide](../guide/README.md) · 
 
 ## 9. Sécurité et identités
 
+Pour lire un diagnostic d’accès, distinguez l’**authentification** (qui fait la demande ?) et l’**autorisation** (qu’a-t-il le droit de faire ?). Un `ClusterRole` définit des permissions. Leur portée effective dépend aussi de la façon dont ce rôle est attribué.
+
 | Mot | Définition |
 |---|---|
 | **Authentification** | Prouver qui on est (mot de passe, clé d'API, certificat, jeton). |
 | **ServiceAccount / jeton** | L'identité d'un programme dans Kubernetes et le « badge » temporaire qu'il présente à l'API. |
 | **RBAC / ClusterRole** | Les droits donnés à une identité (par exemple « lire les pods »). Un *ClusterRole* vaut pour tout le cluster. |
 | **TLS / mTLS** | Chiffrement d'un échange ; en *mTLS* les deux côtés prouvent aussi leur identité. |
-| **NetworkPolicy** | Règle Kubernetes qui limite qui peut parler à qui. Le lab n'en a presque pas. |
+| **NetworkPolicy** | Règle qui précise quels échanges réseau sont autorisés pour les pods concernés. |
 | **Digest d'image** | Empreinte exacte d'une image de conteneur : on « épingle » la version au lieu d'un tag qui peut changer. |
 | **Webhook** | Adresse HTTP qui reçoit des messages d'un autre programme (ici : les alertes d'Alertmanager). |
+
+[Retour à l’accueil SRE](README.md) · [Retrouver les preuves des essais](../reference/README.md)

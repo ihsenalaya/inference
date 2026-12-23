@@ -26,16 +26,17 @@ Ce n'est pas une production.
 flowchart LR
   C[client / banc de charge] --> L[LiteLLM<br/>clés virtuelles, budgets, quotas]
   L --> G[Gateway Istio<br/>Gateway API, classe istio]
-  G -->|ext_proc TLS| E[EPP llm-d<br/>cache de préfixes, file, charge]
-  E --> V1[pod vLLM<br/>1 x T4]
-  E --> V2[pod vLLM<br/>2e T4 optionnel]
+  G -.->|choix du pod via ext_proc TLS| E[EPP llm-d<br/>cache de préfixes, file, charge]
+  G --> V1[pod vLLM<br/>1 x T4]
+  G --> V2[pod vLLM<br/>2e T4 optionnel]
   subgraph GitOps
     A[Argo CD] -.-> L
     A -.-> G
     A -.-> K[KServe LLMInferenceService]
   end
   K -.-> E
-  KEDA -.->|file d'attente vLLM| K
+  K -.->|si autoscaling activé| KEDA
+  KEDA -.->|lit la file vLLM| P
   P[(Prometheus)] --- V1 & E & G & L
   P --> GR[Grafana] --- LK[(Loki + Alloy)]
   P --> AM[Alertmanager]
@@ -47,17 +48,20 @@ Détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). **Documentation techniq
 
 ## Démarrage en cinq commandes
 
+Pour rejouer les essais sur AKS, consultez la [préparation sous Bash](docs/RUNBOOK.md#préparation). `up` crée des ressources facturées et `down` détruit le lab. Pour étudier les [mesures archivées](docs/reference/README.md), il suffit de lire les fichiers du dépôt.
+
 ```bash
-cp .env.example .env            # AZ_SUBSCRIPTION_ID, AZ_LOCATION=eastus ...
+test -f .env || cp .env.example .env  # renseigner AZ_SUBSCRIPTION_ID avant de continuer
 ./lab.sh preflight              # outils, session az, quota T4, SKU, providers
 ./lab.sh up                     # terraform apply + Argo CD + attente de convergence + smoke
 ./lab.sh bench smoke            # puis sweep, steady, shared-prefix, multi-turn, long-prompt, burst
-./lab.sh down --yes             # tout détruire (aucune ressource facturée ne reste)
+./lab.sh down                   # après collecte des résultats, confirmer la destruction
 ```
 
 Autres commandes : `status`, `ui` (port-forwards Grafana/Prometheus/Alertmanager/Argo CD/LiteLLM), `scenario <nom>`,
-`gpu-scale <0-2>`, `stop` / `start`, `cost`, `versions`, `idle` et `snapshot-metrics` (garde-fous de coût, non testés sur cluster), `kind-up` / `kind-down` (tests locaux sans GPU).
-Mesurer par classe de charge : `tests/classes.sh` ; détail dans le [runbook](docs/RUNBOOK.md).
+`gpu-scale <0-2>`, `stop` / `start`, `cost`, `versions`, `idle` et `snapshot-metrics` (ces deux dernières commandes restent à tester sur cluster).
+Pour [kind sans GPU](docs/RUNBOOK.md#tests), définissez `KIND_DISABLE` même si sa valeur est vide.
+Pour [mesurer par classe](docs/RUNBOOK.md#mesurer), ouvrez le tunnel Prometheus sur le port local 19090 avant de lancer `tests/classes.sh`.
 
 ## Coûts (eastus, Linux, pay-as-you-go, Azure Retail Prices du 16/11/2026)
 
@@ -69,22 +73,23 @@ Mesurer par classe de charge : `tests/classes.sh` ; détail dans le [runbook](do
 | **1 T4 + système** | **0,708 $/h (≈ 17 $/jour)** |
 | 2 T4 + système | 1,234 $/h (≈ 29,6 $/jour) |
 
-Le quota T4 de l'abonnement est de 8 vCPU (2 nœuds) en `eastus` uniquement ; le quota Spot (3 vCPU) ne permet pas de T4 Spot.
-Leviers : `lab.sh stop` (VM désallouées), `gpu-scale 0`, `down`. Une alerte signale un GPU inactif depuis 30 minutes.
+Lors des essais, l'abonnement disposait de 8 vCPU T4 (2 nœuds) en `eastus` uniquement et de 3 vCPU Spot, insuffisants pour un T4.
+Pour réduire le coût, utilisez `./lab.sh stop`, `./lab.sh gpu-scale 0` ou `./lab.sh down`.
+Par défaut, [LabGPUIdleCost](docs/runbooks/LabGPUIdleCost.md) se déclenche si l'utilisation moyenne du GPU sur 30 min reste inférieure à 1 % pendant 30 min. Après une charge soutenue, l'attente peut donc approcher une heure. L'alerte ne commande aucun arrêt.
 
 ## Structure
 
 ```
 lab.sh                  pilotage (kind et AKS)
 infra/terraform/        AKS, pool GPU, Argo CD, secrets, application racine
-gitops/root/            app-of-apps : une Application par composant (+ versions.yaml, source unique des versions)
+gitops/root/            une Application par composant et versions des charts amont dans versions.yaml
 gitops/platform|observability|gateway|serving|bench   composants
 gitops/scenarios/       un fichier par scénario ; gitops/active-<env>.yaml = scénario actif (Git)
 tests/                  static.sh (validations gratuites), promtool, scripts de mesure (classes, goodput, bruit, démarrage à froid), générateurs de docs
-results/                résultats des benchs et de l'essai d'alerte
+results/                mesures des bancs de charge et captures GPU (les fichiers .log restent locaux)
 docs/                   guide/ (comprendre), formation/ (apprendre avec les chiffres), services/ (une fiche par composant), sre/ (SLO, séances, glossaire),
                         ARCHITECTURE, DECISIONS, RUNBOOK, METRIQUES, BASELINE, reference/, runbooks/
 ```
 
-Sécurité : aucun secret dans Git (générés par Terraform, état local ignoré) ; le lab ne touche qu'au groupe de ressources
-`inflab-rg` et n'utilise aucun snapshot.
+Terraform génère les secrets AKS du lab et conserve son état local hors de Git. Les exceptions historiques du scan sont décrites dans [D-47](docs/DECISIONS.md).
+Par défaut, le cluster appartient à `inflab-rg` et ses nœuds à `inflab-aks-nodes`. Le budget Terraform cible le premier groupe. Le lab n'utilise aucun snapshot Azure.

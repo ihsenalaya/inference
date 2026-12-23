@@ -1,6 +1,6 @@
 # LabLiteLLMDown
 
-**Symptôme.** Le déploiement LiteLLM n'a pas de réplica disponible.
+**Symptôme.** Le déploiement LiteLLM reste sans réplica disponible pendant 5 min.
 
 <!-- mots: alerte, runbook -->
 > **Mots à connaître**
@@ -10,9 +10,9 @@
 
 ## Vérifications
 
-- `kubectl -n gateway describe deploy/litellm`, logs, PostgreSQL.
+- Lire `kubectl -n gateway describe deploy/litellm`, les événements des pods et les journaux. Contrôler PostgreSQL.
 
 ## Leviers d'optimisation
 
-- Secret `litellm-secrets` / base PostgreSQL.
-- Mémoire (limit 1,25 Gio).
+- Vérifier la présence de `litellm-secrets` et l'accès à la base.
+- Si le pod a subi un `OOMKilled`, comparer sa consommation à la limite actuelle de 2 Gio. La limite de 1,25 Gio correspond à l'incident historique.

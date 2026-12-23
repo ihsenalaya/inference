@@ -1,10 +1,11 @@
 # LabGPUPageRetirementPending
 
-**Symptôme.** Des pages mémoire du GPU sont marquées pour retrait : elles ne le seront qu'au prochain redémarrage (GPU avant l'A100, comme le T4).
+**Symptôme.** DCGM signale pendant 5 min des pages mémoire en attente de retrait. Sur le T4, le retrait prend effet au redémarrage.
 
-<!-- mots: xid -->
+<!-- mots: xid, dcgm -->
 > **Mots à connaître**
 > - **XID** : Code d'erreur NVIDIA signalant un problème GPU (ex. 79 : GPU tombé du bus).
+> - **DCGM** : Outil NVIDIA qui mesure le GPU ; `dcgm-exporter` publie ces mesures pour Prometheus.
 > - Tous les mots : [glossaire](../sre/GLOSSAIRE.md).
 <!-- /mots -->
 
@@ -15,5 +16,5 @@
 
 ## Leviers d'optimisation
 
-- Planifier un redémarrage du nœud à un moment calme (vider d'abord).
+- Pour un XID 63 isolé, planifier un redémarrage du nœud après l'avoir vidé. En présence du XID 48, suivre [LabGPUEccUncorrectable](LabGPUEccUncorrectable.md).
 - Si les retraits se répètent ou échouent (XID 64), remplacer le nœud.

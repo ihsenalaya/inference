@@ -58,7 +58,7 @@ def escalier():
     for ax in axs[1]:
         ax.set_xlabel("Débit demandé (requêtes/s)", fontsize=9)
     axs[1][2].set_ylim(-0.05, 1.05); axs[1][1].set_ylim(0, 1.05)
-    fig.text(0.012, 0.012, "7B AWQ, 1 T4, directement sur vLLM, un run par palier (30 s d'échauffement exclu, 150 s de mesure). Moyennes sur la fenêtre.", fontsize=7.8, color=g.MUTED)
+    fig.text(0.012, 0.012, "7B AWQ sur un T4, accès direct. Débit et latences sur tout l’essai, échauffement inclus. Mesures GPU sur 120 s.", fontsize=7.8, color=g.MUTED)
     fig.suptitle("Escalier de charge : le plafond de puissance arrive avant la saturation", x=0.012, ha="left", fontsize=11.5, fontweight="bold", color=g.INK)
     fig.subplots_adjust(left=0.07, right=0.985, top=0.88, bottom=0.12, wspace=0.28, hspace=0.38)
     g.save(fig, "escalier-gpu")
@@ -85,8 +85,8 @@ def prefill_decode():
     ax.set_xticks(xs); ax.set_xticklabels(labels, fontsize=8.6, color=g.INK)
     ax.set_ylim(0, 1.38); ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0]); ax.set_ylabel("Valeur (0 à 1)", fontsize=9)
     ax.legend(frameon=False, fontsize=8.8, loc="upper left")
-    fig.text(0.012, 0.012, "7B AWQ sur 1 T4 ; decode pur : 0,3 req/s, prefill pur : 0,1 req/s ; moyennes sur 270 s, creux compris (le prefill pur n'occupe le GPU que 33 % du temps) ; un run chacun.", fontsize=7.8, color=g.MUTED)
-    fig.suptitle(f"Decode pur contre prefill pur : la mémoire travaille {dec['dram'] / pre['dram']:.0f} fois plus en decode", x=0.012, ha="left", fontsize=11.5, fontweight="bold", color=g.INK)
+    fig.text(0.012, 0.012, "7B AWQ sur un T4. Décodage à 0,3 req/s en direct, prefill à 0,1 req/s via LiteLLM. Moyennes sur 270 s, creux compris.", fontsize=7.8, color=g.MUTED)
+    fig.suptitle(f"L’activité DRAM moyenne est {dec['dram'] / pre['dram']:.0f} fois plus élevée dans l’essai de décodage", x=0.012, ha="left", fontsize=11.5, fontweight="bold", color=g.INK)
     fig.subplots_adjust(left=0.07, right=0.985, top=0.88, bottom=0.17)
     g.save(fig, "prefill-contre-decode")
 
@@ -132,9 +132,8 @@ def s5():
         ax.set_xticks(xs); ax.set_xticklabels(labels, fontsize=7.4, color=g.INK)
         ax.set_ylim(0, max(ys) * 1.18)
         ax.set_title(title, fontsize=9, color=g.INK2, loc="left")
-    fig.text(0.012, 0.01, "7B AWQ, 1 T4, 1,5 req/s demandés (au bord de la capacité), directement sur vLLM ; un run chacun (150 s de mesure).\n60 W et 65 W : limite de puissance (nvidia-smi -pl) ; 900 et 750 MHz : horloge verrouillée (nvidia-smi -lgc) ; barre grise : référence 70 W.", fontsize=7.6, color=g.MUTED)
-    best = max(rows, key=lambda r: r[1]["out_tps"] / r[1]["power_w"])[0].replace("\n", " ")
-    fig.suptitle(f"Meilleur rendement énergétique à {best}, au prix d'un premier token plus lent", x=0.012, ha="left", fontsize=11.2, fontweight="bold", color=g.INK)
+    fig.text(0.012, 0.01, "7B AWQ sur un T4 à 1,5 req/s demandées, accès direct. Un essai par réglage. La référence à 70 W est en gris.\nDébit et latence sur tout l’essai, échauffement inclus. Puissance sur 120 s. Le rapport tokens/J est indicatif.", fontsize=7.6, color=g.MUTED)
+    fig.suptitle("À 900 MHz, le rapport tokens/J augmente et le premier token arrive plus tard", x=0.012, ha="left", fontsize=11.2, fontweight="bold", color=g.INK)
     fig.subplots_adjust(left=0.04, right=0.99, top=0.82, bottom=0.24, wspace=0.22)
     g.save(fig, "puissance-horloge-s5")
 

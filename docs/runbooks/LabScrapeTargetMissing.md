@@ -1,21 +1,19 @@
 # LabScrapeTargetMissing
 
-**Symptôme.** Une cible de scrape (vLLM, DCGM, LiteLLM) est absente.
+**Symptôme.** Pendant 10 min, il manque une famille de séries `up` attendue pour vLLM ou Qwen, DCGM ou LiteLLM. Une cible présente avec `up=0` reste une série existante.
 
-<!-- mots: cold start, dcgm, gitops -->
+<!-- mots: slo, dcgm -->
 > **Mots à connaître**
-> - **Cold start** : Délai entre « on demande un GPU / un pod » et « il répond ». Ici : **721 s** pour un nœud GPU, **~3,5 min** pour changer de modèle (observé).
+> - **SLO** : Un objectif chiffré de qualité de service, par exemple « 95 % des réponses commencent en moins de 5 s ».
 > - **DCGM** : Outil NVIDIA qui mesure le GPU ; `dcgm-exporter` publie ces mesures pour Prometheus.
-> - **GitOps** : L'état voulu du cluster est écrit dans Git ; Argo CD le fait appliquer. On ne modifie pas le cluster à la main.
 > - Tous les mots : [glossaire](../sre/GLOSSAIRE.md).
 <!-- /mots -->
 
 ## Vérifications
 
-- Prometheus > Status > Targets ; ServiceMonitors de `gitops/observability/config`.
+- Dans Prometheus, ouvrir *Status → Targets*. Comparer les noms de jobs aux sélecteurs de la règle et vérifier les ServiceMonitors. Sur kind sans GPU, DCGM est absent par construction.
+- La règle porte `component=scrape`. Cette valeur diffère de celles des alertes SLO (`vllm` ou `litellm`), qui restent donc visibles dans [Alertmanager](../services/alertmanager.md).
 
 ## Leviers d'optimisation
 
-- Port du Service workload (`http` depuis KServe 0.21).
-- `honorLabels` du ServiceMonitor DCGM.
-- Pods NotReady (cold start en cours ?).
+- Vérifier les pods prêts, le port `http` du service vLLM et le port `metrics` de LiteLLM sur `/metrics/`. Sur AKS, contrôler aussi le DaemonSet de l'exporteur DCGM.

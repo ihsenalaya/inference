@@ -1,6 +1,6 @@
 # LabGPUThermalMarginLow
 
-**Symptôme.** La température du GPU approche de sa limite de fonctionnement : le bridage thermique approche.
+**Symptôme.** La marge thermique reste inférieure à 5 °C pendant 5 min. Avec la limite de fonctionnement du T4 fixée à 85 °C, cela correspond à une température supérieure à 80 °C.
 
 <!-- mots: alerte, runbook -->
 > **Mots à connaître**

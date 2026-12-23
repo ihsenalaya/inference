@@ -1,130 +1,184 @@
-# 03 - Les dashboards : deux nouveaux tableaux de bord pour lire le GPU
+# 03 - Lire les tableaux de bord du GPU
 
-**En une phrase.** Un tableau de bord utile répond à **une question par ligne**, du plus important (en haut) au plus fin (en bas). Deux nouveaux dashboards sont ajoutés :
-**07 - Santé du GPU** (« est-il malade ? ») et **08 - Efficacité et goulot du GPU** (« est-il bien utilisé, et par quoi est-il limité ? »).
+[Accueil GPU](README.md) · [Premier diagnostic](PREMIER-DIAGNOSTIC.md) · [Glossaire](../sre/GLOSSAIRE.md)
 
-<!-- mots: dashboard, panneau, méthode use, marge, raisons de bridage, mfu, goodput -->
-> **Mots à connaître**
-> - **Dashboard / panneau / annotation** : Page Grafana / un graphique / un repère de temps (début et fin d'un bench).
-> - **Méthode USE** : Pour chaque ressource, on regarde l'Utilisation (est-elle occupée ?), la Saturation (y a-t-il de la file ?) et les Erreurs.
-> - **Marge (headroom)** : Ce qu'il reste avant une limite : degrés avant la limite thermique, watts avant le plafond de puissance.
-> - **Raisons de bridage (clock event reasons)** : Les causes qui font baisser l'horloge : repos, plafond de puissance, ralentissement thermique ou matériel... Un masque de bits (`DCGM_FI_DEV_CLOCK_THROTTLE_REASONS`) à décoder.
-> - **MFU / MBU** : Part du calcul (MFU) ou de la bande passante mémoire (MBU) réellement utilisée par rapport au maximum du GPU. Le MBU est le bon indicateur du décodage.
-> - **Goodput** : Débit des requêtes **réussies et assez rapides** (qui respectent le SLO), pas le débit brut.
-> - Tous les mots : [glossaire](../sre/GLOSSAIRE.md).
-<!-- /mots -->
+Le 17 novembre 2026 à 16 h 26 UTC, le GPU travaille à **100 %** et limite sa puissance. Faut-il intervenir ? Vous allez retrouver les mesures qui permettent de répondre, **sans ouvrir Grafana ni démarrer de machine**.
 
-**Statut** : générés par `tests/gen_dashboards.py` et chargés par Argo CD comme les autres. Validés **statiquement** (158 requêtes PromQL de syntaxe valide, noms de champs DCGM vérifiés), puis **évalués sur des données réelles le 17/11/2026** (`python3 tests/check_panels.py http://127.0.0.1:19090 240`, fin de la séance GPU) : **les 36 panneaux des dashboards 07 et 08 renvoient des données**, aucun n'est vide.
-Sur l'ensemble des dashboards, 101 panneaux ont des données et 9 sont vides : tous du dashboard **06 (SLO par classe)**, parce que les mesures de la séance GPU ont été faites directement sur vLLM (`--target direct`) et que ces SLI se lisent dans les métriques de LiteLLM. C'est attendu, pas un défaut.
-**Limite** : on a vérifié que les requêtes renvoient des valeurs, pas que les graphiques sont lisibles à l'écran dans Grafana (non regardé).
+Un **tableau de bord** (*dashboard*) rassemble des graphiques et des chiffres appelés **panneaux**. Dans le lab, **DCGM** mesure le GPU, **Prometheus** conserve les mesures au fil du temps et **Grafana** les affiche. Une suite de valeurs datées pour le même signal s’appelle une **série**.
 
-## 1. Les dashboards du lab, et où se situent les nouveaux
+## 1. Quel tableau de bord ouvrir ?
 
-| Dashboard | Question | Nouveau ? |
-|---|---|---|
-| 00 - Cockpit d'optimisation | les utilisateurs sont-ils bien servis ? | existe |
-| 01 - Anatomie d'une requête | où va le temps d'une requête ? | existe |
-| 02 - GPU en profondeur | quelles sont les mesures brutes du GPU, du CPU, de l'allocation ? | existe |
-| 03 - Capacité et coût | combien ça coûte, combien ça tient ? | existe |
-| 04 - Comparaison de runs, 05 - Logs, 06 - SLO par classe | avant / après ; erreurs ; objectifs | existent |
-| **07 - Santé du GPU** | **est-il en bonne santé ?** | **nouveau** (18 panneaux) |
-| **08 - Efficacité et goulot du GPU** | **est-il saturé, efficace, par quoi est-il limité ?** | **nouveau** (18 panneaux) |
+Pour commencer, retenez deux numéros. Le **07** sert à vérifier la santé du GPU. Le **08** aide à comprendre ce qui limite le service, ce qu’on appelle un **goulot d’étranglement**. Un GPU peut fonctionner correctement pendant que les utilisateurs attendent.
 
-Le 02 reste le dashboard « loupe » (valeurs brutes) ; le 07 et le 08 sont des **dashboards de décision** : chacun a un état « tout va bien » facile à reconnaître.
+| Votre question | Tableau à ouvrir |
+|---|---|
+| Le service ralentit-il pour les utilisateurs ? | **00** · Cockpit d’optimisation |
+| Où passe le temps d’une requête ? | **01** · Anatomie d’une requête |
+| Quelle valeur brute le GPU a-t-il publiée ? | **02** · GPU en profondeur |
+| Quelle capacité paie-t-on ? | **03** · Capacité et coût |
+| Qu’est-ce qui a changé entre deux essais ? | **04** · Comparaison de runs |
+| Une erreur apparaît-elle dans les journaux ? | **05** · Logs |
+| Les délais visés sont-ils tenus pour chaque usage ? | **06** · SLO par classe de charge |
+| Le GPU est-il visible ? Chauffe-t-il ? A-t-il signalé une erreur ? | **07** · Santé du GPU |
+| Où les requêtes attendent-elles ? Que consomme le GPU ? | **08** · Efficacité et goulot du GPU |
+
+<details>
+<summary>Si le lab est déjà en marche, retrouver ces panneaux dans Grafana</summary>
+
+1. Vérifiez le cluster sélectionné selon le [guide d’exploitation](../RUNBOOK.md#préparation). Depuis la racine du dépôt, `./lab.sh ui` ouvre les accès locaux et affiche les identifiants. Gardez ce terminal ouvert et ces informations privées.
+2. Ouvrez Grafana sur `http://127.0.0.1:3000` et cherchez `07 - Santé du GPU` ou `08 - Efficacité et goulot du GPU` dans le dossier **Lab**.
+3. Choisissez la période de votre essai et gardez-la pour les deux tableaux. Par défaut, ils montrent la dernière heure dans le fuseau du navigateur et s’actualisent toutes les 30 s. Dans les archives, le `Z` en fin d’heure indique UTC.
+4. Si plusieurs machines participent, relevez le nom du nœud (`hostname`) et le numéro de carte (`gpu`). Deux nœuds peuvent chacun avoir un GPU 0. Fermez les accès locaux avec `Ctrl+C` après la lecture. Le cluster continue à tourner.
+
+Sur le simulateur local sans GPU, les mesures DCGM sont absentes. Pour retrouver les chiffres de novembre, utilisez les fichiers liés ci-dessous.
+
+</details>
 
 ## 2. Dashboard 07 - Santé du GPU
 
+### Vérifiez d’abord que les mesures arrivent
+
+Commencez par la dernière ligne, **Services GPU dans Kubernetes**. Kubernetes répartit les applications sur les machines du cluster, appelées **nœuds**.
+
+1. Dans **Mesures GPU présentes**, cherchez `up = 1` pour chaque cible DCGM. Cela indique que Prometheus a pu la lire. À `0`, la collecte a échoué. Si toute la courbe manque, [vérifiez les cibles attendues](../runbooks/LabScrapeTargetMissing.md).
+2. Vérifiez qu’une température récente est visible pour chaque GPU. Dans la première ligne, comparez **GPU vus par DCGM** (nombre de séries de température) et **GPU annoncés par Kubernetes** (nombre que Kubernetes peut attribuer). Vérifiez aussi l’effectif attendu. Les deux chiffres peuvent rester verts même s’ils diffèrent.
+3. Regardez les courbes autour de l’incident. Les panneaux qui affichent un seul chiffre, appelés **tuiles**, retiennent la dernière valeur disponible sur la période. Les tuiles **XID**, **ECC doubles** et **Bridage matériel / thermique** affichent même `0` si la série manque.
+
+Un **XID** est un code d’erreur NVIDIA. **ECC** désigne la protection de la mémoire contre les erreurs. Une erreur double non corrigée impose de [suivre la fiche ECC](../runbooks/LabGPUEccUncorrectable.md). Pour un code XID, retrouvez la machine et l’heure dans le [journal du nœud](../runbooks/LabGPUXidError.md). Sur plusieurs GPU, la tuile XID donne le plus grand code disponible. Pour connaître l’ordre des événements, il faut le journal.
+
+### Essai guidé · Le GPU chauffe-t-il trop ?
+
+Ouvrez la [série du 17 novembre](../../results/session-gpu-2026-11-17/prometheus/series-gpu.csv) et cherchez `2026-11-17T16:26:00Z`, ligne 826 en comptant l’en-tête. Les valeurs utiles sont reproduites ici.
+
+| Panneau ou signal | Colonne du fichier | Valeur |
+|---|---|---:|
+| Occupation du GPU (tableau 02) | `gpu_util` | 100 % |
+| Température et limite | `temp_c` | 65 °C |
+| Puissance et limite | `power_w` | 68,695 W |
+| Bridage décodé · plafond logiciel | `lab_sw_power_cap` | 1 |
+| Bridage décodé · matériel ou thermique | `lab_hw_slowdown` | 0 |
+
+La **marge thermique** indique combien de degrés séparent le GPU de sa limite de fonctionnement, ici 85 °C. Le **bridage** désigne une réduction de la fréquence de travail du GPU. Une courbe à `1` indique que la raison correspondante est active.
+
+**À vous.** Quelle marge reste-t-il ? Quelle raison de bridage voyez-vous ? Faut-il demander le remplacement du GPU ?
+
+<details>
+<summary>Vérifier le calcul et la décision</summary>
+
+Il reste **85 − 65 = 20 °C**. Vous pouvez vérifier la colonne `lab_thermal_headroom_c`. Le GPU adapte sa fréquence au plafond logiciel de puissance. Le signal matériel ou thermique vaut zéro à cet instant. Rien dans ces chiffres ne justifie de remplacer le GPU.
+
+Vérifiez les minutes voisines et les erreurs. Pour savoir si les utilisateurs attendent, passez au tableau 08. Une occupation de 100 % signifie seulement qu’au moins un calcul était actif pendant toute la période mesurée.
+
+</details>
+
+<details>
+<summary>Plan des 18 panneaux du 07 et seuils d’alerte</summary>
+
 ```text
-┌───────────────────────────── 07 - Santé du GPU ─────────────────────────────┐
-│ SANTÉ EN UN COUP D'ŒIL (tout doit être vert)                                │
-│ [GPU vus][GPU annoncés][Dernier XID][ECC doubles][Bridage matériel][Marge °C]│
-├─────────────────────────────────────────────────────────────────────────────┤
-│ THERMIQUE ET PUISSANCE                                                      │
-│ [Température et limite]   [Puissance et limite]   [Marges (W et °C)]        │
-├─────────────────────────────────────────────────────────────────────────────┤
-│ HORLOGES ET BRIDAGE                                                         │
-│ [Horloges SM et mémoire] [Horloge / max] [Bridage décodé 0/1] [Durées]      │
-├─────────────────────────────────────────────────────────────────────────────┤
-│ ERREURS MÉMOIRE, XID ET PCIe (doivent rester à zéro)                        │
-│ [ECC SBE / DBE]          [Pages retirées]        [XID et rejeux PCIe]       │
-├─────────────────────────────────────────────────────────────────────────────┤
-│ SERVICES GPU DANS KUBERNETES                                                │
-│ [DaemonSets GPU Operator : prêts / souhaités]    [Cible DCGM : up]          │
-└─────────────────────────────────────────────────────────────────────────────┘
+07 · Santé du GPU
+├─ Vue rapide       GPU vus · GPU annoncés · XID · ECC doubles · bridage · marge
+├─ Thermique        Température · puissance · marges en W et °C
+├─ Horloges         Calcul et mémoire · rapport au maximum · causes · durées
+├─ Erreurs          ECC · pages mémoire retirées · XID et rejeux PCIe
+└─ Services         Composants prêts / souhaités · cibles DCGM
 ```
 
-| Ligne | Panneau | Ce qu'il répond | Comment le lire |
-|---|---|---|---|
-| Coup d'œil | GPU vus par DCGM / annoncés par Kubernetes | « tous mes GPU sont-ils là ? » | les deux nombres doivent être égaux ; un écart déclenche `LabGPUMissing` |
-| Coup d'œil | Dernier code XID | « le GPU a-t-il signalé une erreur ? » | 0 = vert ; tout autre code : voir la table XID ([04](04-diagnostic-et-optimisation.md)) |
-| Coup d'œil | Erreurs ECC doubles | « la mémoire est-elle fiable ? » | 0 = vert ; ≥ 1 = rouge, nœud à vider |
-| Coup d'œil | Bridage matériel / thermique | « le GPU ralentit-il pour une mauvaise raison ? » | 0 = vert ; 1 = rouge. Le plafond de puissance **logiciel** n'est pas compté |
-| Coup d'œil | Marge thermique | « suis-je loin de la limite ? » | vert ≥ 8 °C, orange 3 à 8, rouge < 3 |
-| Thermique | Température et limite | « comment chauffe-t-il ? » | la courbe doit rester sous la limite ; un T4 est refroidi passivement |
-| Thermique | Puissance et limite | « suis-je au plafond ? » | près de 70 W = le GPU baisse ses horloges pour rester dans l'enveloppe |
-| Thermique | Marges (W et °C) | « combien me reste-t-il ? » | deux unités : lire chaque courbe avec sa légende |
-| Horloges | Horloges SM et mémoire | « à quelle vitesse tourne-t-il ? » | 585 MHz au repos (observé) ; monte en charge |
-| Horloges | Horloge SM rapportée au maximum | « suis-je loin du maximum ? » | 1 = maximum ; charge forte avec un rapport bas et une puissance proche de 70 W = limité par la puissance |
-| Horloges | **Bridage décodé** | « pourquoi ralentit-il ? » | deux courbes 0/1 : plafond logiciel (**normal**) et ralentissement matériel/thermique (**anormal**) |
-| Horloges | Temps de bridage (compteurs de durée) | « combien de temps bridé ? » | lire la forme, pas la valeur (unité à confirmer) |
-| Erreurs | ECC, pages retirées, XID et rejeux PCIe | « quelque chose s'abîme-t-il ? » | tout doit rester à zéro ; une marche d'escalier est un événement à dater |
-| Services | DaemonSets GPU Operator, cible DCGM | « la plomberie GPU tourne-t-elle ? » | prêts = souhaités ; cible = 1 |
+Une **alerte** dépend d’une condition et souvent de sa durée. Les couleurs de Grafana suivent leurs propres seuils. La marge est verte dès 8 °C, orange entre 3 °C inclus et 8 °C exclus et rouge sous 3 °C. **À 4 °C de marge pendant 5 min, la tuile reste orange et l’alerte se déclenche.**
 
-**Lecture en 30 secondes** : la première ligne est verte ? Alors la santé est bonne ; sinon descendez à la ligne qui correspond à la case rouge.
+| À surveiller | Condition par défaut et fiche associée |
+|---|---|
+| Effectifs DCGM et Kubernetes | [Écart pendant 10 min](../runbooks/LabGPUMissing.md). Vérifiez aussi les nombres prêts et souhaités pour le pilote, le composant d’attribution et l’exporteur de mesures. |
+| Température | [Marge sous 5 °C pendant 5 min](../runbooks/LabGPUThermalMarginLow.md) ou [température au-dessus de 85 °C pendant 5 min](../runbooks/LabGPUTemperatureHigh.md). |
+| Fréquence, aussi appelée horloge | [Ralentissement matériel ou thermique pendant 5 min](../runbooks/LabGPUThrottling.md). Le plafond logiciel seul (`0x4`) est exclu. |
+| XID et erreurs mémoire | [XID positif pendant 1 min](../runbooks/LabGPUXidError.md). [ECC double depuis le chargement du pilote](../runbooks/LabGPUEccUncorrectable.md) dès détection. Comparez au cumul sur la vie du GPU. |
+| Zones mémoire et liaison avec le nœud | [Retrait de pages en attente pendant 5 min](../runbooks/LabGPUPageRetirementPending.md). [Hausse des retransmissions sur la liaison PCIe en 10 min](../runbooks/LabGPUPcieReplays.md). |
+
+Le rapport d’horloge compare la fréquence des unités de calcul à **1 590 MHz**. Au repos, le lab a relevé **585 MHz**. La ligne de puissance et sa marge utilisent **70 W** même si le pilote applique une autre limite. Les courbes de durée montrent le rythme de progression de compteurs. Ceux-ci peuvent rester stables alors que le plafond logiciel est actif. Utilisez **Bridage décodé** pour reconnaître ce cas ([essai S5](07-resultats-seance.md#6-limite-de-puissance-et-verrouillage-dhorloge)).
+
+</details>
 
 ## 3. Dashboard 08 - Efficacité et goulot du GPU
 
+Commencez par la ligne **Saturation**. Il y a saturation quand le service ne parvient plus à absorber le travail au rythme où il arrive.
+
+Reprenez la ligne de **16 h 26 UTC**. Le moteur qui exécute le modèle, **vLLM**, a déjà admis quatre requêtes (`vllm_running = 4`). Aucune n’attend son tour (`vllm_waiting = 0`). Le **cache KV**, la mémoire qui garde le contexte des requêtes, est occupé à environ **0,72 %** (`vllm_kv_usage ≈ 0,00717`).
+
+**Conclusion pour cet instant.** Le GPU est occupé et traite quatre requêtes sans file visible dans vLLM. Pour juger la durée d’attente, examinez toute la période et le délai mesuré par le client.
+
+| Regardez dans cet ordre | Ce que vous cherchez |
+|---|---|
+| **File d’attente et batch** | Un *batch* est un groupe de requêtes traitées ensemble. Comparez les courbes « en cours » et « en attente ». La file grossit-elle durablement ? |
+| **Cache KV et préemptions** | Une *préemption* interrompt une requête déjà admise pour libérer de la place. Sur ce panneau, `0,9` de KV signifie 90 % d’occupation. L’autre courbe compte des préemptions par seconde. |
+| **Part du temps de requête passée en prefill** | Le *prefill* est la lecture du texte d’entrée. Le *décodage* produit la réponse morceau par morceau, ou *token* par *token*. Le panneau divise le temps de lecture par la somme des deux phases, hors attente. |
+| **Utilisation** | Les unités de calcul (SM) sont-elles actives ? La mémoire (DRAM) travaille-t-elle souvent ? La mémoire réservée (VRAM) peut être élevée dès le démarrage de vLLM, même avec un cache KV presque vide. |
+
+Revenez au **01** pour voir si le temps augmente dans la file, la lecture ou la génération. Une file qui reste [au-dessus de 4 requêtes pendant 5 min](../runbooks/LabRequestsWaiting.md) déclenche une alerte dans le lab. Cela renseigne sur la longueur de la file. Chaque requête peut attendre beaucoup moins de cinq minutes.
+
+<details>
+<summary>Plan des 18 panneaux du 08 et lecture de l’énergie, du coût et des estimations</summary>
+
 ```text
-┌──────────────────────── 08 - Efficacité et goulot du GPU ───────────────────────┐
-│ UTILISATION : quelles ressources travaillent ?                                  │
-│ [Calcul : SM, tensor, moteur]  [Mémoire : DRAM ÷ 0,8]  [VRAM utilisée]          │
-├─────────────────────────────────────────────────────────────────────────────────┤
-│ SATURATION : y a-t-il de la file ?                                              │
-│ [File et batch]               [Cache KV et préemptions] [Part de prefill]       │
-├─────────────────────────────────────────────────────────────────────────────────┤
-│ MFU ET MBU (scénario gpu-health)                                                │
-│ [MFU]                         [MBU]                    [MBU vs DRAM_ACTIVE]     │
-├─────────────────────────────────────────────────────────────────────────────────┤
-│ ÉNERGIE ET COÛT                                                                 │
-│ [Tokens/s][Puissance][Tokens/joule · kWh/M][Joules/requête]                     │
-│ [$ par M tokens · coût d'inactivité]        [GPU alloués, utilisés, inactifs]   │
-├─────────────────────────────────────────────────────────────────────────────────┤
-│ COMPARER LES GPU ENTRE EUX                                                      │
-│ [Température et puissance par GPU]  [Écart de température]  [J par token/pod]  │
-└─────────────────────────────────────────────────────────────────────────────────┘
+08 · Efficacité et goulot du GPU
+├─ Utilisation      Calcul · activité mémoire relative · VRAM utilisée
+├─ Saturation       File et batch · cache KV et préemptions · part du prefill
+├─ Estimations      MFU · MBU · comparaison MBU et activité DRAM relative
+├─ Énergie et coût  Débit · puissance · tokens/J et kWh par million · J/requête
+│                   Coût par million et coût d’inactivité · allocation et usage
+└─ Comparaison      Température et puissance · écart thermique · J/token par pod
 ```
 
-| Ligne | Panneau | Ce qu'il répond | Comment le lire |
-|---|---|---|---|
-| Utilisation | Calcul : unités actives et tensor cores | « le calcul est-il exploité ? » | `SM_ACTIVE` ≥ 0,8 nécessaire mais pas suffisant ; `TENSOR` plus haut avec l'AWQ (observé) |
-| Utilisation | Mémoire : DRAM ÷ maximum pratique | « la bande passante est-elle le goulot ? » | proche de 1 = bande passante au maximum (décodage) |
-| Utilisation | VRAM utilisée | « la mémoire est-elle pleine ? » | vLLM préalloue : une VRAM pleine ne signifie rien |
-| Saturation | File et batch | « la capacité est-elle dépassée ? » | `en attente` > 0 durablement = oui ; `en cours` = taille du batch |
-| Saturation | Cache KV et préemptions | « manque-t-il de la mémoire de contexte ? » | KV proche de 100 % puis préemptions = saturation mémoire |
-| Saturation | Part du temps en prefill | « charge de type RAG ou chat ? » | haut = calcul (RAG), bas = mémoire (chat) |
-| MFU / MBU | MFU, MBU, MBU contre DRAM_ACTIVE | « quelle part du maximum utilise-t-on ? » | le MBU est le bon indicateur du décodage ; les deux mesures de mémoire doivent évoluer ensemble |
-| Énergie | Tokens/s, puissance, tokens/joule, kWh par million, joules par requête | « combien d'énergie par token ? » | plus on charge, moins chaque token coûte (1,5B : × 3,7) |
-| Énergie | Dollars par million de tokens, coût d'inactivité, GPU alloués/utilisés/inactifs | « paie-t-on pour rien ? » | un GPU alloué et inactif coûte 0,526 $/h pour rien |
-| Comparer | Température et puissance par GPU, écart, joules par token et par pod | « un GPU est-il différent de l'autre ? » | deux GPU sous la même charge doivent se ressembler |
+- **Calcul et mémoire.** `SM_ACTIVE` mesure l’activité des unités de calcul. `TENSOR` suit les unités spécialisées dans les calculs matriciels. La courbe mémoire du 08 affiche `DRAM_ACTIVE ÷ 0,8` en pourcentage. Le dénominateur est un maximum pratique. Un résultat de 77 % indique une forte activité des accès à la mémoire. Il ne chiffre pas les octets transférés.
+- **Estimations.** Le scénario [`gpu-health`](../../gitops/scenarios/gpu-health.yaml) active les estimations de vLLM. MFU compare le calcul au maximum théorique et MBU compare les transferts mémoire à une bande passante de référence. Sur le 7B AWQ, [le MBU et un calcul simplifié divergent](07-resultats-seance.md#4-decode-pur-contre-prefill-pur). Vérifiez aussi le temps par morceau de texte généré (*token*) et le nombre de requêtes simultanées.
+- **Énergie.** Pour mesurer le rendement, lisez `lab:tokens_per_joule` sur cinq minutes de charge stable. La règle compare la production de tokens et l’énergie consommée pendant les mêmes cinq minutes. Le débit affiché séparément est lissé sur une minute. L’estimation en joules par requête divise la puissance instantanée par le débit de succès sur cinq minutes.
+- **Coût.** Séparez les dollars par million de tokens des dollars par heure d’inactivité. Le calcul du lab retient 0,526 $/h par nœud GPU, hors nœud système. Le panneau compte comme utilisés les GPU au-dessus de 5 % d’occupation. L’[alerte d’inactivité](../runbooks/LabGPUIdleCost.md) examine chaque GPU indépendamment de son allocation. La moyenne de `GPU_UTIL` sur 30 min doit rester sous 1 % pendant 30 min. Ces deux durées passent à 5 min dans `gpu-health`.
+- **Deux GPU.** Comparez des charges semblables. Malgré son titre, le panneau « Température, puissance et horloge par GPU » trace uniquement la température et la puissance. Retrouvez l’horloge sur le **07**. Un *pod* désigne ici une instance du serveur. Pour comparer l’énergie par token et par pod, vérifiez que les mesures du GPU et de vLLM identifient le même pod.
 
-**Lecture en 60 secondes** : (1) la ligne Saturation : y a-t-il de la file ? (2) si oui, la ligne Utilisation : calcul ou mémoire ? (3) la ligne Énergie : à quel coût ?
-Ensuite, l'arbre de décision de [04](04-diagnostic-et-optimisation.md) donne le levier.
+Les [formules et leurs limites](02-kpi.md) précisent les unités et les périodes utilisées.
+
+</details>
 
 ## 4. Trois scénarios de lecture
 
-1. **« Les utilisateurs se plaignent de lenteur. »** → 08, ligne Saturation : file > 0 ? Oui → ligne Utilisation : `SM_ACTIVE` haut et `DRAM ÷ 0,8` bas = limité par le calcul (modèle plus petit, réplica) ; `DRAM ÷ 0,8` haut = limité par la mémoire (quantization, moins de contexte).
-2. **« Une alerte de santé vient de sonner. »** → 07, ligne « Coup d'œil » : quelle case est rouge ? Descendre à la ligne correspondante, relever l'heure du changement, ouvrir le runbook de l'alerte.
-3. **« Le GPU coûte cher et sert peu. »** → 08, ligne Énergie : GPU alloués et inactifs ? tokens par joule bas ? → arrêter, réduire ou charger davantage (voir 04).
+| Situation | Première vérification | Suite |
+|---|---|---|
+| « Le chat répond lentement. » | Sur le 08, la file et le cache KV montent-ils ensemble ? | Comparez le 01 au délai du premier token côté client. Vérifiez le trajet de la requête si la file du moteur reste vide. |
+| « Une alerte GPU vient de sonner. » | Sur le 07, identifiez le GPU et l’heure du premier changement. | Notez le signal brut et sa durée. Ouvrez la [fiche de l’alerte](../runbooks/) avant toute intervention. |
+| « Le GPU coûte cher au repos. » | Sur le 08, comparez GPU alloués, utilisés et requêtes en cours. | Confirmez que personne n’effectue un test et évaluez le délai de reprise avant de proposer une [pause](../guide/06-cycle-de-vie-et-couts.md). |
 
 ## 5. Comment ces dashboards sont fabriqués (traçabilité)
 
-- Source : `tests/gen_dashboards.py` (sections 07 et 08) → JSON dans `gitops/observability/config/dashboards/Lab/` → ConfigMaps chargées par le sidecar de Grafana.
-- Les règles `lab:gpu_*` sont dans `gitops/observability/config/templates/rules.yaml` (groupe `lab.gpu_health`) ; les limites matérielles (70 W, 85 °C, 1 590 MHz, 320 Go/s, 65 TFLOPS, 0,8) sont des **réglages** (`gpuLimits`, `values.yaml`), à confirmer avec `nvidia-smi -q`.
-- Contrôles : `tests/check_dashboard_promql.py` (syntaxe), `tests/check_dcgm_fields.py` (noms de champs), `tests/promtool/lab_rules_test.yml` (18 tests dont les règles de santé) ; sur un cluster : `tests/check_panels.py`.
+Les définitions exactes des panneaux sont disponibles dans les fichiers du [07](../../gitops/observability/config/dashboards/Lab/lab-gpu-health.json) et du [08](../../gitops/observability/config/dashboards/Lab/lab-gpu-efficiency.json). Pour vérifier un calcul, cherchez le titre du panneau puis son expression (`expr`). Si elle commence par `lab:`, retrouvez la formule dans les [règles Prometheus](../../gitops/observability/config/templates/rules.yaml) et ses [valeurs de référence](../../gitops/observability/config/values.yaml).
+
+<details>
+<summary>Fabrication et limites des contrôles du 17 novembre 2026</summary>
+
+Le [générateur](../../tests/gen_dashboards.py) produit les fichiers JSON. Le [modèle de déploiement](../../gitops/observability/config/templates/dashboards.yaml) les place dans des objets Kubernetes appelés *ConfigMaps*. Argo CD applique la configuration et Grafana charge les tableaux.
+
+La [décision D-37](../DECISIONS.md) rapporte 158 requêtes PromQL contrôlées pour leur [syntaxe](../../tests/check_dashboard_promql.py), une [vérification des noms de champs](../../tests/check_dcgm_fields.py) et 18 [tests de règles](../../tests/promtool/lab_rules_test.yml). Le [contrôle des panneaux](../../tests/check_panels.py) sur quatre heures a trouvé des données dans les 36 panneaux du 07 et du 08. Une seule série, même une valeur de repli, suffit au contrôle. La présence de chaque mesure, son exactitude et le rendu visuel restent à vérifier séparément.
+
+Sur tous les tableaux, 101 panneaux ont répondu et 9 sont restés vides sur le **06**. Celui-ci attend des requêtes identifiées par classe dans LiteLLM, la passerelle du lab. Les essais directs la contournent. Un essai via LiteLLM ne suffit pas à alimenter les quatre classes. Vérifiez [le chemin et l’alias de classe](../RUNBOOK.md#mesurer).
+
+</details>
 
 ## 6. Exercice (à faire vous-même)
 
-Objectif : prédire ce que vous verrez **avant** de lancer la charge.
-1. Vous lancez le profil `decode-only` (prompts courts, longues réponses). Quelle courbe du dashboard 08 monte en premier : `SM_ACTIVE`, `DRAM ÷ 0,8` ou la part de prefill ? Pourquoi ?
-2. Vous lancez ensuite `prefill-only`. Que devient `DRAM ÷ 0,8` ?
-Vérification : en decode pur la mémoire domine (`DRAM ÷ 0,8` haut, part de prefill basse) ; en prefill pur `DRAM ÷ 0,8` chute et la part de prefill approche 100 %.
+Le test **S4** compare une réponse longue à une question courte (*decode-only*) et une réponse très courte après un long texte (*prefill-only*). Voici les moyennes sur **270 s** dans les fichiers serveur.
+
+| Essai | `dram`, activité de la mémoire | `gpu_util`, occupation du GPU |
+|---|---:|---:|
+| [Décodage dominant](../../results/2026-11-17-gpu-health-decode-only-direct-s4/server_window.json) | 0,6165 | 94,4 % |
+| [Lecture dominante](../../results/2026-11-17-gpu-health-prefill-only-s4/server_window.json) | 0,0483 | 33,3 % |
+
+La courbe mémoire du 08 rapporte l’activité à **0,8**. Quels pourcentages attendez-vous ? L’écart suffit-il à prouver que le décodage est limité par la mémoire ?
+
+<details>
+<summary>Voir le corrigé</summary>
+
+- Décodage dominant · `0,6165 ÷ 0,8 × 100 ≈ 77 %`.
+- Lecture dominante · `0,0483 ÷ 0,8 × 100 ≈ 6 %`.
+
+La mémoire travaille plus souvent dans le premier essai. Le GPU y est aussi bien plus occupé. Le premier test vise directement vLLM à 0,3 requête/s et l’autre passe par LiteLLM à 0,1 requête/s. Ces moyennes comprennent les moments sans travail. Pour vérifier ce qui limite le décodage, gardez le même trajet et la même charge, puis étudiez le temps par token quand vous changez un seul paramètre.
+
+</details>
+
+**Étape suivante** · [Décider quoi vérifier avant de changer un réglage](04-diagnostic-et-optimisation.md).

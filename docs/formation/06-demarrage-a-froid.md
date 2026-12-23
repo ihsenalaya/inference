@@ -1,95 +1,158 @@
-# Module 6 - Le démarrage à froid : où va le temps, et ce qu'on a gagné
+# Module 6 · Combien de temps avant de pouvoir servir une requête ?
 
-**En une phrase.** Un GPU coûte de l'argent dès qu'il existe, même quand il ne répond à personne : ce module décompose tout ce qu'il faut attendre avant qu'un modèle serve, et montre ce qu'on a gagné.
+[Formation](README.md) · [Carnet de pratique](CARNET.md#module-6) · [Glossaire](../sre/GLOSSAIRE.md)
 
-<!-- mots: cold start, driver, daemonset, argo cd, sync wave, terraform, torch.compile -->
-> **Mots à connaître**
-> - **Cold start** : Délai entre « on demande un GPU / un pod » et « il répond ». Ici : **721 s** pour un nœud GPU, **~3,5 min** pour changer de modèle (observé).
-> - **Driver / device plugin** : Pilote du GPU installé sur le nœud / composant qui déclare `nvidia.com/gpu` à Kubernetes.
-> - **Deployment / DaemonSet / Job** : Programme à N copies / une copie par nœud / tâche qui se termine (un bench).
-> - **Argo CD / Application** : Applique ce qui est dans Git sur le cluster. Une *Application* = un composant suivi.
-> - **Sync wave / self-heal / prune** : Ordre d'application / remet en place toute modification manuelle / supprime ce qui a disparu de Git.
-> - **Terraform** : Décrit l'infrastructure Azure (AKS, pools, secrets) dans des fichiers et la crée ou la détruit : `apply` / `destroy`.
-> - **torch.compile / graphes CUDA** : Optimisations faites au démarrage de vLLM : compiler le modèle et préenregistrer des séquences d'opérations GPU. Elles allongent le démarrage et accélèrent ensuite.
-> - Tous les mots : [glossaire](../sre/GLOSSAIRE.md).
-<!-- /mots -->
+**20 min · Lecture des relevés du lab, sans lancer de machine.**
 
-**Objectif** : savoir décomposer le démarrage d'un cluster d'inférence, lire chaque étape dans les objets Kubernetes,
-et juger un « gain » avec des chiffres comparables. Marques de fiabilité : voir [le guide](../guide/README.md).
+Un pic de trafic durera quatre minutes. Votre équipe propose de démarrer une deuxième copie du modèle dès que le pic commence. Sera-t-elle prête à temps ?
 
-## 1. Pourquoi c'est un sujet d'inférence et pas seulement d'infrastructure
+Pour répondre, vous allez choisir deux événements à chronométrer, reconstituer une installation et comparer votre calcul à un ajout de capacité réellement observé.
 
-Un pod vLLM n'est utile qu'une fois : le nœud GPU créé, le **driver NVIDIA** compilé, le **plugin GPU** annoncé, le **modèle** téléchargé,
-l'**image** (~9 Go) tirée, puis le moteur chargé (poids, `torch.compile`, graphes CUDA). Tant que ce n'est pas fini, **le GPU est facturé
-sans servir personne** : 0,526 $/h pour le T4 (calcul : prix catalogue retenu dans `gpuHourlyPrice`). Quand KEDA ajoute un réplica
-sous la charge, c'est ce délai que vos utilisateurs subissent (module 7 des séances d'autoscaling, A3 dans le plan).
+## 1. Choisir le début et la fin
 
-## 2. La chaîne, mesurée (observé)
+Un **démarrage à froid** (*cold start*) est le temps de préparation nécessaire quand le service demandé n’est pas encore prêt. « Le démarrage prend douze minutes » laisse plusieurs questions ouvertes.
 
-Outil : `tests/coldstart.py` (lit les horodatages des objets Kubernetes et les logs de vLLM). Deux installations complètes depuis un
-groupe de ressources vide, **sans aucune action manuelle** :
-
-| Étape | Install. A (16-17/11, avant les changements) | Install. B (17/11, après) | Écart |
-|---|---|---|---|
-| Nœud GPU créé -> driver NVIDIA démarré | 590 s | **317 s** | -273 s |
-| Compilation des modules noyau du driver | 191 s | 221 s | +30 s (bruit) |
-| Nœud GPU créé -> GPU annoncé (`nvidia.com/gpu`) | 804 s | **564 s** | -240 s |
-| Pod planifié -> modèle téléchargé | 41 s (7B AWQ, 5,3 Gio) | 24 s (1,5B FP16, 3 Gio) | modèle différent |
-| Modèle téléchargé -> conteneur vLLM démarré (pull de l'image) | 215 s | **1 s** | -214 s |
-| Conteneur démarré -> Ready | 154 s | 115 s | modèle différent |
-| **Nœud GPU créé -> vLLM Ready** | **1228 s** | **721 s** | **-507 s (-41 %)** |
-
-Attention à la comparaison : **le modèle n'est pas le même** (7B AWQ en A, 1,5B FP16 en B). Les écarts « modèle téléchargé » et « conteneur ->
-Ready » dépendent de la taille du modèle ; on ne les attribue donc pas aux changements. Les deux gains **attribuables** à ces changements sont
-les lignes 1 et 4 : **-273 s** et **-214 s**, soit **-487 s** sur les -507 s observés (le reste vient du modèle plus petit).
-
-## 3. Les deux changements qui ont produit ce gain (config)
-
-1. **GPU Operator en vague 1 d'Argo CD** (`gitops/root/values.yaml`). Avant, il attendait derrière cert-manager et la pile Prometheus
-   (vague 3) : le driver ne démarrait que ~10 min après la création du nœud. Maintenant il démarre en parallèle (**317 s** au lieu de 590 s ;
-   ces 317 s restants sont le temps pour qu'Argo CD (lui-même installé par Terraform) atteigne la vague 1 et que le DaemonSet soit
-   planifié : **cause non décomposée plus finement**).
-2. **Pré-tirage de l'image vLLM** (`gitops/platform/image-prepull`, DaemonSet sur le pool GPU, même digest que le serving ; un test
-   statique vérifie que les deux digests sont identiques). L'image de ~9 Go est tirée pendant que le driver compile, au lieu de
-   l'être après le téléchargement du modèle.
-
-## 4. Le temps total d'un `lab.sh up`
-
-| Mesure | Valeur | Remarque |
+| Ce que je veux savoir | Départ du chronomètre | Arrivée |
 |---|---|---|
-| Début de Terraform | 07:38:02 UTC | |
-| `terraform apply` terminé | 530 s (cluster AKS 4 min 8) | contre 575 s (A) |
-| Toutes les applications Argo CD Healthy | **07:55:59 UTC (17 min 57 s)** | lu dans `operationState.finishedAt` des 21 applications |
-| Pod vLLM Ready | **07:56:57 UTC (18 min 55 s)** | contre **28 min 46 s** en A (7B) |
+| Quand pourrai-je commencer le lab ? | Début de création de l’infrastructure par Terraform | Test de bout en bout réussi |
+| Combien de temps faut-il pour préparer une nouvelle machine GPU ? | Création du nœud GPU dans Kubernetes | Pod vLLM déclaré `Ready` |
+| Quand une copie supplémentaire sera-t-elle prête ? | Décision d’augmenter le nombre de copies | Deuxième pod `Ready` |
+| Quand l’utilisateur voit-il du texte ? | Envoi de sa requête | Premier token reçu, le [TTFT](00-premiers-pas.md) |
 
-Honnêteté sur cette mesure : le script `lab.sh up` s'est **arrêté** pendant l'attente (le lien `/usr/local/bin/kubectl` pointait vers un
-Docker Desktop arrêté, erreur d'entrée/sortie ; `set -e` a tué le script sans message). Il a été relancé (idempotent, 51 s) et le smoke
-est passé 9/9. Les durées ci-dessus sont reconstruites **à partir des horodatages Kubernetes**, pas du chronomètre du script. L'écart avec A
-(-9 min 51 s) mélange la baisse due aux deux changements et la différence de modèle (quelques dizaines de secondes).
+Un **nœud** est une machine du cluster. Un **pod** est l’unité dans laquelle Kubernetes lance ici le moteur vLLM. L’état **`Ready`** indique que le pod a passé ses vérifications de préparation. Une requête de test qui traverse les passerelles apporte une preuve supplémentaire du fonctionnement du service complet.
 
-## 5. Ce qui reste sur le chemin critique
+## 2. Reconstruire une installation
 
-À 07:55:59 tout est sain, mais le pod vLLM n'est prêt qu'à 07:56:57. Les ~19 minutes se décomposent ainsi (horodatages) : le nœud GPU est créé à 07:44:56 (6 min 54 s après le début de Terraform), puis il faut
-**12 min** (721 s) pour qu'il ait un driver, un plugin, un modèle et un pod vLLM prêt.
-Les pistes qui restent :
+Voici les heures UTC relevées pour l’installation B du 17 novembre 2026. **Terraform** crée l’infrastructure. **Argo CD** applique les configurations du dépôt au cluster. Des opérations se déroulent en parallèle.
 
-- le **driver** (221 s de compilation de modules noyau à chaque nouveau nœud) : un nœud préconfiguré ou une image avec le driver
-  pré-installé supprimerait cette étape (non testé) ;
-- le **moteur** vLLM (115 s pour le 1,5B, 154 s pour le 7B) : cache de compilation persistant (A3 du plan, non testé) ;
-- la **création de l'AKS** elle-même (~4 min), incompressible.
+| Heure UTC | Événement |
+|---|---|
+| 07:38:02 | Début de Terraform |
+| 07:44:56 | Création du nœud GPU |
+| 07:46:52 | Fin de Terraform, 530 s après le départ |
+| 07:55:59 | Fin de la dernière opération de synchronisation Argo CD parmi les 21 applications |
+| 07:56:57 | Pod vLLM prêt |
 
-## 6. Ce qu'il faut retenir
+**Arrêtez-vous ici.** Quel délai annonciez-vous en partant du début de Terraform ? En partant du nœud ? Pourquoi ne peut-on pas additionner les 530 s de Terraform et toute la préparation du nœud ?
 
-1. Mesurer **chaque** étape avant de la « réparer » : la plus grosse (le driver qui attendait) n'était pas là où on l'attendait (le modèle).
-2. Un changement d'ordre (vague 3 -> vague 1) a coûté une ligne de YAML et valu **273 s par nouveau nœud GPU**, soit 0,04 $ de T4 à chaque
-   démarrage... et surtout 4,5 min de moins d'attente pour chaque réplica ajouté par l'autoscaling.
-3. Une comparaison n'est honnête que si une seule variable change : ici le modèle a changé, donc seules deux lignes sont attribuables.
+<details>
+<summary>Corrigé · Deux chronomètres pour une installation</summary>
 
-## 7. Exercice (à faire vous-même)
+- De 07:38:02 à 07:56:57, il s’écoule **18 min 55 s**, soit 1 135 s.
+- De 07:44:56 à 07:56:57, il s’écoule **12 min 01 s**, soit 721 s.
+- Le nœud existe déjà **116 s** avant la fin de Terraform. L’addition 530 + 721 compterait ces 116 s deux fois. On peut additionner les 414 s avant la création du nœud et les 721 s suivantes.
+- Le pod est prêt **58 s après** la fin de la dernière synchronisation. La synchronisation seule ne suffit donc pas pour annoncer que le modèle est prêt.
 
-Objectif : retrouver les durées « nœud créé -> driver démarré » et « conteneur démarré -> Ready » sur **votre** prochaine installation,
-sans lire la solution ci-dessus.
-- Lancez `python3 tests/coldstart.py` (avec `KUBECONFIG` sur le cluster).
-- Dites quelle étape est la plus longue, et laquelle vous réduiriez en premier avec un budget d'une heure de travail.
-Vérification : comparez avec la table du §2 ; si une étape diffère de plus de 30 %, cherchez pourquoi avant de conclure (bruit, taille du
-modèle, état du cache d'images).
+</details>
+
+**Limite du relevé.** La commande d’installation s’est interrompue pendant l’attente, car le lien vers `kubectl` dépendait d’un Docker Desktop arrêté. Les heures de B sont reconstituées à partir des événements. Une relance de 51 s a permis de valider les neuf contrôles du test de bout en bout (*smoke test*). Les **28 min 46 s** de l’installation A vont jusqu’à ce test. Les **18 min 55 s** de B s’arrêtent au pod prêt. Les soustraire mélangerait deux fins différentes.
+
+## 3. Trouver où partent les minutes
+
+Sur chaque nœud, un logiciel appelé **pilote** (*driver*) permet au système d’utiliser le GPU. Kubernetes affecte ensuite le pod à une machine, ce qu’on appelle la **planification**. Le pod prépare les fichiers du modèle. Le conteneur principal démarre avec une **image** qui contient le logiciel vLLM. Enfin, vLLM charge le modèle et prépare les calculs.
+
+Comparez maintenant deux installations depuis un environnement vide. A sert le **7B AWQ** et B le **1,5B FP16**. La taille du modèle et la représentation de ses paramètres changent toutes les deux.
+
+Les lignes 1 à 6 sont des intervalles **successifs**. Elles s’additionnent. Les durées proviennent du [compte rendu des installations](../BASELINE.md#3-cold-start-déploiement-depuis-zéro) et des relevés détaillés de cette séance. La ligne 3 est calculée par différence.
+
+| Intervalle mesuré | A · 16–17 novembre | B · 17 novembre | B − A |
+|---|---:|---:|---:|
+| 1. Nœud créé → démarrage du pod du pilote | 590 s | 317 s | −273 s |
+| 2. Démarrage du pod du pilote → pilote prêt | 191 s | 221 s | +30 s |
+| 3. Pilote prêt → planification du pod vLLM (calcul) | 37 s | 43 s | +6 s |
+| 4. Planification → fin de l’initialisation, modèle récupéré | 41 s | 24 s | −17 s |
+| 5. Fin de l’initialisation → démarrage du conteneur principal | 215 s | 1 s | −214 s |
+| 6. Démarrage du conteneur → pod prêt | 154 s | 115 s | −39 s |
+| **Nœud créé → pod prêt** | **1 228 s** | **721 s** | **−507 s** |
+
+**À vous.** Cachez la ligne 3. Retrouvez ses 43 s sur B. Le relevé du script indique aussi « GPU annoncé » après 564 s en B et 804 s en A. Où placer ces valeurs ?
+
+<details>
+<summary>Corrigé · Tracer les événements sur une même horloge</summary>
+
+Sur B, la planification se situe à 721 − (24 + 1 + 115) = **581 s** après la création du nœud. Le pilote est prêt après 317 + 221 = **538 s**. L’écart vaut 581 − 538 = **43 s**. Il rassemble tout ce qui s’est produit entre les deux événements. Il ne prouve pas que le planificateur a travaillé pendant 43 s.
+
+```text
+Secondes écoulées depuis la création du nœud B
+
+0 → 317 → 538 → 564 → 581 → 605 → 606 → 721
+          pilote       pod              pod
+          prêt         affecté          prêt
+```
+
+Les 564 s partent déjà de zéro. Elles sont incluses dans les 721 s. Même raisonnement pour les 804 s de A. Le [script de mesure](../../tests/coldstart.py) utilise le démarrage du validateur CUDA comme **approximation** de la disponibilité du GPU, ou à défaut l’heure où le pilote est prêt. L’heure exacte de la mise à disposition de `nvidia.com/gpu` reste inconnue.
+
+</details>
+
+## 4. Expliquer le changement sans lui attribuer trop de mérite
+
+Le délai du nœud au pod prêt diminue de **507 s**, soit **8 min 27 s** ou environ **41 %** de 1 228 s. Les deux plus grandes baisses correspondent à des changements documentés dans la [décision D-27](../DECISIONS.md).
+
+| Changement dans le dépôt | Effet attendu | Observation compatible |
+|---|---|---|
+| [GPU Operator en vague 1](../../gitops/root/values.yaml). Argo CD peut lancer plus tôt le composant qui installe le pilote. | Réduire l’attente **avant** le démarrage du pilote | 590 → 317 s. La phase suivante, elle, augmente de 30 s. |
+| [Téléchargement anticipé de l’image](../../gitops/platform/image-prepull/prepull.yaml). Un programme par nœud GPU prépare la même image vLLM pendant d’autres travaux. | Avoir déjà l’image sur la machine lorsque le conteneur doit démarrer | 215 → 1 s après l’initialisation. Cela ne veut pas dire que le transfert de 9 Go a duré une seconde. |
+
+Chaque installation a été mesurée une fois. Pour isoler le bénéfice du téléchargement anticipé, gardez le même modèle, le même type de machine et le même ordre de déploiement. Comparez plusieurs démarrages sur des nœuds neufs avec et sans cette option. Mesurez à la fois l’intervalle 5 et le total. Un travail plus rapide en parallèle peut laisser le délai final inchangé.
+
+<details>
+<summary>Calcul facultatif · Combien représentent les 273 secondes ?</summary>
+
+Avec l’hypothèse du lab de 0,526 dollar par heure, 273 s d’occupation de la machine représentent 273 / 3 600 × 0,526 ≈ **0,04 dollar**. Une économie sur la facture suppose que le temps facturé diminue effectivement. Un nœud qui reste allumé aussi longtemps peut servir plus tôt tout en coûtant autant.
+
+</details>
+
+## 5. Décider si un pic de quatre minutes peut attendre
+
+Le cluster fonctionne déjà. **KEDA** et le contrôleur d’autoscaling de Kubernetes ajustent le nombre de copies, ou **réplicas**, selon la charge. L’équipe veut attendre le début du pic pour demander une copie supplémentaire.
+
+Dans [l’essai distinct du 7B sur deux nœuds T4](../BASELINE.md#7-keda-baseline-7b-keda-1-à-2-réplicas-2-nœuds-t4), les deux machines existaient déjà.
+
+| Heure UTC | Événement |
+|---|---|
+| 00:59:29 | Décision de passer à deux copies |
+| 01:00:13 | Modèle téléchargé sur le deuxième nœud |
+| 01:03:44 | Image disponible sur ce nœud |
+| 01:06:20 | Deuxième pod prêt |
+
+1. Combien de temps après la décision le deuxième pod est-il prêt ?
+2. Même avec une décision immédiate au début d’un pic de quatre minutes, quelle partie du pic couvrirait-il à ce rythme ?
+3. Pour un pic prévu à midi, que testeriez-vous ? Quelle preuve demanderiez-vous avant midi ?
+
+<details>
+<summary>Corrigé · Préparer la capacité assez tôt</summary>
+
+1. **6 min 51 s**, soit 411 s. Le téléchargement de l’image occupe ici 211 s de cet intervalle.
+2. Quatre minutes valent 240 s. La deuxième copie serait prête **171 s après la fin** du pic. Elle pourrait aider à résorber la file restante. Dans la réalité, la détection du pic ajoute aussi du délai.
+3. Testez une préparation anticipée. Sur la base de cet unique essai, une décision à 11:53:09 laisserait exactement 411 s. Prévoyez une marge fondée sur plusieurs essais et vérifiez les deux pods, la répartition des requêtes et les délais côté client avant le pic. Comparez le coût du temps d’attente au bénéfice pour les utilisateurs.
+
+On ignore le délai de ce même scénario avec l’image déjà présente. Soustraire les 214 s de l’installation B donnerait une prédiction sans mesure comparable.
+
+</details>
+
+<details>
+<summary>Facultatif · Retrouver les étapes sur une installation existante</summary>
+
+Le cours se termine sans accès à Azure. Si vous avez déjà un cluster de lab actif, vérifiez la cible de `kubectl`. Ces commandes lisent les objets et les journaux depuis la racine du dépôt.
+
+```bash
+kubectl config current-context
+kubectl get nodes -l workload=inference
+kubectl -n inference get pods -l kserve.io/component=workload -o wide
+```
+
+Sur un lab avec **un seul** nœud GPU et **un seul** pod du modèle, tous deux prêts, vous pouvez alors lire les durées.
+
+```bash
+python3 tests/coldstart.py
+```
+
+Le script choisit le premier nœud et le premier pod de la liste, et prend le plus récent démarrage des validateurs. Avec plusieurs machines, des pods recréés ou des transitions répétées de l’état `Ready`, les dates peuvent mélanger des démarrages différents. Vérifiez le nom du nœud et les événements de la même installation avant d’exploiter le total.
+
+</details>
+
+## Dans votre carnet
+
+Dans la [fiche du module 6](CARNET.md#module-6), notez les deux bornes du délai qui baisse de 507 s, les changements qui empêchent d’isoler une cause et votre décision pour le pic de quatre minutes. Ajoutez la mesure à refaire avant de fixer une heure de démarrage.
+
+[Réviser ce module dans l’atelier](atelier.html#module-6) · [Suivant · Vérifier la santé du GPU et choisir un réglage](07-sante-et-efficacite-du-gpu.md)

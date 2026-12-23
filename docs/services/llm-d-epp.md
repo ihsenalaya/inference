@@ -38,7 +38,7 @@ Configuration de routage = `EndpointPickerConfig` (preset `kserve-config-llm-sch
 - profil `default` : `prefix-cache-affinity-filter` (filtre : privilégie les pods qui ont déjà le préfixe) puis `token-load-scorer` (score : évite les pods chargés en tokens).
 - Variante d'expérience `epp.loadOnly` (`gitops/serving/chart`) : profil sans filtre d'affinité (charge seule), utilisée pour mesurer l'apport du cache de préfixes.
 
-`failureMode: FailOpen` du pool : si l'EPP tombe, la Gateway **laisse passer** la requête vers le service (comportement à tester par un game day).
+Le pool observé déclare `failureMode: FailOpen`. Ce mode prévoit que la Gateway puisse continuer à acheminer des requêtes en cas d'indisponibilité de l'EPP. Le comportement effectif reste à tester sur ce lab.
 
 ## Authentification
 - **Vers l'API** : ServiceAccount `<nom>-epp-sa` ; Role : lecture `pods`, `inferencepools`, `inferenceobjectives`, `inferencemodelrewrites`, `endpointslices` ; écriture `leases`, `events`.
@@ -50,7 +50,7 @@ Les **en-têtes et le corps** de chaque requête (il lit le modèle demandé ; p
 
 ## Contribution à l'inférence
 - **Équilibrage** : sur 2 réplicas, 277 / 299 requêtes (observé) : charge équilibrée.
-- **Affinité de préfixes** : taux de hit du cache vLLM 97,9-98,1 % avec le profil par défaut contre 95,4-96,4 % en charge seule (observé) : gain faible avec seulement 4 préfixes qui tiennent dans le cache des deux pods ; l'écart devrait grandir avec plus de préfixes que n'en contient un cache.
+- **Affinité de préfixes.** Avec quatre préfixes communs, le taux de réutilisation par pod atteint 97,9 à 98,1 % avec le profil par défaut et 95,4 à 96,4 % en routage par charge seule. L'écart entre ces deux essais ne permet pas de prédire le gain avec un ensemble de préfixes plus large.
 - Le choix du pod est pris **par requête**, avant tout calcul : l'EPP ne peut pas réparer un pod saturé, il peut seulement envoyer les requêtes ailleurs.
 
 ## Métriques à suivre (observé : deux familles coexistent)

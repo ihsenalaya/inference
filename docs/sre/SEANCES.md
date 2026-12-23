@@ -1,93 +1,110 @@
-# Compte rendu des séances SRE
+# Journal des séances SRE
 
-**En une phrase.** Un journal court : pour chaque séance de travail, ce qui a été fait, ce qui a été appris, ce qui est adopté, ce qui reste ouvert et ce que ça a coûté.
+[Accueil SRE](README.md) · [Premier diagnostic](PREMIER-DIAGNOSTIC.md) · [Glossaire](GLOSSAIRE.md) · 5 minutes
 
-<!-- mots: slo, burn rate, cold start, classe de charge -->
-> **Mots à connaître**
-> - **SLO** : Un objectif chiffré de qualité de service, par exemple « 95 % des réponses commencent en moins de 5 s ».
-> - **Burn rate** : Vitesse de consommation du budget : 1 = on l'épuise juste à la fin de la fenêtre ; 14,4 = en ~50 h pour une fenêtre de 30 jours.
-> - **Cold start** : Délai entre « on demande un GPU / un pod » et « il répond ». Ici : **721 s** pour un nœud GPU, **~3,5 min** pour changer de modèle (observé).
-> - **Classe de charge** : Un type d'usage avec son propre SLO : interactive, RAG, multi-tour, lot (embeddings non couverte).
-> - Tous les mots : [glossaire](GLOSSAIRE.md).
-<!-- /mots -->
+Les **16 et 17 novembre 2026**, le lab a testé les délais de réponse et les alertes sur une carte de calcul NVIDIA T4 (GPU). Les machines ont depuis été supprimées. Les résultats restent consultables hors ligne. L’expérience du **23 décembre** est encore au stade du protocole.
 
-Format imposé par le prompt : ce qui a été fait, ce qui a été appris, ce qui est adopté, heures GPU consommées, puis arrêt du cluster. Heures GPU = temps pendant lequel le nœud T4 a existé
-(0,526 $/h, plus 0,182 $/h pour le nœud système).
+| Si vous voulez comprendre… | Commencez par… |
+|---|---|
+| pourquoi deux tests identiques donnent des temps différents | [La répétition des mesures](ETAT-DES-LIEUX.md#3-bruit-de-mesure) |
+| comment une réponse réussie peut arriver trop tard | [Le diagnostic sur 60 requêtes](PREMIER-DIAGNOSTIC.md) |
+| comment repérer un GPU saturé | [La montée en charge](../gpu/07-resultats-seance.md#5-escalier-de-charge) |
 
-## Séance 1 - Phase 0 : état des lieux, bruit de mesure, plan de campagne (17/11/2026) - TERMINÉE
+## 16 et 17 novembre — Les premières mesures
 
-**Fait**
-- État des lieux et plan de campagne priorisé : [ETAT-DES-LIEUX.md](ETAT-DES-LIEUX.md) (le plan de campagne est retenu par défaut).
-- Bruit de mesure du **7B AWQ** (3 répétitions à 1 req/s) **et du 1,5B FP16** (3 répétitions à 2 req/s, mesuré sur le second cluster).
-- Instrumentation : CPU de vLLM, throttling, GPU alloué/utilisé, compteurs DCGM de profilage (`SM_ACTIVE`, `SM_OCCUPANCY`, `PIPE_TENSOR_ACTIVE`, `PIPE_FP16_ACTIVE`).
-- Preuve des changements d'industrialisation par une réinstallation complète : GPU Operator en vague 1, pré-tirage de l'image, budget Azure.
+Le serveur **vLLM** a fait tourner deux modèles Qwen2.5 sur Azure. Le 7B contient environ sept milliards de paramètres, le 1,5B environ un milliard et demi. Le banc de charge a simulé des utilisateurs en augmentant progressivement les requêtes par seconde (req/s).
 
-**Appris**
-- Bruit : débits CV <= 2,7 % (7B) et <= 0,7 % (1,5B) ; latences p95 CV 19-29 % (7B) et 2-7 % (1,5B) ([module 1](../formation/01-mesurer-sans-se-tromper.md)).
-- **Correction d'une erreur de l'état des lieux** : les compteurs `SM_ACTIVE`, `SM_OCCUPANCY`, `PIPE_TENSOR_ACTIVE` **sont** exposés sur le T4 (cause probable de l'erreur initiale : exporteur resté sur l'ancienne liste de champs).
-- Démarrage à froid : nœud GPU créé -> vLLM Ready en **721 s au lieu de 1 228 s** (-41 %), dont -487 s attribuables aux deux changements ([module 6](../formation/06-demarrage-a-froid.md)).
-- Le CPU n'est pas le goulot : 0,16 à 0,36 coeur utilisé en moyenne par vLLM, y compris en saturation ([module 5](../formation/05-lire-un-gpu.md)).
+Sur le 7B, la demande a augmenté de moitié, de 2 à 3 req/s. Le service a traité **1,47 puis 1,54 req/s**. Le débit a donc peu progressé. Pourtant, le délai pour que 95 % des réponses réussies commencent à s’afficher a bondi de **4,21 à 39,19 s**. C’est le *p95* du délai avant le premier morceau de réponse, ou *premier token*. Retrouvez les deux paliers dans les [mesures de référence](../BASELINE.md#sweep-paliers-de-charge).
 
-**Adopté** : GPU Operator en vague 1 et pré-tirage d'image (prouvés), budget Azure de 40 $/mois (créé sans refus), règles de décision issues du bruit.
+## Séance 1 — La fiabilité des mesures
 
-**Non fait / ouvert** : `lab.sh idle` et `lab.sh snapshot-metrics` restent non testés sur un cluster.
+**17 novembre.** Trois répétitions avec le même réglage sur le 7B donnent des p95 de **1,65 s, 1,95 s et 2,85 s**. Cette variation s’appelle le *bruit de mesure*. Elle peut faire croire à une amélioration.
 
-## Séance 2 - Phase 1 : classes de charge, SLI, SLO, burn rate (17/11/2026) - LIVRÉE, SLO À VALIDER
+**Décision.** Écarter les 60 premières secondes d’échauffement et répéter les essais à durée et charge identiques. Le [cas pratique](ETAT-DES-LIEUX.md) montre comment vérifier le résultat.
 
-**Fait**
-- 4 classes de charge, chacune avec un profil de bench et une clé virtuelle LiteLLM (classe Embeddings non couverte : aucun modèle déployé).
-- SLI mesurés côté client (CSV par requête, goodput), passerelle (métriques LiteLLM par classe) et moteur (vLLM) : [module 2](../formation/02-classes-de-charge-et-sli.md).
-- SLO proposés par classe : [SLO.md](SLO.md) ; budget d'erreur converti en minutes et en requêtes : [module 3](../formation/03-slo-et-budget-derreur.md).
-- Alertes de burn rate multi-fenêtres (14,4x / 1 h confirmé 5 min ; 6x / 6 h confirmé 30 min), seuils recalculables selon la fenêtre, **10 tests `promtool`** dont 5 de burn rate ; anciennes alertes à seuil fixe sur la latence et le taux d'erreur **supprimées** ; dashboard « 06 - SLO par classe de charge » ; runbooks `LabSLOBurnFast` / `LabSLOBurnSlow`.
-- Mesures par classe sur les **deux modèles** (8 runs de classe, dont le RAG nominal du 7B) et **essai réel d'alerte** : `LabSLOBurnSlow` déclenchée et reçue par le récepteur ([module 4](../formation/04-burn-rate-et-alertes.md)).
+La réinstallation du groupe de machines (le **cluster**) a permis de mesurer le **démarrage à froid**, de la création de la machine au moment où le modèle est prêt.
 
-**Appris**
-- Seule la classe interactive tient son SLO sur les deux modèles ; le RAG ne le tient sur aucun (91,3 % sur le 1,5B à 0,5 req/s, 88,3 % sur le 7B à 0,1 req/s) ; le lot s'effondre sur le 7B à 2,5 req/s (44 % de requêtes bonnes) alors que le 1,5B l'absorbe à 7 req/s.
-- `GPU_UTIL` à 100 % n'est pas la saturation : le même GPU passe de 284 à 933 tokens/s avec un `GPU_UTIL` plus bas ([module 5](../formation/05-lire-un-gpu.md)).
-- Un prefill long multiplie par dix le temps par token des autres requêtes (TPOT 0,020 s -> 0,20 s).
-- Un SLI de disponibilité côté serveur ne voit pas les timeouts du client (282 timeouts du banc contre 3 erreurs 500 vues par LiteLLM sur le lot 7B).
-- Les seaux des histogrammes LiteLLM n'ont pas de 3 s : un seuil de SLO doit être un seau ; un p95 d'histogramme n'est pas comparable à un p95 client (5,66 s mesuré contre 8,9 s annoncé).
-- Le multi-tour simulé dépasse `max-model-len` à 2 req/s (76 % d'erreurs 400) : limite du générateur à connaître.
+| Délai observé | Première installation, 7B | Seconde installation, 1,5B |
+|---|---:|---:|
+| Création de la machine → démarrage du pilote GPU | 590 s | 317 s |
+| Fin du téléchargement du modèle → démarrage du conteneur vLLM | 215 s | 1 s |
+| Création de la machine → modèle prêt | 20 min 28 s | 12 min 1 s |
 
-**Adopté** : clés par classe, seuils sur seaux, disponibilité = 5xx et 408, burn rates à la place des alertes à seuil fixe, multi-tour mesuré à 0,5 req/s ([D-30 à D-34](../DECISIONS.md)).
+Le pilote GPU démarre plus tôt et vLLM est téléchargé à l’avance. Les deux étapes sont incluses dans le total, qui baisse de **507 secondes**. Comme le modèle a aussi changé, la part exacte de chaque intervention reste inconnue. Voir les [horodatages](../formation/06-demarrage-a-froid.md).
 
-**Ouvert**
-1. Les SLO sont des **valeurs de départ** (déduites des mesures) ; ils seront ajustés quand l'usage réel sera mieux connu.
-2. **`LabSLOBurnFast` non déclenchée sur le cluster** (seulement validée par `promtool`) : le burn rate 1 h n'a pas dépassé 14,4.
-3. **Un seul run par couple modèle/classe** : aucune dispersion, donc aucun gain déclaré ; le RAG 7B n'a que 60 requêtes.
-4. Les 2 panneaux « budget consommé » de RAG et multi-tour sont vides quand la classe n'a pas eu de trafic récent (comportement normal, à ne pas confondre avec un bug).
-5. Les SLI serveur par classe dépendent de la clé utilisée par le client.
+<details>
+<summary>Pourquoi certains compteurs du GPU semblaient absents</summary>
 
-**Bugs du banc trouvés et corrigés pendant la séance** (aucun n'était visible avant ce travail) : extraction des résultats sous WSL qui bloquait ~20 min ; profil `multi-turn` invalide pour inference-perf v0.7.0
-(clé `max_model_len`) ; `lab.sh bench` qui attendait tout le délai quand le job avait échoué ; SLI de disponibilité vide quand aucune requête n'échoue.
+DCGM est l’outil NVIDIA qui collecte les mesures du GPU. Des compteurs absents lors du premier relevé sont apparus sur la seconde installation. Le [premier essai du 1,5B](../../results/2026-11-17-small-fp16-steady-noise-r1/server_window.json) montre bien l’activité des unités de calcul (`sm_active`, 0,9042), leur occupation (`sm_occupancy`, 0,1801) et l’activité des unités de calcul matriciel (`tensor`, 0,1216).
 
-**Heures GPU et coût (séances 1 et 2, second cluster)** : cluster actif de 08:38 à environ 12:30 (3 h 50 environ), dont ~3 h 45 de T4 ; coût estimé **≈ 2,7 $** (calcul : 3,8 h x 0,708 $/h). Estimation, pas une facture.
-Cluster détruit en fin de séance ; les snapshots Azure n'ont pas été touchés.
+Le premier exporteur utilisait peut-être une ancienne liste de compteurs. Le premier cluster ayant été détruit, on ne peut plus le vérifier. Pour votre propre diagnostic, vérifiez d’abord que le compteur existe et que sa collecte fonctionne avant d’interpréter un graphique vide. Voir [le module de lecture du GPU](../formation/05-lire-un-gpu.md).
 
-## Séance GPU « santé et mesures » (exécutée le 17/11/2026)
+</details>
 
-**Compte rendu complet** : [docs/gpu/07-resultats-seance.md](../gpu/07-resultats-seance.md). Préparation, recherche et plan : [docs/gpu/](../gpu/README.md).
+## Séance 2 — Les délais vus par les utilisateurs
 
-**Fait** : relevé statique (`nvidia-smi -q`), repos 10 min à 1 Hz, decode pur contre prefill pur, escalier de charge (3 paliers), limite de puissance (60 et 65 W) et verrouillage d'horloge (900 et 750 MHz), GPU alloué mais inactif (règle, alerte, récepteur), DCGM autonome (`dcgmi health`, `diag -r 1/2/3` avec vLLM chargé puis **GPU libre**), injection d'un XID 79 (alerte critique reçue).
-**Non fait** : charge soutenue de 40 minutes (S3), comparaison de deux T4 (S6), deux paliers de l'escalier, balayage complet de l'horloge à 5 fréquences, mesure à faible débit.
+**17 novembre.** Un chat doit commencer rapidement. Un traitement de nuit peut attendre davantage. Chaque usage, ou **classe de charge**, a ses propres délais.
 
-**Résultats à retenir** :
-1. Les limites du T4 relevées par `nvidia-smi -q` **confirment** les valeurs du forum (70 W réglable de 60 à 70, 1 590 MHz, 85/93/96 °C) ; le masque de bridage au repos vaut 0 (pas 1) ; en charge il vaut 4 (plafond de puissance) et **jamais** un bit matériel ou thermique.
-2. Le plafond de puissance arrive **avant** la saturation (75 % du temps dès 0,5 req/s, 100 % à 1,5 req/s avec une file vide) ; la capacité est d'environ 1,3-1,4 req/s ; l'énergie par token est divisée par 3 entre 0,5 req/s et la saturation (1,03 à 3,06 tokens par joule).
-3. Meilleur rendement énergétique à **900 MHz** (+ 21 % de tokens par joule, − 8 % de débit) ; `-pl 60` : + 10 % pour − 6,5 % ; au prix d'une latence plus élevée au bord de la capacité.
-4. `dcgmi diag` sur T4 : 2 s (niveau 1), 10 s (niveau 2), **348 s** (niveau 3), tout réussi **GPU libre** ; avec vLLM chargé le test mémoire est ignoré et `targeted_power` échoue faute de mémoire.
-5. XID injecté : métrique vue en 5 s, alerte `firing` en 1 min 9 s, reçue par le récepteur.
+Le tableau donne les **réponses réussies dans tous les délais** sur les envois retenus par le client. Les débits demandés varient selon les essais.
 
-**Défauts trouvés et corrigés grâce à la séance** : label `hostname` (pas `Hostname`) dans les alertes et dashboards ([D-43](../DECISIONS.md)) ; règle kWh par million de tokens qui renvoyait +Inf ; estimation MBU de vLLM fausse d'un facteur 7 ([D-44](../DECISIONS.md)) ; **sources Istio arrêtées par le projet** (registre et dépôt Helm), qui bloquaient la Gateway après un redémarrage ([D-41](../DECISIONS.md)).
-**Découverte d'infrastructure** : un `az aks stop` puis `start` **recrée les nœuds** : le redémarrage a pris ≈ 15 minutes (nœuds créés à +4 min, driver prêt à +11 min, vLLM prêt à +15 min) et toutes les images ont été retirées de nouveau.
+| Usage | 7B | 1,5B |
+|---|---:|---:|
+| Chat interactif | 300 / 300 | 600 / 600 |
+| Question avec un long document (simulation RAG) | 53 / 60 | 137 / 150 |
+| Conversation sur plusieurs tours | 128 / 150 | 144 / 150 |
+| Traitement par lot | 191 / 431 | 1 112 / 1 112 |
 
-**Heures GPU et coût** : cluster actif ≈ 13 h 40 à 14 h 30 UTC puis de 15 h 57 UTC à ≈ 17 h 45 UTC, soit **≈ 2,6 h** (arrêt de ≈ 85 minutes entre les deux : VM non facturées) ; coût estimé **≈ 1,9 $** (calcul : 2,6 h x 0,708 $/h), un peu **sous** les 2,1 $ annoncés pour le parcours court ; la durée **réelle** (horloge murale) a été bien plus longue à cause de la pause, de la panne Istio et des extractions. Estimation, pas une facture. Cluster détruit en fin de séance ; les snapshots Azure n'ont pas été touchés.
+- **Document long.** Les [60 requêtes du 7B](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json) ont toutes reçu une réponse. Cinq premiers tokens ont tardé plus de 10 s et deux autres réponses ont dépassé 30 s au total. Il reste 53 réponses dans les délais, soit 88,3 %.
+- **Conversation.** À 0,5 req/s, chaque modèle a refusé six requêtes sur 150. L’historique de la conversation dépassait la taille acceptée.
+- **Lot.** Sur le 1,5B, le banc visait 7 req/s. Il en a envoyé 4,16 et le serveur en a terminé 3,63 par seconde sur tout le palier. Les 1 112 réponses conformes correspondent aux 300 dernières secondes d’envoi, soit **3,707 requêtes utiles par seconde** sur cette fenêtre.
 
-## Séances suivantes (non commencées)
+**Décision.** Mesurer chaque classe séparément dans LiteLLM, la passerelle qui reçoit les requêtes. Les [objectifs de service (SLO)](SLO.md) portent sur 30 jours. Ces huit essais courts donnent des points de repère.
 
-Séance 3 (goulot, lecture du GPU, CPU), 4 (attention, mémoire KV, concurrence, batching), 5 (quantization, taille, contexte, qualité), 6 (routage, passerelles), 7 (autoscaling, démarrage), 8 (opérations GPU), 9 (game days), 10 (capacité, coût, rapport final).
-Chacune annonce son budget d'heures GPU avant de démarrer ; l'ordre suit le plan de campagne ([ETAT-DES-LIEUX.md](ETAT-DES-LIEUX.md), section 5).
+<details>
+<summary>Pourquoi le client et la passerelle signalent-ils des nombres d’erreurs différents ?</summary>
 
-## Prochaine séance : expérience V1 (préparée le 23/12/2026, non exécutée)
+Pendant le [lot du 7B](../../results/2026-11-17-baseline-7b-batch-class/stage_1_lifecycle_metrics.json), le client a dépassé son temps d’attente maximal pour 282 envois sur 750. Le compte rendu initial mentionne 3 erreurs de serveur (HTTP 500) sur 591 requêtes côté LiteLLM. Le détail de ce relevé LiteLLM n’est pas archivé avec les mesures du client.
 
-Protocole, coût (~1,5 $) et règle de décision : [EXPERIENCE-V1.md](EXPERIENCE-V1.md). Scénario : `gitops/scenarios/attn-v0-23.yaml`.
+Un client peut abandonner avant que le serveur termine. Les deux relevés couvrent aussi des nombres de requêtes différents. Pour attribuer l’écart à une cause précise, il faudrait suivre les mêmes requêtes des deux côtés.
+
+</details>
+
+### L’alerte arrive-t-elle à destination ?
+
+Si l’objectif est de servir 95 % des requêtes dans un délai donné, les 5 % de retard tolérés forment le **budget d’erreur**. Les alertes suivent la vitesse de consommation de ce budget.
+
+La surcharge volontaire du 7B sur les longs documents a déclenché [l’alerte lente](../runbooks/LabSLOBurnSlow.md). Le récepteur du cluster l’a reçue. [L’alerte rapide](../runbooks/LabSLOBurnFast.md) a été vérifiée sur des données simulées, sans déclenchement observé sur le cluster. Les journaux `.log` de la séance étaient locaux. Consultez le [compte rendu des alertes](../formation/04-burn-rate-et-alertes.md#5-essai-sur-le-cluster) et les [cas de test](../../tests/promtool/lab_rules_test.yml).
+
+## Séance GPU — Que signifie une carte très occupée ?
+
+**17 novembre, après-midi.** Le banc a augmenté la charge sur le 7B en accès direct au moteur. Au [palier de 1,5 req/s](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/server_window.json), la carte atteignait son plafond de puissance pendant toute la fenêtre observée, avec une file d’attente vide. Au [palier de 2,5 req/s](../../results/2026-11-17-gpu-health-steady-direct-escalier-r2.5/server_window.json), **38 requêtes attendaient en moyenne**. Sur l’ensemble des essais, échauffement compris, le délai médian avant le premier token est passé de [0,8 s](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/summary_lifecycle_metrics.json) à [8,7 s](../../results/2026-11-17-gpu-health-steady-direct-escalier-r2.5/summary_lifecycle_metrics.json).
+
+**Décision.** Pour détecter la saturation, vérifier si le débit servi suit la demande et si la file et les délais augmentent. Le seul indicateur de puissance ne suffit pas.
+
+<details>
+<summary>Énergie, diagnostics de santé et incident de redémarrage</summary>
+
+- **Énergie.** À 900 MHz, le débit de sortie a baissé d’environ 8 % et le délai médian avant le premier token a triplé. Le rendement estimé a augmenté de 21 %. Ce dernier chiffre est indicatif, car le débit inclut l’échauffement et la puissance moyenne porte sur 120 s. Il y a eu un seul essai par réglage. Les [mesures de puissance](../gpu/07-resultats-seance.md#6-limite-de-puissance-et-verrouillage-dhorloge) détaillent le calcul et la remise aux réglages initiaux.
+- **Santé.** Une erreur GPU simulée (XID 79) est apparue dans Prometheus en environ 5 s. L’alerte critique s’est déclenchée après 1 min 9 s. Le [diagnostic approfondi sur GPU libre](../../results/session-gpu-2026-11-17/dcgm/diag-r3-gpu-libre.txt) a ensuite duré 348 s. Les contrôles exécutés ont réussi, `nvbandwidth` a été ignoré et le [rapport de santé](../../results/session-gpu-2026-11-17/dcgm/health-apres-diag-libre.txt) gardait la trace de l’erreur injectée.
+- **Redémarrage.** Azure a recréé les machines. Les anciennes sources de téléchargement d’Istio étaient indisponibles, ce qui bloquait la passerelle. Les sources ont été changées ([décision D-41](../DECISIONS.md)). Le test de lecture des longs textes est passé par LiteLLM et le test de génération du texte a visé vLLM directement. Les deux trajets diffèrent.
+- **Limites.** La séance n’a pas couvert une charge soutenue de 40 minutes, la comparaison de deux T4 ni la série complète de fréquences. Le [rapport GPU](../gpu/07-resultats-seance.md) conserve les essais et les fichiers associés.
+
+</details>
+
+## Temps et coût des séances de novembre
+
+À l’époque, une machine T4 coûtait 0,526 $/h et la machine système 0,182 $/h, soit **0,708 $/h** ensemble. Ces estimations couvrent les machines actives. La facture Azure peut inclure d’autres ressources.
+
+| Période couverte | Temps relevé | Estimation de séance |
+|---|---|---:|
+| Début de la séance 1 sur le premier cluster | environ 1 h, déjà comprise dans les premières mesures du lab | 0,7 $ pour cette heure |
+| Fin de la séance 1 et séance 2, second cluster | environ 3 h 50 de cluster actif, dont 3 h 45 de T4 | 2,7 $ |
+| Séance GPU | environ 2 h 38 de cluster actif, hors pause | 1,9 $ |
+
+Le [budget mensuel](../../infra/terraform/variables.tf) de 40 unités dans la devise de l’abonnement vise le groupe principal. Les machines se trouvent dans un autre groupe et ce budget ne les arrête pas. Les notifications, le suivi d’inactivité (`idle`) et la sauvegarde des mesures (`snapshot-metrics`) restaient à vérifier ([décision D-28](../DECISIONS.md)).
+
+## 23 décembre — Prochaine expérience préparée
+
+Le [protocole V1](EXPERIENCE-V1.md) compare deux versions de vLLM sur les longs textes avec un seul T4. Le scénario est prêt. **Aucune mesure A/B n’a encore été réalisée.** La cause précise du délai sur les longs textes reste ouverte.
+
+Pour continuer sans lancer de machine, faites le [premier diagnostic](PREMIER-DIAGNOSTIC.md) à partir des 60 requêtes déjà enregistrées.

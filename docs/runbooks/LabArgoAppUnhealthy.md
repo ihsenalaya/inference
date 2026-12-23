@@ -1,6 +1,6 @@
 # LabArgoAppUnhealthy
 
-**Symptôme.** Une application Argo CD est dégradée ou désynchronisée.
+**Symptôme.** Pendant 15 min, une application Argo CD reste désynchronisée ou son état de santé diffère de `Healthy` et `Progressing`.
 
 <!-- mots: alerte, runbook -->
 > **Mots à connaître**

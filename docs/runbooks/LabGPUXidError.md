@@ -1,6 +1,6 @@
 # LabGPUXidError
 
-**Symptôme.** Le GPU a signalé une erreur XID (code d'erreur NVIDIA : matériel, pilote ou application).
+**Symptôme.** DCGM rapporte un code XID supérieur à zéro pendant 1 min. Il s'agit du dernier code enregistré par le GPU.
 
 <!-- mots: xid, dcgm -->
 > **Mots à connaître**
@@ -11,14 +11,15 @@
 
 ## Vérifications
 
-- Lire le code : métrique `DCGM_FI_DEV_XID_ERRORS` (dernier code vu) et journal du noyau du nœud (lignes `NVRM: Xid`).
-- Table officielle NVIDIA : https://docs.nvidia.com/deploy/xid-errors/ ; résumé : docs/gpu/04-diagnostic-et-optimisation.md.
-- `nvidia-smi -q` (ECC, pages retirées) depuis le pod `nvidia-driver-daemonset`.
-- `dcgmi health -c` depuis le pod `nvidia-dcgm` (DCGM autonome) : il décrit la panne (testé le 17/11/2026 avec un XID 79 injecté : « GPU 0 has fallen off the bus »). **`dcgmi diag -r 1` ne détecte pas un XID** : ne pas s'y fier seul.
+- Lire `DCGM_FI_DEV_XID_ERRORS` par `hostname` et `gpu`, puis chercher `NVRM: Xid` dans le journal du noyau. La tuile XID peut afficher zéro quand la série est absente. Contrôler aussi la collecte DCGM et la température du même GPU.
+- Consulter la [table XID du lab](../gpu/04-diagnostic-et-optimisation.md) et le [catalogue NVIDIA](https://docs.nvidia.com/deploy/xid-errors/).
+- Comparer `nvidia-smi -q` dans le pod du pilote et `dcgmi health -c` dans `nvidia-dcgm`. Un succès de `dcgmi diag -r 1` ne suffit pas à écarter un XID.
 
 ## Leviers d'optimisation
 
-- XID 13, 31, 43, 45 : le plus souvent une faute de l'application : redémarrer le pod vLLM ; si cela se répète sur le même GPU, diagnostic matériel (`dcgmi diag`).
-- XID 48 (erreur ECC double) : si 63 ou 64 suit, vider le nœud puis réinitialiser. Sur une VM le reset du GPU est souvent impossible : redémarrer ou remplacer le nœud.
-- XID 79 (GPU tombé du bus PCIe) : vider et remplacer le nœud, contacter le support.
-- XID 94 : redémarrer l'application touchée ; XID 95 : réinitialiser le GPU avant de relancer ; XID 119 et 120 (GSP) : redémarrer le nœud.
+- **13 ou 31** — Redémarrer l'application concernée. Si l'erreur se répète sur le même GPU, lancer les diagnostics DCGM une fois le GPU libre.
+- **43 isolé** — Surveiller. **45** — Rechercher le XID précédent.
+- **48** — Suivre [LabGPUEccUncorrectable](LabGPUEccUncorrectable.md), y compris si un 63 suit. **63 isolé** — Planifier un redémarrage du nœud. **64** — Remplacer le nœud.
+- **79** — Distinguer une [injection de test](../gpu/07-resultats-seance.md) d'une perte réelle du lien PCIe. En cas de panne réelle, vider et remplacer le nœud puis contacter le support.
+- **94** — Redémarrer l'application touchée. **95** — Vider le nœud et réinitialiser le GPU avant de relancer. Sur la VM, un redémarrage du nœud peut être nécessaire.
+- **119 ou 120** — Redémarrer le nœud. Si l'erreur revient, examiner la version du pilote.

@@ -18,7 +18,7 @@ Un **proxy compatible OpenAI** placé devant les modèles. Il apporte ce que vLL
 Version **v1.109.1**, image `ghcr.io/berriai/litellm` **épinglée par digest** (les versions PyPI 1.82.7 et 1.82.8 ont été compromises le 24/03/2026).
 
 ## Place dans l'architecture
-Namespace `gateway`, Deployment `litellm` (1 réplica, pool système). C'est le **premier saut** : tout client (humain, application, banc de charge) parle à LiteLLM, jamais directement à la Gateway Istio.
+Le déploiement `litellm` tourne dans le namespace `gateway` sur le pool système avec un réplica. Il reçoit les requêtes des clients et celles du [banc de charge](bench.md) par défaut. Les cibles `gateway` et `direct` du banc permettent de mesurer les couches situées en aval.
 
 ## Relations
 - **Client -> LiteLLM** : HTTP :4000, clé virtuelle en `Authorization: Bearer`.
@@ -27,7 +27,7 @@ Namespace `gateway`, Deployment `litellm` (1 réplica, pool système). C'est le 
 - **Prometheus -> LiteLLM** : port dédié `:9400`, chemin `/metrics/`.
 
 ## Configuration retenue (config : `gitops/gateway/litellm`)
-- **`model_list` généré par scénario** (`configmap.yaml`) à partir de `gitops/scenarios/<nom>.yaml` : un alias (`qwen-7b-awq`) est traduit en `hosted_vllm/<modèle Hugging Face>` avec l'`api_base` de la Gateway, `api_key: none` (vLLM ne vérifie rien). Un changement de scénario redémarre LiteLLM (annotation `checksum/config`).
+- **`model_list`** associe un alias tel que `qwen-7b-awq` au modèle `hosted_vllm/<modèle Hugging Face>` et à l'`api_base` de la Gateway. Le chart génère ce fichier depuis `gitops/scenarios/<nom>.yaml`. Le déploiement redémarre quand la configuration rendue change (`checksum/config`). Changer uniquement l'image vLLM laisse cette configuration identique.
 - `litellm_settings` : `callbacks: ["prometheus"]`, `drop_params: true` ; `fallbacks` seulement dans le scénario `multi-model`.
 - `general_settings` : `master_key` et `database_url` lus dans les variables d'environnement (secret `litellm-secrets`).
 - Lancement : `--config /etc/litellm/config.yaml --port 4000 --num_workers 1 --prometheus_metrics_port 9400`, `PROMETHEUS_MULTIPROC_DIR=/tmp/prom`.
@@ -49,9 +49,9 @@ Que LiteLLM enregistre ou non les **prompts** en base dépend d'un réglage non 
 
 ## Contribution à l'inférence
 - **Contrôle d'accès, quotas et attribution des coûts** par équipe.
-- **Surcoût mesuré** : +50 ms au TTFT p50 sur le 7B à 1 req/s, +25 ms sur le 1,5B à 3 req/s (comparaison avec l'accès direct à la Gateway, `docs/BASELINE.md` §6).
-- Le TPOT vu par le client est **plus faible** via LiteLLM qu'en direct (0,049 s contre 0,058 s à 1 req/s sur le 7B, observé) ; explication probable non vérifiée : regroupement des chunks SSE. Ne comparer le TPOT que sur le même chemin.
-- **Mesure par classe** : les métriques `litellm_*` portent le label `api_key_alias` (= la classe) ; les SLO par classe s'appuient dessus ([SLO.md](../sre/SLO.md)). Limite constatée le 17/11 sur le lot 7B : le banc a compté 282 timeouts alors que LiteLLM n'a compté que 3 erreurs 500 sur 591 requêtes (explication non vérifiée) : un SLI côté passerelle ne voit pas ce que subit un client qui abandonne.
+- **Écart observé avec la cible `gateway`.** Le TTFT médian via LiteLLM est supérieur de 50 ms pour le 7B à 1 req/s et de 25 ms pour le 1,5B à 3 req/s. Ces essais isolés, de durées différentes sur le 1,5B, ne suffisent pas à établir un surcoût reproductible ([campagne initiale, section 6](../BASELINE.md)).
+- Avec le 7B à 1 req/s, le TPOT médian observé côté client vaut 0,049 s via LiteLLM et 0,058 s via la Gateway. Le regroupement des événements SSE est une explication possible, à vérifier. Garder le même chemin pour comparer le TPOT de deux configurations du moteur.
+- **Mesure par classe.** Le label `api_key_alias` identifie la clé de la classe pour les [SLO](../sre/SLO.md). Sur le lot 7B du 17/11, le client a rencontré de nombreux délais dépassés alors que LiteLLM comptait peu d'erreurs HTTP 500. Comparer les périodes et le sort des requêtes abandonnées avant de rapprocher les taux.
 - Un **goulot possible** : 1 worker, ~1 Gio de mémoire au repos ; à 3-4 req/s (300+ flux concurrents lents) il a été **tué par OOM** à 1,25 Gio -> limite relevée à 2 Gio.
 
 ## Métriques à suivre (`litellm_*`, port 9400)
@@ -63,6 +63,6 @@ Labels : `team`, `team_alias`, `api_key_alias`, `requested_model`, `model`, `api
 |---|---|
 | `OOMKilled` (code 137) sous charge | limite mémoire trop basse (corrigée à 2 Gio) |
 | clients : `Response payload is not completed`, connexions réinitialisées | redémarrage/OOM de LiteLLM pendant des flux |
-| premier palier d'un bench en échec juste après un changement de scénario | LiteLLM redémarre (configuration changée) |
+| premier palier d'un bench en échec après un changement de scénario | vérifier si LiteLLM a redémarré et si son pod est prêt |
 | `/metrics` renvoie 307 puis 401 | utiliser le port 9400 et le chemin `/metrics/` |
 | clés absentes | le job `litellm-bootstrap-keys` n'a pas tourné : `kubectl -n gateway logs job/litellm-bootstrap-keys` |

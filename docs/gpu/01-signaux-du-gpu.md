@@ -1,208 +1,283 @@
-# 01 - Les signaux du GPU : ce que chaque compteur dit vraiment
+# 01 · Que signifie « GPU à 100 % » ?
 
-**En une phrase.** Un GPU expose des dizaines de compteurs ; chacun répond à une question précise (travaille-t-il ? lit-il la mémoire ? consomme-t-il trop ? est-il bridé ? est-il malade ?), et aucun ne répond à toutes.
-Ce chapitre les range par famille, donne leurs **valeurs réelles sur le T4 du lab** et explique les pièges.
+[Accueil GPU](README.md) · [Premier diagnostic](PREMIER-DIAGNOSTIC.md) · [Glossaire](../sre/GLOSSAIRE.md)
 
-<!-- mots: gpu_util, sm_active, sm, tensor core, dcgm, nvidia-smi, horloge, raisons de bridage, ecc, retrait de pages, roofline, mfu -->
-> **Mots à connaître**
-> - **GPU_UTIL** : Part du temps où *au moins un* calcul tournait. **100 % ne veut pas dire saturé** (observé : le même GPU passe de 284 à 933 tokens/s à `GPU_UTIL` constant ou plus bas).
-> - **SM_ACTIVE / TENSOR / DRAM_ACTIVE** : Compteurs plus fins : unités de calcul actives / tensor cores actifs / mémoire du GPU active.
-> - **SM / warp** : SM : unité de calcul du GPU (le T4 en a 40, doc NVIDIA) ; warp : groupe de 32 threads qui avancent ensemble.
-> - **Tensor core** : Unité du GPU spécialisée en multiplications de matrices, très rapide pour l'IA.
-> - **DCGM** : Outil NVIDIA qui mesure le GPU ; `dcgm-exporter` publie ces mesures pour Prometheus.
-> - **nvidia-smi** : Commande NVIDIA qui affiche l'état du GPU : température, puissance, horloges, mémoire, erreurs.
-> - **Horloge (clock)** : Fréquence de travail du GPU, en MHz (≈ 585 au repos sur le T4, 1 590 au maximum, relevé par `nvidia-smi -q` sur notre GPU). Elle baisse quand le GPU est bridé.
-> - **Raisons de bridage (clock event reasons)** : Les causes qui font baisser l'horloge : repos, plafond de puissance, ralentissement thermique ou matériel... Un masque de bits (`DCGM_FI_DEV_CLOCK_THROTTLE_REASONS`) à décoder.
-> - **ECC / SBE / DBE** : Code qui détecte et corrige les erreurs de la mémoire du GPU. SBE = erreur simple, corrigée ; DBE = erreur double, non corrigeable (grave).
-> - **Retrait de pages (page retirement)** : Sur les GPU avant l'A100 (dont le T4), une zone mémoire défaillante est mise de côté définitivement ; le retrait prend effet au redémarrage.
-> - **Roofline** : Graphique qui dit si un calcul est limité par la mémoire ou par le calcul, selon le nombre d'opérations faites par octet lu.
-> - **MFU / MBU** : Part du calcul (MFU) ou de la bande passante mémoire (MBU) réellement utilisée par rapport au maximum du GPU. Le MBU est le bon indicateur du décodage.
-> - Tous les mots : [glossaire](../sre/GLOSSAIRE.md).
-<!-- /mots -->
+Vous surveillez une carte de calcul NVIDIA T4, le **GPU** du lab. Le 17 novembre 2026, le lab a testé le même modèle de langage dans deux situations. Son nom, Qwen2.5-1,5B, indique qu’il utilise environ 1,5 milliard de paramètres. Dans quel essai voyez-vous une file d’attente ?
 
-Marques de fiabilité : **(observé)** vu sur le cluster · **(doc)** documentation officielle · **(calcul)** déduit d'un calcul · **(forum)** relevé publié par un utilisateur sur le forum NVIDIA, non officiel (plus utilisé : toutes ces valeurs ont été confirmées sur notre GPU) · **(non vérifié)**.
+| Usage | Temps où le GPU travaille (`GPU_UTIL`) | Requêtes en attente en moyenne |
+|---|---:|---:|
+| [Chat, réponses en direct](../../results/2026-11-17-small-fp16-interactive-class/server_window.json) | 100 % | 0 |
+| [Lot, traitement en arrière-plan](../../results/2026-11-17-small-fp16-batch-class/server_window.json) | 83 % | 89 |
 
-## 1. Comment on mesure un GPU (trois niveaux)
+**La file se forme pendant le traitement par lot.** Les deux colonnes donnent des moyennes sur 270 secondes. À 100 %, le GPU a toujours un calcul en cours pendant les périodes observées. Ce chiffre ne vous indique ni le nombre de requêtes traitées ni la place disponible pour en accepter d’autres.
 
-| Niveau | Outil | À savoir |
+Pour une première lecture, suivez ces deux essais jusqu’à la section 4, puis essayez [l’exercice](#8-exercice). Les détails techniques se déplient à la demande.
+
+## 1. D’où viennent les chiffres ?
+
+Ouvrez le [relevé du lot](../../results/2026-11-17-small-fp16-batch-class/server_window.json). Vous pouvez le lire comme une liste de mesures. Le point y sert de virgule décimale.
+
+| Champ du fichier | Ce que vous apprenez |
+|---|---|
+| `window_s = 270` | Le relevé résume 4 min 30 s. C’est la **fenêtre de mesure**. |
+| `gpu_util = 83.3333` | Pendant environ 83 % du temps, le GPU exécutait au moins un calcul. |
+| `running = 199.5556` | Le serveur de modèle, **vLLM**, traitait en moyenne près de 200 requêtes à la fois. |
+| `waiting = 89.4444` | En moyenne, 89 autres requêtes attendaient leur tour. |
+
+Le GPU renseigne sur son activité. vLLM compte les requêtes. **Prometheus** recueille ces mesures dans le temps. Pour savoir quand le texte apparaît à l’écran, regardez aussi les délais mesurés par le **client**, le programme qui envoie les requêtes.
+
+<details>
+<summary>Comment les mesures du GPU arrivent-elles dans le fichier ?</summary>
+
+1. Le pilote NVIDIA donne accès aux mesures par la bibliothèque NVML. La commande `nvidia-smi` permet de consulter directement l’état de la carte.
+2. **DCGM**, l’outil de suivi des GPU de NVIDIA, collecte des mesures plus fines. Son moteur, `hostengine`, échantillonne les compteurs de profilage une fois par seconde par défaut. Ces compteurs nécessitent des droits d’administration et peuvent entrer en conflit avec les outils Nsight.
+3. `dcgm-exporter` publie les mesures sur le port 9400. Pendant la séance GPU, Prometheus les a relevées toutes les 15 secondes. Il peut donc manquer une pointe brève. Les [noms des champs de la version 4.8.4](../../tests/fixtures/dcgm-exporter-4.8.4-fields.txt) varient selon la version. Vérifiez aussi que le champ est effectivement publié.
+4. Le [script de lecture](../../tests/run_window.py) interroge Prometheus et produit `server_window.json`. La fenêtre se termine 15 secondes avant l’heure inscrite dans `meta.json` après l’essai. Pour 300 s d’envoi prévues, le script retient 270 s. Il estime donc la période de charge à partir de la fin de l’essai.
+
+Voir les [sources de la collecte](SOURCES.md) et les [séries de la séance GPU](../../results/session-gpu-2026-11-17/prometheus/series-gpu.csv).
+
+</details>
+
+## 2. Les repères du T4
+
+Le T4 dispose de **16 Go de mémoire** pour conserver le modèle et les données de travail. Avec un modèle plus grand, le 7B (environ 7 milliards de paramètres), la carte consommait déjà **31 W** au repos, sans recevoir de requête. La puissance en watts indique à quel rythme la carte consomme de l’énergie.
+
+| Grandeur | Au repos avec le 7B | Repère pour cette carte |
+|---|---:|---|
+| Puissance | 31 W | Plafond de 70 W par défaut, appliqué à une moyenne |
+| Fréquence des unités de calcul | 585 MHz | Maximum de 1 590 MHz |
+| Température | 46 à 47 °C | Limite de fonctionnement de 85 °C |
+
+Ces valeurs viennent des [mesures au repos](../../results/gpu-2026-11-17-repos/nvidia-driver-daemonset-nssxp-dmon.txt) et du [relevé du pilote](../../results/session-gpu-2026-11-17/nvidia-smi/q-par-section.txt). Sur une autre carte, vérifiez ses propres limites.
+
+<details>
+<summary>Caractéristiques du T4 et origine des valeurs</summary>
+
+La machine virtuelle Azure `NC4as_T4_v3` du lab possède un seul T4. Le [recueil des sources](SOURCES.md) distingue les caractéristiques publiées des valeurs relevées sur cette machine. Les fréquences et seuils thermiques signalés d’abord sur un forum ont été confirmés le 17 novembre 2026 ([séance GPU, §2](07-resultats-seance.md)).
+
+| Caractéristique | Valeur |
+|---|---|
+| Architecture | Turing, 2 560 cœurs CUDA et 320 unités spécialisées en multiplications de matrices, les *tensor cores* |
+| Calcul de pointe selon le format des nombres | 8,1 TFLOPS en FP32, 65 TFLOPS en précision mixte FP16/FP32, 130 TOPS en INT8 et 260 TOPS en INT4. Ces débits se comptent en milliers de milliards d’opérations par seconde. |
+| Mémoire | GDDR6 protégée par un code correcteur d’erreurs (ECC). Le lab retient 320 Go/s de bande passante théorique. La fiche de mars 2019 indique 300 Go/s. |
+| Liaison avec la machine | PCIe de génération 3, 16 lignes |
+| Puissance et refroidissement | Limite réglable de 60 à 70 W. Le châssis assure le refroidissement du T4. |
+| Fréquences | Avec la mémoire à 5 001 MHz, 87 fréquences de calcul de 300 à 1 590 MHz par pas de 15 MHz. La mémoire accepte aussi 405 MHz au repos profond. |
+| Température | Au-delà de 85 °C, le logiciel réduit la fréquence. Le ralentissement matériel est fixé à 93 °C et l’arrêt à 96 °C. Le pilote n’indiquait aucune température mémoire. |
+
+</details>
+
+## 3. Quels signaux regarder ensemble ?
+
+### Le calcul
+
+Un **SM** est une unité de calcul du GPU. `SM_ACTIVE` mesure la fraction du temps où un SM a du travail en cours, en moyenne sur les SM. **0,88 signifie 88 %**. Plusieurs unités peuvent rester inactives alors que `GPU_UTIL` vaut 100 %.
+
+Dans le chat, `SM_ACTIVE` vaut 0,88. Dans le lot, il vaut 0,81. Les deux valeurs sont élevées. Pour distinguer les deux situations, revenez à la file et aux délais.
+
+<details>
+<summary>Retrouver les compteurs de calcul DCGM</summary>
+
+Les plages ci-dessous correspondent aux huit essais de la section 4. Un *warp* regroupe 32 fils d’exécution sur un SM.
+
+| Compteur | Ce qu’il mesure | Plage observée |
+|---|---|---:|
+| `DCGM_FI_DEV_GPU_UTIL` | Part du temps avec au moins un programme de calcul, appelé noyau, en cours sur la carte | 47 à 100 % |
+| `DCGM_FI_PROF_GR_ENGINE_ACTIVE` | Fraction du temps où le moteur graphique ou de calcul travaille | 0,48 à 1,00 |
+| `DCGM_FI_PROF_SM_ACTIVE` | Fraction du temps avec au moins un warp actif par SM, moyennée sur les SM | 0,48 à 0,97 |
+| `DCGM_FI_PROF_SM_OCCUPANCY` | Nombre de warps présents par rapport au maximum possible | 0,13 à 0,28 |
+| `DCGM_FI_PROF_PIPE_TENSOR_ACTIVE` | Fraction des cycles où les *tensor cores* travaillent, appelée `TENSOR` dans les figures | 0,04 à 0,32 |
+| `DCGM_FI_PROF_PIPE_FP16_ACTIVE` | Activité des unités de calcul FP16 distinctes des *tensor cores* | 0,00 à 0,08 |
+
+Une opération en cours peut encore attendre des données. Une valeur élevée de `SM_ACTIVE` ou de `SM_OCCUPANCY` ne garantit donc aucun débit particulier.
+
+</details>
+
+### La mémoire
+
+Pour une conversation, vLLM garde une partie des calculs précédents en mémoire afin de les réutiliser à chaque nouveau morceau de texte, appelé **token**. Cet espace s’appelle le **cache KV**.
+
+| Question | Où regarder ? | Exemple du lot 1,5B |
 |---|---|---|
-| Pilote | NVML, commande `nvidia-smi` | l'outil de dépannage ; pratique, mais « pas le meilleur choix pour mesurer la performance » (article de A. Chiao) |
-| Collecte | DCGM (hostengine), échantillonnage à **1 Hz** par défaut, minimum 100 ms | les compteurs de profilage demandent les droits d'administrateur et entrent en conflit avec les outils Nsight (doc DCGM) |
-| Export | `dcgm-exporter` (port 9400) vers Prometheus | les **noms** des métriques dépendent de la version de l'exporteur : le fichier `main` actuel utilise des noms `*_CELSIUS`, notre version 4.8.4 les anciens `DCGM_FI_DEV_GPU_TEMP` |
+| Combien de mémoire la carte a-t-elle déjà réservée ou occupée ? | Mémoire vidéo utilisée (VRAM) | vLLM réserve de la mémoire avant même de recevoir des requêtes. |
+| Quelle part du cache réservé sert aux requêtes ? | `kv_usage` | Au maximum 52 % sur la fenêtre. La file peut donc se former alors qu’il reste du cache. |
+| À quelle fréquence la mémoire transfère-t-elle des données ? | `dram`, appelé `DRAM_ACTIVE` dans les figures | 0,21 en moyenne, soit 21 % des cycles de la mémoire. |
 
-## 2. La carte d'identité du T4
+<details>
+<summary>Retrouver les compteurs de mémoire et interpréter le rapport à 0,8</summary>
 
-| Caractéristique | Valeur | Source |
+- `DCGM_FI_DEV_FB_USED` et `DCGM_FI_DEV_FB_FREE` donnent la mémoire vidéo utilisée et libre en mébioctets (Mio). La [mesure de référence](../BASELINE.md) indique 14 447 à 14 860 Mio utilisés selon le modèle.
+- `DCGM_FI_DEV_MEM_COPY_UTIL` renseigne sur l’activité des transferts mémoire. `DCGM_FI_PROF_DRAM_ACTIVE` indique la fraction des cycles pendant lesquels la mémoire envoie ou reçoit des données.
+- La [documentation DCGM recensée par le lab](SOURCES.md) donne 0,8 comme maximum pratique indicatif pour `DRAM_ACTIVE`. Dans le chat, 0,70 ÷ 0,8 ≈ 0,88. Cette activité est élevée, mais le rapport ne donne aucun débit en Go/s.
+- `lab:kv_cache_usage:max` vient de vLLM. Le fichier `server_window.json` conserve le maximum observé sur la fenêtre. La section 4 arrondit à l’unité les pourcentages de la figure.
+
+</details>
+
+### La puissance, la fréquence, la température et le bridage
+
+Dans le chat, le T4 fonctionne en moyenne à **1 142 MHz** pour **68 W** et **65 °C**. Pourquoi reste-t-il sous son maximum de 1 590 MHz ?
+
+Le GPU peut ralentir pour respecter sa limite de puissance. Cette réduction de fréquence s’appelle le **bridage**. Pour en connaître la cause, cherchez le signal du pilote au même moment. **Il manque dans les huit essais** de la section 4. Une autre série de mesures montre comment le lire.
+
+<details>
+<summary>Retrouver la puissance, les horloges et la température</summary>
+
+| Compteur DCGM | Comment le lire |
+|---|---|
+| `DCGM_FI_DEV_POWER_USAGE` | Puissance en watts. Le [test de puissance, §6](07-resultats-seance.md) rapporte une pointe à 103 W. La limite de 70 W s’applique à une moyenne. |
+| `DCGM_FI_DEV_TOTAL_ENERGY_CONSUMPTION` | Énergie cumulée en millijoules depuis le chargement du pilote. Mille millijoules font un joule (J). |
+| `DCGM_FI_DEV_POWER_MGMT_LIMIT` et `DCGM_FI_DEV_ENFORCED_POWER_LIMIT` | Limite configurée et limite appliquée. Les essais incluent des réglages à 60 et 65 W. |
+| `DCGM_FI_DEV_POWER_VIOLATION` et `DCGM_FI_DEV_THERMAL_VIOLATION` | Durées cumulées signalées par le pilote. Vérifiez [l’unité selon la version](SOURCES.md). Le premier compteur peut rester stable pendant un bridage logiciel. |
+| `DCGM_FI_DEV_SM_CLOCK` et `DCGM_FI_DEV_MEM_CLOCK` | Fréquences de calcul et de mémoire en MHz. La mémoire reste vers 5 000 MHz en charge. La fréquence de calcul varie selon l’activité et les limites. |
+| `DCGM_FI_DEV_GPU_TEMP` | Température du GPU en °C. Pour connaître la plus faible marge avant 85 °C, cherchez le maximum dans la série du GPU concerné. |
+
+</details>
+
+<details>
+<summary>Pourquoi le pilote affiche-t-il 0, 1, 4 ou parfois plusieurs causes ?</summary>
+
+Le nombre `DCGM_FI_DEV_CLOCK_THROTTLE_REASONS` réunit plusieurs indicateurs appelés **bits**. Chaque bit correspond à une cause. Dans la [colonne `throttle_mask` de la séance GPU](../../results/session-gpu-2026-11-17/prometheus/series-gpu.csv), 460 lignes contiennent une mesure. Les cases vides correspondent à une absence de données.
+
+| Valeur | Observations | Interprétation |
+|---|---:|---|
+| 0 | 263 | Aucune cause signalée, notamment au repos avec le modèle chargé. |
+| 1 | 18 | Repos à 300 MHz et environ 16 W. La mémoire utilisée vaut 0 Mio dans 17 relevés et 13 190 Mio à 17 h 26 min 15 s UTC. |
+| 4 | 179 | Plafond logiciel de puissance actif sous charge. |
+
+Les [règles Prometheus](../../gitops/observability/config/templates/rules.yaml) isolent chaque cause avant de calculer sa fréquence. L’écriture `0x` indique une valeur hexadécimale. Par exemple, la valeur fictive 132 combine 128 (`0x80`) et 4 (`0x4`). Le frein matériel demande alors une investigation, même si le plafond logiciel est aussi actif.
+
+| Bit | Nom du pilote | Sens |
 |---|---|---|
-| Architecture | NVIDIA Turing, 2 560 coeurs CUDA, 320 tensor cores | fiche NVIDIA (doc) |
-| Calcul de pointe | 8,1 TFLOPS en FP32 ; **65 TFLOPS** en précision mixte FP16/FP32 ; 130 TOPS en INT8 ; 260 TOPS en INT4 | fiche NVIDIA (doc) |
-| Mémoire | 16 Go GDDR6 | fiche NVIDIA (doc) ; VM Azure `NC4as_T4_v3` : 1 T4 de 16 Go (doc Microsoft) |
-| Bande passante mémoire | **300 Go/s** dans la fiche de mars 2019, **320 Go/s** dans d'autres documents NVIDIA | (doc) : on garde 320 pour les bornes théoriques et on garde l'écart de 6 % en tête |
-| Puissance maximale | **70 W** par défaut et au maximum ; **réglable de 60 à 70 W** | fiche NVIDIA (doc) ; plage relevée par `nvidia-smi -q -d POWER` le 17/11 (**observé**) |
-| Refroidissement | **passif** (le refroidissement vient du châssis du fournisseur) | fiche NVIDIA (doc) |
-| Lien PCIe | Gen3 x16 (32 Go/s) | fiche NVIDIA (doc) |
-| ECC (mémoire protégée) | oui | fiche NVIDIA (doc) |
-| Horloges | repos ≈ **585 MHz** ; maximum **1 590 MHz** pour les SM et **5 001 MHz** pour la mémoire (une seconde fréquence mémoire, 405 MHz, existe pour le repos profond) ; avec la mémoire à 5 001 MHz, **87 fréquences SM** acceptées de 1 590 à 300 MHz par pas de 15 MHz | **observé** le 17/11 (`nvidia-smi -q -d CLOCK` et `SUPPORTED_CLOCKS`) : le relevé du forum NVIDIA est confirmé |
-| Seuils thermiques | limite de fonctionnement **85 °C**, ralentissement matériel **93 °C**, arrêt **96 °C** ; `T.Limit` et température mémoire : N/A | **observé** le 17/11 (`nvidia-smi -q -d TEMPERATURE`) : confirmés |
+| `0x1` | GpuIdle | Repos |
+| `0x2` | ApplicationsClocksSetting | Fréquence réglée manuellement |
+| `0x4` | SwPowerCap | Limitation logicielle de puissance, courante sous charge |
+| `0x8` | HwSlowdown | Ralentissement matériel |
+| `0x10` | SyncBoost | Fréquence alignée sur celle d’autres GPU |
+| `0x20` | SwThermalSlowdown | Ralentissement logiciel lié à la température |
+| `0x40` | HwThermalSlowdown | Ralentissement matériel lié à la température |
+| `0x80` | HwPowerBrakeSlowdown | Frein de puissance matériel externe |
+| `0x100` | DisplayClockSetting | Réglage d’affichage |
+| `0x200` | BoardLimit | Limite de la carte |
+| `0x400` | Reliability | Politique de fiabilité |
 
-Ce que les seuils thermiques veulent dire (doc `nvidia-smi`) : *Max Operating Temp* = au-delà, le **logiciel** baisse les horloges ; *Slowdown Temp* = le **matériel** commence à baisser les horloges ;
-*Shutdown Temp* = le GPU s'éteint pour se protéger.
+`lab:gpu_throttle_sw_power_cap` repère `0x4`. `lab:gpu_throttle_hw_slowdown` repère `0x8`, `0x20`, `0x40` ou `0x80`. Pour obtenir la part des observations avec plafond logiciel, lisez `sw_power_cap_part` dans les résultats de la séance GPU. Évitez de décoder `throttle_mask_max`, qui contient une moyenne temporelle.
 
-## 3. Les signaux, famille par famille
+</details>
 
-Les valeurs « observé » sont des moyennes sur la fenêtre de mesure de huit runs réels (1,5B FP16 et 7B AWQ), fichiers `results/*/server_window.json`.
+### Les erreurs et la liaison avec la machine
 
-### A. Charge : le GPU travaille-t-il ?
+Un **XID** est un code d’erreur NVIDIA. Si vous voyez 79, commencez par dater le dernier événement. La [séance GPU, §9](07-resultats-seance.md) montre comment un test a produit ce code sans panne réelle. Pour un incident, suivez la [fiche XID](../runbooks/LabGPUXidError.md).
 
-| Compteur DCGM | En clair | Observé sur le T4 | Piège |
-|---|---|---|---|
-| `DCGM_FI_DEV_GPU_UTIL` | part du temps où **au moins un noyau** tournait (NVML : « percent of time over the past sample period during which one or more kernels was executing », période de 1/6 à 1 s) | 0 % à vide ; 47 à 100 % en charge | **ne mesure pas la capacité** : 100 % est possible avec un seul SM actif. Observé : 100 % à environ 40 % de la capacité du 1,5B |
-| `DCGM_FI_PROF_GR_ENGINE_ACTIVE` | part du temps où le moteur graphique ou de calcul est actif | 0,48 à 1,0 | proche de `GPU_UTIL`, mais calculé par les compteurs de profilage |
-| `DCGM_FI_PROF_SM_ACTIVE` | part du temps où au moins un groupe de 32 threads (warp) est actif sur une unité de calcul (SM), moyenné sur les SM | 0 à vide ; 0,48 à 0,97 | « 0,8 et plus est **nécessaire mais pas suffisant** » (doc DCGM) |
-| `DCGM_FI_PROF_SM_OCCUPANCY` | warps résidents par rapport au maximum possible | 0,13 à 0,28 | une occupation élevée n'est pas forcément mieux (doc DCGM) |
-| `DCGM_FI_PROF_PIPE_TENSOR_ACTIVE` | part des cycles où les tensor cores travaillent ; 1 = une instruction tensor tous les deux cycles (doc) | 0,04 à 0,14 (1,5B FP16) ; 0,10 à 0,32 (7B AWQ) | la valeur plus haute avec l'AWQ est **observée** ; sa cause (noyaux Marlin) est une hypothèse **non vérifiée** |
-| `DCGM_FI_PROF_PIPE_FP16_ACTIVE` | cycles où le pipeline FP16 est actif | 0,00 à 0,08 | les multiplications de matrices passent surtout par les tensor cores |
-| `DCGM_FI_PROF_DRAM_ACTIVE` | cycles où la mémoire envoie ou reçoit des données | 0,05 à 0,70 | « en pratique, **0,8 est le maximum atteignable** » (doc DCGM) : 0,7 est donc déjà très haut |
+<details>
+<summary>Vérifier la collecte, les erreurs de mémoire et le lien PCIe</summary>
 
-### B. Mémoire
+| Compteur | Ce qu’il faut vérifier |
+|---|---|
+| `DCGM_FI_DEV_XID_ERRORS` | Dernier code enregistré. Avant l’injection, la série était absente et la tuile affichait zéro. Vérifiez la collecte DCGM et la température du même GPU, puis recherchez l’événement dans le journal du noyau. Voir la [table XID](04-diagnostic-et-optimisation.md). |
+| `DCGM_FI_DEV_ECC_SBE_VOL_TOTAL` et `DCGM_FI_DEV_ECC_SBE_AGG_TOTAL` | Erreurs mémoire simples corrigées. Le premier total couvre la période depuis le chargement du pilote, le second cumule l’historique. Surveillez les nouvelles erreurs. |
+| `DCGM_FI_DEV_ECC_DBE_VOL_TOTAL` et `DCGM_FI_DEV_ECC_DBE_AGG_TOTAL` | Erreurs doubles non corrigées. Consultez la [fiche ECC](../runbooks/LabGPUEccUncorrectable.md). |
+| `DCGM_FI_DEV_RETIRED_SBE`, `DCGM_FI_DEV_RETIRED_DBE` et `DCGM_FI_DEV_RETIRED_PENDING` | Le T4 écarte les zones mémoire défaillantes par retrait de pages. Un retrait en attente prend effet au redémarrage. Voir la [fiche de retrait](../runbooks/LabGPUPageRetirementPending.md). |
+| `DCGM_FI_DEV_PCIE_REPLAY_COUNTER` | Nombre de retransmissions sur la liaison PCIe entre la machine et la carte. Vérifiez si [les rejeux](../runbooks/LabGPUPcieReplays.md) se répètent. |
+| `DCGM_FI_PROF_PCIE_TX_BYTES` et `DCGM_FI_PROF_PCIE_RX_BYTES` | Débits en émission et en réception sur cette liaison, en octets par seconde. Distinguez le chargement du modèle de la production des réponses. |
 
-| Compteur | En clair | Observé | Piège |
-|---|---|---|---|
-| `DCGM_FI_DEV_FB_USED` / `FB_FREE` | VRAM utilisée et libre (Mio) | 14 447 à 14 860 Mio utilisés | vLLM **préalloue** la quasi-totalité (`gpu-memory-utilization 0,90`) : une VRAM pleine ne dit rien |
-| `DCGM_FI_DEV_MEM_COPY_UTIL` | utilisation du bus mémoire | - | à lire avec `DRAM_ACTIVE`, qui est plus fin |
+</details>
 
-### C. Puissance et énergie
+## 4. Les huit situations du lab
 
-| Compteur | En clair | Observé | Piège |
-|---|---|---|---|
-| `DCGM_FI_DEV_POWER_USAGE` | puissance instantanée (W) | **31 W à vide** (16 W en repos profond) ; 42 à 69 W en charge ; la puissance **instantanée** monte jusqu'à **103 W** (`dmon` 1 Hz) car la limite de 70 W s'applique à une moyenne | près de 70 W, le GPU baisse ses horloges pour rester dans l'enveloppe |
-| `DCGM_FI_DEV_TOTAL_ENERGY_CONSUMPTION` | énergie cumulée (mJ) depuis le chargement du pilote | - | sert aux calculs de joules par token |
-| `DCGM_FI_DEV_POWER_MGMT_LIMIT`, `..._ENFORCED_POWER_LIMIT` | limite configurée et limite réellement appliquée (W) | **observé** : 70 W ; 60 puis 65 W pendant l'expérience S5 ([07](07-resultats-seance.md#6-limite-de-puissance-et-verrouillage-dhorloge)) | sert à lire le vrai plafond au lieu de supposer 70 W ; suit une modification par `nvidia-smi -pl` |
-| `DCGM_FI_DEV_POWER_VIOLATION`, `..._THERMAL_VIOLATION` | durée cumulée de bridage due à la puissance, à la température | **observé** : reste à **0** pendant que le plafond logiciel est actif 100 % du temps (limite 70 W) | le fichier du tag 4.8.4 indique des **nanosecondes** (non confirmé) ; il ne compte que les **dépassements de la limite**, pas le bridage : ne pas s'en servir pour détecter le plafond (utiliser le bit `0x4`) |
+Retrouvez le **chat 1,5B** sur la première ligne et le **lot 1,5B** sur la quatrième. Suivez d’abord une seule colonne, `DRAM_ACTIVE`. La mémoire travaille plus souvent en chat (0,70) qu’en lot (0,21). Dans la colonne `TENSOR`, les unités de multiplication de matrices travaillent davantage en lot.
 
-### D. Horloges
+![Les huit essais du T4. Le chat 1,5B atteint 100 % d’activité et 1 % de cache KV. En lot, le même modèle atteint 83 % d’activité et 52 % de cache KV.](img/gpu-8-situations.svg)
 
-| Compteur | En clair | Observé | Piège |
-|---|---|---|---|
-| `DCGM_FI_DEV_SM_CLOCK` | fréquence des unités de calcul (MHz) | **585 MHz à vide** (300 MHz en repos profond) ; 1 006 à 1 383 MHz en charge, soit 63 à 87 % du maximum de 1 590 MHz ; des **pointes à 1 590 MHz** de quelques secondes au début d'une rafale (`dmon`) | **aucune** charge soutenue n'atteint le maximum (voir la figure 2) : le plafond de puissance l'en empêche |
-| `DCGM_FI_DEV_MEM_CLOCK` | fréquence de la mémoire (MHz) | **5 000 MHz** en usage, constante | maximum 5 001 MHz (**observé**) ; en charge la mémoire reste à 5 000 MHz : on ne la fait pas varier, seul l'horloge SM se règle |
+Les **req/s** indiquent le nombre de requêtes par seconde **demandé au banc d’essai**. Les lignes « RAG » simulent des questions sur documents avec de longs textes d’entrée. « Multi-tour » désigne une conversation avec historique. Le bleu foncé indique une valeur élevée dans la colonne, sans jugement sur la qualité de service.
 
-### E. Thermique
+**Qu’a reçu le client ?** Sur les 300 dernières secondes d’envoi, le [chat](../../results/2026-11-17-small-fp16-interactive-class/goodput.json) fournit 284 tokens de sortie par seconde et le [lot](../../results/2026-11-17-small-fp16-batch-class/goodput.json) en fournit 933. En chat, la moitié des réponses commencent en 0,12 s environ ou moins. Pour le lot, il faut 39,2 s pour atteindre cette même proportion. Le modèle produit donc plus de texte par seconde au total, tandis que chaque réponse met généralement plus de temps à commencer.
 
-| Compteur | En clair | Observé | Piège |
-|---|---|---|---|
-| `DCGM_FI_DEV_GPU_TEMP` | température du GPU (°C) | 46-47 °C à vide ; 54 à 69 °C en charge (maximum observé 67 °C pendant la séance GPU) | seuils **confirmés** : 85, 93, 96 °C (§2) ; la marge est de 18 °C au pire |
+<details>
+<summary>Lire les huit lignes chiffrées et ouvrir chaque relevé</summary>
 
-### F. Bridage : pourquoi les horloges baissent
+Le 1,5B et le 7B comptent environ 1,5 et 7 milliards de paramètres. Le premier stocke ses poids en FP16 (16 bits), le second emploie la quantification AWQ (4 bits pour les poids quantifiés). Chaque ligne correspond à un essai. Les valeurs sont des moyennes sur 270 s, ou 570 s pour le RAG 7B. Le cache KV donne le **maximum** arrondi.
 
-`DCGM_FI_DEV_CLOCK_THROTTLE_REASONS` est un **masque de bits** : chaque bit est une cause. Décodage (valeurs de l'en-tête officiel `nvml.h`, **doc**) :
+| Essai et débit demandé en req/s | GPU_UTIL | SM_ACTIVE | TENSOR | DRAM_ACTIVE | Watts | MHz | KV |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [1,5B · Chat 2](../../results/2026-11-17-small-fp16-interactive-class/server_window.json) | 100 % | 0,88 | 0,09 | 0,70 | 68 | 1 142 | 1 % |
+| [1,5B · RAG 0,5](../../results/2026-11-17-small-fp16-long-prompt-class/server_window.json) | 72 % | 0,79 | 0,07 | 0,15 | 58 | 1 383 | 14 % |
+| [1,5B · Multi-tour 0,5](../../results/2026-11-17-small-fp16-multi-turn-class/server_window.json) | 61 % | 0,62 | 0,04 | 0,43 | 59 | 1 200 | 4 % |
+| [1,5B · Lot 7](../../results/2026-11-17-small-fp16-batch-class/server_window.json) | 83 % | 0,81 | 0,14 | 0,21 | 60 | 1 116 | 52 % |
+| [7B · Chat 1](../../results/2026-11-17-baseline-7b-interactive-class/server_window.json) | 94 % | 0,89 | 0,28 | 0,51 | 66 | 1 012 | 4 % |
+| [7B · Multi-tour 0,5](../../results/2026-11-17-baseline-7b-multi-turn-class/server_window.json) | 78 % | 0,78 | 0,12 | 0,20 | 59 | 1 162 | 43 % |
+| [7B · Lot 2,5](../../results/2026-11-17-baseline-7b-batch-class/server_window.json) | 100 % | 0,97 | 0,32 | 0,27 | 68 | 1 110 | 100 % |
+| [7B · RAG 0,1](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/server_window.json) | 47 % | 0,48 | 0,10 | 0,08 | 50 | 1 006 | 14 % |
 
-| Bit | Nom NVML | Ce que ça veut dire | Normal ? (contrôles de santé GPU d'AKS) |
-|---|---|---|---|
-| `0x1` | GpuIdle | GPU au repos | oui |
-| `0x2` | ApplicationsClocksSetting | horloges fixées par un réglage manuel | normal si voulu |
-| `0x4` | **SwPowerCap** | l'algorithme de puissance baisse les horloges car la puissance est trop haute | **normal sous forte charge** : AKS ne le signale pas |
-| `0x8` | **HwSlowdown** | ralentissement matériel (actif pendant un ralentissement thermique ou un frein de puissance matériel) | **anormal** |
-| `0x10` | SyncBoost | horloge alignée sur le GPU le plus lent d'un groupe | sans objet ici (un GPU par VM) |
-| `0x20` | **SwThermalSlowdown** | température au-dessus de la limite de fonctionnement : le logiciel baisse les horloges | **anormal** |
-| `0x40` | **HwThermalSlowdown** | horloges réduites d'au moins la moitié à cause de la température | **anormal, grave** |
-| `0x80` | **HwPowerBrakeSlowdown** | un signal externe (alimentation) force le ralentissement | **anormal, grave** |
-| `0x100` | DisplayClockSetting | réglage d'affichage (Volta seulement, en voie de retrait) | sans objet |
-| `0x200` | BoardLimit | une politique de limite de carte bride les horloges | à regarder |
-| `0x400` | Reliability | une politique de fiabilité bride les horloges | à regarder |
+Le cache du lot 7B culmine à 99,9 % avant arrondi. Le lot 1,5B atteint **3,707 requêtes conformes/s** sur la fenêtre client pour 7 demandées. Le [détail des quatre débits](../sre/SLO.md#quatre-débits-pour-un-même-lot) explique les différences de durée et de comptage.
 
-**Observé sur notre T4** (460 échantillons de 15 s, séance du 17/11) : seulement trois valeurs, **0** (repos normal : 31 W, 585 MHz), **1** (`GpuIdle`, repos profond sans aucun processus sur le GPU : 16 W, 300 MHz) et **4** (`SwPowerCap`, charge : 66 W en moyenne, 1 037 MHz en moyenne) ; **jamais** de bit matériel ou thermique ([07](07-resultats-seance.md#3-le-gpu-au-repos)). Le masque au repos vaut donc **0**, pas 1.
+</details>
 
-Exemples : **5** = `0x1` + `0x4` (repos et plafond de puissance : normal) ; **132** = `0x80` + `0x4` (frein de puissance matériel : anormal). Les règles du dépôt font ce décodage : `lab:gpu_throttle_sw_power_cap` (bit 0x4) et `lab:gpu_throttle_hw_slowdown` (bits 0x8, 0x20, 0x40, 0x80).
+<details>
+<summary>Comparer la puissance et la fréquence de calcul</summary>
 
-### G. Erreurs : le GPU est-il malade ?
+![Fréquence moyenne et puissance moyenne par essai. Tous les points restent sous 1 590 MHz et 70 W.](img/puissance-horloge.svg)
 
-| Compteur | En clair | Que faire (détails : [04](04-diagnostic-et-optimisation.md)) |
-|---|---|---|
-| `DCGM_FI_DEV_XID_ERRORS` | **dernier code XID** vu (0 = aucune erreur) ; la doc AKS dit qu'il devrait rester à zéro | non nul : voir la table XID |
-| `DCGM_FI_DEV_ECC_SBE_VOL_TOTAL`, `..._SBE_AGG_TOTAL` | erreurs mémoire **simples** (corrigées), depuis le chargement du pilote et à vie | bénin si rare ; une série appelle un diagnostic |
-| `DCGM_FI_DEV_ECC_DBE_VOL_TOTAL`, `..._DBE_AGG_TOTAL` | erreurs mémoire **doubles** (non corrigeables) | **grave** : vider le nœud |
-| `DCGM_FI_DEV_RETIRED_SBE`, `..._RETIRED_DBE`, `..._RETIRED_PENDING` | pages mémoire retirées, et « en attente » (1 = retrait au prochain redémarrage) | sur T4 : planifier un redémarrage |
-| `DCGM_FI_DEV_PCIE_REPLAY_COUNTER` | nombre de rejeux PCIe | une série = lien instable |
+Chaque gros point représente un des huit essais. Les trois petits points bleus ajoutent trois répétitions du profil `steady` du 1,5B. Les huit moyennes vont de 1 006 à 1 383 MHz. Pour confirmer un bridage, il faudrait les associer aux causes signalées au même moment. Lors d’une [autre expérience sur le 7B, §5](07-resultats-seance.md), le plafond logiciel apparaît dans 75 à 100 % des observations.
 
-Sur les GPU avant l'A100 (dont le T4), la mémoire défaillante est gérée par **retrait de pages** ; à partir de l'A100, par **remappage de lignes** (doc NVIDIA : XID 63 couvre les deux cas).
+Les [figures](../../tests/gen_gpu_charts.py) reprennent les données du banc et du serveur. Le [calcul côté client](../../tests/goodput.py) retient les requêtes selon leur heure d’envoi, pendant 300 s ou 600 s pour le RAG 7B. Le relevé du serveur couvre une période plus courte.
 
-### H. PCIe
+</details>
 
-`DCGM_FI_PROF_PCIE_TX_BYTES` et `..._RX_BYTES` : débit du lien entre le GPU et la machine, en octets par seconde. En inférence il est faible, sauf au chargement du modèle.
+## 5. Calcul ou mémoire ? Le modèle « roofline »
 
-## 4. Les huit situations du lab (valeurs réelles)
+À chaque réponse, le GPU doit lire les paramètres du modèle, ses **poids**, et faire des calculs avec eux. Pendant la lecture du texte d’entrée (*prefill*), il peut réutiliser les mêmes poids pour de nombreux tokens. Pendant la rédaction de la réponse (*décodage*), il produit les tokens successivement. Avec une seule requête, la vitesse de lecture des poids peut alors limiter le rythme de sortie.
 
-![Le même T4 dans huit situations : GPU_UTIL, SM_ACTIVE, TENSOR, DRAM_ACTIVE, puissance, horloge, cache KV](img/gpu-8-situations.svg)
+Le modèle *roofline* estime quel facteur pourrait limiter la vitesse. Il aide à formuler une hypothèse à vérifier sur la carte.
 
-Tableau équivalent de la figure (moyennes sur 5 minutes de chaque run ; une seule mesure par ligne, sans répétition) :
+<details>
+<summary>Lire la figure et refaire le calcul de bande passante du 7B</summary>
 
-| Modèle | Situation | GPU_UTIL | SM_ACTIVE | TENSOR | DRAM_ACTIVE | Puissance | Horloge SM | Cache KV |
-|---|---|---|---|---|---|---|---|---|
-| 1,5B FP16 | Interactif 2 req/s | 100 % | 0,88 | 0,09 | 0,70 | 68 W | 1 142 MHz | 1 % |
-| 1,5B FP16 | RAG 0,5 req/s | 72 % | 0,79 | 0,07 | 0,15 | 58 W | 1 383 MHz | 14 % |
-| 1,5B FP16 | Multi-tour 0,5 req/s | 61 % | 0,62 | 0,04 | 0,43 | 59 W | 1 200 MHz | 4 % |
-| 1,5B FP16 | Lot 7 req/s (saturé) | 83 % | 0,81 | 0,14 | 0,21 | 60 W | 1 116 MHz | 52 % |
-| 7B AWQ | Interactif 1 req/s | 94 % | 0,89 | 0,28 | 0,51 | 66 W | 1 012 MHz | 4 % |
-| 7B AWQ | Multi-tour 0,5 req/s | 78 % | 0,78 | 0,12 | 0,20 | 59 W | 1 162 MHz | 43 % |
-| 7B AWQ | Lot 2,5 req/s (effondré) | 100 % | 0,97 | 0,32 | 0,27 | 68 W | 1 110 MHz | 100 % |
-| 7B AWQ | RAG 0,1 req/s | 47 % | 0,48 | 0,10 | 0,08 | 50 W | 1 006 MHz | 14 % |
+![Modèle théorique du T4. Les limites de mémoire et de calcul se croisent vers 203 opérations par octet.](img/roofline-t4.svg)
 
-**Ce que ces chiffres montrent**
+L’axe horizontal donne le nombre d’opérations par octet lu, ou **intensité arithmétique**. L’axe vertical donne la performance maximale estimée. À gauche, la limite théorique dépend de la bande passante mémoire. À droite, elle dépend de la capacité de calcul.
 
-1. **« 100 % utilisé » n'est pas « saturé ».** Le 1,5B affiche `GPU_UTIL` 100 % à 2 req/s (environ 40 % de sa capacité) ; en lot saturé il produit **933 tokens/s au lieu de 284** avec un `GPU_UTIL` plus bas (83 %).
-2. **Le decode (chat) et le prefill (RAG) n'ont pas la même signature.** Chat : `DRAM_ACTIVE` haut (0,70 et 0,51), la mémoire travaille. RAG : `DRAM_ACTIVE` s'effondre (0,15 et 0,08) et le temps par token des autres requêtes est multiplié par dix (0,020 s à 0,20 s sur le 1,5B).
-3. **Quand le batch grossit, le goulot passe de la mémoire au calcul.** Du régime interactif (quelques requêtes en parallèle) au lot saturé (près de 200), `DRAM_ACTIVE` **baisse** (0,70 à 0,21 sur le 1,5B ; 0,51 à 0,27 sur le 7B), `TENSOR` **monte** (0,09 à 0,14 ; 0,28 à 0,32) et `SM_ACTIVE` reste très haut (0,88 à 0,81 ; 0,89 à 0,97) : c'est la prédiction du roofline (section 5).
-4. **L'AWQ sollicite beaucoup plus les tensor cores** (jusqu'à 0,32 contre 0,14) : la quantization change quels circuits du GPU travaillent.
-5. **Aucune charge n'atteint l'horloge maximale** (figure ci-dessous).
+1. Les deux limites se croisent vers **65 000 ÷ 320 ≈ 203 opérations par octet**, avec 65 TFLOPS et 320 Go/s.
+2. Le [7B AWQ](../BASELINE.md) charge 5,29 Gio de poids, soit environ 5,68 Go. Pour 7,61 milliards de paramètres et deux opérations par paramètre, une lecture complète par token donne **2 × 7,61 ÷ 5,68 ≈ 2,7 opérations par octet**.
+3. Les cercles creux supposent que 32 ou 200 requêtes, ou les 2 750 tokens d’un texte d’entrée, partagent parfaitement cette lecture. À 200 requêtes, le calcul théorique dépasse 203 opérations par octet. La réutilisation réelle des poids reste à mesurer.
+4. Le point bleu part du [test court de dix requêtes](../../results/2026-11-17-baseline-7b-smoke/summary_lifecycle_metrics.json). Le temps médian par token y vaut **21,5 ms**. Lire 5,68 Go toutes les 0,0215 s représenterait **264 Go/s**, soit environ **83 %** de 320 Go/s, ou **88 %** avec la référence de 300 Go/s.
 
-![Puissance moyenne en fonction de l'horloge moyenne pour chaque situation, avec la limite de 70 W et l'horloge maximale](img/puissance-horloge.svg)
+La durée est mesurée. La fraction de bande passante est calculée. Cette approximation ignore les transferts du cache KV, les résultats intermédiaires et les limites propres aux programmes exécutés.
 
-Les horloges moyennes vont de **1 006 à 1 383 MHz** (63 à 87 % de 1 590) alors que la puissance atteint **68 W sur 70**. Les charges chargées sont **limitées par la puissance** et non par la fréquence maximale : **confirmé** le 17/11/2026 en lisant le masque de bridage, qui vaut **4** (`SwPowerCap`, normal) pendant toutes les charges et jamais autre chose ([07](07-resultats-seance.md#5-escalier-de-charge)).
-(Pour ces huit situations le masque n'avait pas été relevé ; il l'a été dans la séance GPU, sur d'autres runs du même modèle.)
-Autre indice : à puissance voisine (58-60 W), l'horloge varie de 1 116 à 1 383 MHz selon la charge : la puissance consommée **par cycle** dépend de ce que fait le GPU (les tensor cores consomment plus).
+</details>
 
-## 5. Calcul ou mémoire ? Le roofline du T4
+<details>
+<summary>Que faire si l’estimation de vLLM donne un autre résultat ?</summary>
 
-**L'idée.** Pour produire un token, le GPU doit **lire** les poids du modèle (mémoire) puis **calculer** avec (calcul). Le temps total est dicté par la plus lente des deux opérations.
-Le rapport entre les deux s'appelle l'**intensité arithmétique** : le nombre d'opérations faites par octet lu. Peu d'opérations par octet = on attend la mémoire ; beaucoup = on attend le calcul.
+Le **MBU** estime la part de bande passante mémoire utilisée par le modèle. Le **MFU** estime la part de la puissance de calcul utilisée. Le scénario [gpu-health](../../gitops/scenarios/gpu-health.yaml) active ces estimations de vLLM avec `--enable-mfu-metrics`.
 
-![Roofline du T4 : toit mémoire à 320 Go/s, toit calcul à 65 TFLOPS, point de bascule à 203 opérations par octet, avec le décodage et le prefill](img/roofline-t4.svg)
+Dans [l’essai de décodage S4](../../results/2026-11-17-gpu-health-decode-only-direct-s4/server_window.json), la règle `lab:gpu_mbu` donne **0,104**. Pour cet essai, le temps médian par token est de [25,9 ms](../../results/2026-11-17-gpu-health-decode-only-direct-s4/summary_lifecycle_metrics.json). L’approximation précédente donne **5,68 ÷ 0,0259 ÷ 320 ≈ 0,69**. Plusieurs requêtes avancent en parallèle. Le calcul simplifié et l’estimation de vLLM reposent sur des hypothèses différentes.
 
-- **Toit mémoire** : 320 Go/s × intensité. **Toit calcul** : 65 TFLOPS. Ils se croisent à **65 000 / 320 ≈ 203 opérations par octet** (calcul).
-- **Décodage, une requête** : chaque token fait environ 2 opérations par paramètre et lit chaque paramètre une fois ; pour le 7B AWQ (5,29 Gio lus pour 7,61 milliards de paramètres) cela donne **≈ 2,7 opérations par octet** : très à gauche, donc **limité par la mémoire**.
-- **Mesure du lab** : le 7B AWQ génère un token en **21,5 ms** (test de fumée) ; lire 5,68 milliards d'octets en 21,5 ms = **264 Go/s**, soit **≈ 83 % du toit de 320 Go/s** (calcul sur une mesure ; cache KV ignoré). C'est le même ordre que le « maximum pratique » de `DRAM_ACTIVE` (0,8 × 320 = 256 Go/s).
-- **Beaucoup de requêtes en parallèle** : les poids sont lus **une seule fois** pour tout le groupe, donc l'intensité est multipliée par le nombre de requêtes : à 200 requêtes on dépasse le point de bascule et on devient **limité par le calcul** (cohérent avec l'observé : `SM_ACTIVE` 0,97 et `DRAM_ACTIVE` 0,27 en lot saturé).
-- **Prefill** : un prompt de 2 750 tokens traite 2 750 tokens avec les mêmes poids : intensité très élevée, limité par le calcul.
+L’écart reste inexpliqué. Vérifiez le nombre de requêtes en cours, le temps par token et `DRAM_ACTIVE` (0,6165). Aucun de ces chiffres ne mesure directement les octets lus. Voir les [limites de S4, §4](07-resultats-seance.md).
 
-**Limites du modèle** : on ne compte que la lecture des poids (le cache KV et les activations sont ignorés) ; sur Turing, l'attention Triton n'utilise pas les tensor cores (doc vLLM, issue 60821) : le toit réel du prefill est plus bas que 65 TFLOPS.
+</details>
 
-**MBU et MFU.** Le **MBU** (*model bandwidth utilization*) est la part de la bande passante utilisée : octets lus par token ÷ temps par token ÷ bande passante de pointe ; c'est l'indicateur d'efficacité du décodage (définition de Databricks).
-Le **MFU** est son équivalent pour le calcul. vLLM peut les estimer (`vllm:estimated_flops_per_gpu_total`, `..._read_bytes_...`, `..._write_bytes_...`) avec le drapeau `--enable-mfu-metrics` (présent dans le code de vLLM v0.32.0, **vérifié**) ; le scénario `gpu-health` l'active.
+## 6. Que reste-t-il à vérifier ?
 
-## 6. Les pièges, en dix lignes
-
-1. `GPU_UTIL` mesure un **temps d'occupation**, pas une quantité de travail : il peut valoir 100 % pour presque rien.
-2. `DRAM_ACTIVE` ne dépasse pas ≈ 0,8 : divisez par 0,8 avant de conclure « la mémoire n'est pas saturée ».
-3. Les moyennes (15 s, 5 minutes) cachent les pics : l'échantillonnage DCGM est à 1 Hz, et les fréquences plus élevées peuvent renvoyer des zéros (doc).
-4. Les compteurs de profilage demandent des droits d'administrateur et s'excluent avec les outils Nsight.
-5. `DCGM_FI_DEV_XID_ERRORS` est le **dernier** code vu, pas un compteur : il reste affiché jusqu'au reset du GPU (ou du nœud).
-6. Les horloges et la puissance sont liées : un GPU peut être « limité par la puissance » tout en restant sous le maximum de fréquence.
-7. Un seuil relevé sur un forum n'est pas une spécification : relire `nvidia-smi -q` sur **votre** GPU (ici, les valeurs du forum se sont révélées exactes, mais on ne le savait pas avant de mesurer).
-8. Les noms de métriques changent avec la version de l'exporteur : valider les noms contre le fichier de **la version déployée**.
-9. Un compteur « 0 » peut signifier « non supporté » : vérifier qu'il bouge en charge avant de lui faire confiance.
-10. Ne comparer deux runs que s'ils ont le même protocole ([module 1](../formation/01-mesurer-sans-se-tromper.md)).
+- **Les requêtes avec de longs textes ralentissent-elles le chat ?** Le temps médian par token du 1,5B passe de [19,7 ms en chat](../../results/2026-11-17-small-fp16-interactive-class/goodput.json) à [203 ms en RAG](../../results/2026-11-17-small-fp16-long-prompt-class/goodput.json) dans deux essais séparés. Pour mesurer une interférence, comparez le même chat seul puis en présence de longs textes.
+- **Stocker les poids sur moins de bits change-t-il l’activité de calcul ?** En lot, `TENSOR` atteint 0,32 pour le 7B AWQ contre 0,14 pour le 1,5B FP16. La taille du modèle et la charge changent aussi. Pour isoler l’effet de cette compression, appelée quantification, gardez le même modèle et le [même protocole](../formation/01-mesurer-sans-se-tromper.md).
 
 ## 7. À retenir
 
-1. Pour savoir si un GPU est **saturé**, regardez `SM_ACTIVE`, `DRAM_ACTIVE ÷ 0,8` et la **file**, pas `GPU_UTIL`.
-2. Le décodage est **limité par la mémoire** (83 % du toit mesuré sur le 7B AWQ) ; beaucoup de requêtes en parallèle ou un long prefill le basculent vers le calcul.
-3. Un GPU qui travaille est **plus efficace en énergie** : le 1,5B passe de 4,2 à 15,6 tokens par joule entre une charge interactive et une charge saturée ([02](02-kpi.md)).
+Pour savoir si le service peut accepter plus de requêtes, vérifiez d’abord **la file, les délais et le débit des réponses réussies dans les temps**. Utilisez ensuite les mesures du GPU pour chercher ce qui limite ce débit. Le [chapitre 02, §4](02-kpi.md) explique aussi comment comparer l’énergie consommée.
 
-## 8. Exercice (à faire vous-même)
+## 8. Exercice
 
-Objectif : classer une situation **sans** regarder la table. On vous donne `GPU_UTIL` 100 %, `SM_ACTIVE` 0,89, `TENSOR` 0,28, `DRAM_ACTIVE` 0,51, 66 W, 1 012 MHz, cache KV 4 %.
-1. Est-ce un chat (decode) ou un RAG (prefill) ? Quel compteur vous le dit ?
-2. Le GPU est-il saturé ? Quelle mesure supplémentaire vous faudrait-il pour le savoir ?
-3. Pourquoi l'horloge est-elle si loin de 1 590 MHz alors que la température est basse ?
-Vérification : la réponse à 1 est « chat » (`DRAM_ACTIVE` haut), à 2 « il faut la file d'attente vLLM », à 3 « la puissance approche 70 W : le plafond de puissance est actif, ce que le masque de bridage confirme (valeur 4) ».
+Un troisième relevé indique `GPU_UTIL` à **94 %**, une file moyenne de **0**, un cache KV maximal de **4 %** et une fréquence moyenne de **1 012 MHz**.
+
+1. Avez-vous assez d’éléments pour annoncer une saturation ?
+2. Quelle mesure manque pour expliquer la fréquence ?
+
+<details>
+<summary>Voir le corrigé et vérifier le relevé</summary>
+
+1. La file moyenne nulle et le cache peu rempli n’indiquent aucune accumulation dans les échantillons. Vérifiez les délais du client et le débit conforme. Pour mesurer la marge restante, augmentez la charge par paliers en gardant le même profil.
+2. Il manque les causes de bridage et le réglage de fréquence au même moment. Les 66 W moyens du [chat 7B](../../results/2026-11-17-baseline-7b-interactive-class/server_window.json) suggèrent de vérifier le bit `0x4` du plafond logiciel. Le fichier ne contient pas ce bit.
+
+</details>
+
+**Suite** · [02 · Choisir un indicateur pour décider](02-kpi.md)

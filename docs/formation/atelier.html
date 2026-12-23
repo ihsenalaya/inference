@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atelier de diagnostic · SRE et inférence</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --paper:#f5f6f2; --card:#fff; --ink:#142e36; --muted:#52666b; --line:#d5dfdd;
+  --accent:#006658; --soft:#e1f3eb; --chart:#097d72; --other:#83c0bd; --rail:#e0e9e7;
+  --plot:#f2f7f6; --warn:#93460c; --warm:#fff1dc; --orange:#ca7726; --plum:#905481;
+  --button:#fff; --ring:#1f61ad;
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    --paper:#101d21; --card:#18292e; --ink:#eff7f7; --muted:#b0c5c6; --line:#385056;
+    --accent:#88e2c7; --soft:#174039; --chart:#50bca7; --other:#437c84; --rail:#2f494e;
+    --plot:#142428; --warn:#ffd28a; --warm:#483425; --orange:#eba257; --plum:#c688b8;
+    --button:#092a28; --ring:#95c4ff;
+  }
+}
+* {box-sizing:border-box}
+body {margin:0; color:var(--ink); background:var(--paper); font:1rem/1.5 system-ui,sans-serif}
+main {max-width:1120px; margin:auto; padding:36px 32px 28px}
+header,.row,.actions,.legend,footer {display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap}
+.brand {display:flex; align-items:center; gap:14px}
+.logo {background:var(--accent); color:var(--button); padding:9px; border-radius:12px; flex:none}
+h1,h2,h3,p,figure,fieldset,legend {padding:0; margin:0}
+h1 {font-size:clamp(1.25rem,3vw,1.8rem); line-height:1.28; letter-spacing:-.04em}
+h2 {font-size:clamp(1.4rem,3.8vw,2.1rem); line-height:1.18; letter-spacing:-.035em; margin:6px 0 10px}
+h3,legend {line-height:1.4; font-weight:690; font-size:1.11rem}
+h2,legend {text-wrap:balance}
+small,footer,.quiet {color:var(--muted); font-size:.875rem}
+.eyebrow {color:var(--accent); font-size:.75rem; font-weight:750; letter-spacing:.12em; text-transform:uppercase}
+a {color:var(--accent); text-underline-offset:.2em}
+button,input,select {font:inherit; accent-color:var(--accent)}
+button,select,input[type=number] {background:var(--card); color:var(--ink); border:1px solid var(--line); padding:10px 15px; border-radius:9px; min-height:44px}
+button,.choice,select,input[type=range],input[type=radio] {cursor:pointer}
+button {font-weight:620; font-size:.94rem}
+button:hover:not(:disabled),.choice:hover {border-color:var(--accent)}
+button:disabled {opacity:.55; cursor:default}
+button.primary {color:var(--button); background:var(--accent); border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible {outline:3px solid var(--ring); outline-offset:3px}
+#progress {font-weight:650; font-size:.875rem; color:var(--accent)}
+.track {height:7px; background:var(--rail); margin-top:7px; border-radius:7px; overflow:hidden}
+#fill {height:100%; background:var(--chart)}
+nav {display:grid; grid-template-columns:repeat(8,1fr); gap:6px; margin:27px 0 18px}
+nav button {padding:9px 5px; background:transparent; color:var(--muted); border-color:transparent; font-size:.84rem}
+nav button span {display:block; font-size:.8rem; font-variant-numeric:tabular-nums; margin-bottom:2px}
+nav button.done {color:var(--accent)}
+nav button[aria-current] {background:var(--soft); border-color:var(--accent); color:var(--accent)}
+article {background:var(--card); border:1px solid var(--line); border-radius:20px; padding:clamp(20px,3.4vw,36px)}
+#intro {max-width:77ch}
+.columns {display:grid; grid-template-columns:1.06fr 1fr; gap:clamp(22px,3vw,40px); margin-top:25px; align-items:start}
+.columns>* {min-width:0}
+figure {border-radius:14px; background:var(--plot); padding:24px; font-variant-numeric:tabular-nums}
+figcaption {font-size:.875rem; color:var(--muted); margin-top:18px}
+#evidence {margin-top:20px}
+.measure {margin-top:15px}
+.row {gap:5px 12px; font-size:.93rem}
+.band {display:flex; border-radius:5px; background:var(--rail); overflow:hidden; height:18px; margin:7px 0}
+.segment {background:var(--chart)}
+.tone2 {background:var(--other)}
+.tone3 {background:var(--orange)}
+.tone4 {background:var(--plum)}
+.legend {justify-content:flex-start; margin-top:14px; font-size:.83rem; gap:5px 15px}
+.legend span {display:flex; align-items:center; gap:6px}
+.key {width:11px; height:11px; border-radius:3px; flex:none}
+.control {margin-top:22px; border-top:1px solid var(--line); padding-top:16px}
+.control label {font-size:.9rem; font-weight:630}
+output {color:var(--accent); font-weight:730}
+input[type=range],select {display:block; width:100%; margin:6px 0 0; min-height:34px}
+select {padding:8px; min-height:44px}
+table {border-collapse:collapse; width:100%; font-size:.9rem}
+td,th {padding:9px 3px; text-align:right; border-bottom:1px solid var(--line)}
+th:first-child,td:first-child {text-align:left}
+fieldset {border:0; min-width:0}
+.choice {display:flex; align-items:flex-start; gap:11px; border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-top:11px; font-size:.96rem}
+.choice:has(input:checked) {background:var(--soft); border-color:var(--accent)}
+input[type=radio] {width:18px; height:18px; margin:3px 0 0; flex:none}
+.number {display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:16px}
+.number input {width:6em}
+.actions {margin-top:18px}
+#feedback:not(:empty) {border-radius:10px; color:var(--warn); background:var(--warm); padding:15px; margin-top:16px; font-size:.93rem}
+#feedback.good:not(:empty) {color:var(--accent); background:var(--soft)}
+#feedback strong {display:block; margin-bottom:5px}
+footer {padding:18px 4px; gap:8px 20px}
+#finish {color:var(--accent); font-weight:600; margin-top:16px}
+[hidden] {display:none!important}
+noscript {display:block; margin:2em}
+@media (max-width:800px) {
+ main {padding:24px 18px}
+ nav {grid-template-columns:repeat(4,1fr); margin:18px 0}
+ nav button {padding:5px 1px}
+ nav button span {display:inline; margin-right:5px}
+ .columns {grid-template-columns:1fr}
+ figure {padding:18px}
+}
+@media (max-width:540px) {
+ main {padding:17px 10px}
+ article {padding:18px 14px; border-radius:15px}
+ .brand {gap:10px}
+ .logo {width:40px; height:40px; padding:7px}
+ .meter {width:100%; display:flex; gap:10px; align-items:center}
+ .track {flex:1; margin:0}
+ nav {gap:3px; margin:10px 0 12px}
+ nav button {font-size:.77rem}
+ nav button span {display:block; margin:0}
+ .columns {margin-top:18px}
+ figure {padding:14px}
+ .row,table {font-size:.83rem}
+ .choice {font-size:.92rem; padding:10px}
+}
+</style>
+</head>
+<body>
+<noscript>Activez JavaScript dans votre navigateur pour faire les exercices interactifs ou ouvrez le <a href="README.md">parcours écrit</a>.</noscript>
+<main>
+<header>
+  <div class="brand">
+    <svg class="logo" width="48" height="48" viewBox="0 0 30 30" aria-hidden="true">
+      <path d="M2 16h6l4-11 6 20 4-12 2 3h4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div><p class="eyebrow">SRE · Inférence</p><h1>Atelier de diagnostic</h1></div>
+  </div>
+  <div class="meter"><div id="progress" aria-live="polite"></div><div class="track"><div id="fill"></div></div></div>
+</header>
+<nav aria-label="Choisir un exercice"></nav>
+<article>
+  <p class="eyebrow" id="step"></p>
+  <h2 id="heading" tabindex="-1"></h2>
+  <p id="intro"></p>
+  <div class="columns">
+    <figure>
+      <h3 id="measure"></h3>
+      <div id="evidence" aria-live="polite"></div>
+      <div id="settings"></div>
+      <figcaption id="source"></figcaption>
+    </figure>
+    <form>
+      <fieldset><legend id="prompt"></legend><div id="choices"></div></fieldset>
+      <div class="actions">
+        <button id="submit" class="primary" type="submit">Vérifier</button>
+        <button id="next" type="button">Suivant →</button>
+      </div>
+      <p id="feedback" aria-live="polite"></p>
+    </form>
+  </div>
+  <p id="finish" hidden>Les huit exercices sont validés. <a href="08-mise-en-situation.md" target="_blank" rel="noopener">Passer à l’étude de cas sans choix proposés</a>.</p>
+</article>
+<footer>
+  <a id="lesson" target="_blank" rel="noopener"></a>
+  <span>Vos réponses restent dans cet onglet jusqu’au rechargement.</span>
+  <a id="notes" href="CARNET.md" target="_blank" rel="noopener">Carnet de pratique</a>
+</footer>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const fr = number => number.toLocaleString("fr-FR", {maximumFractionDigits:3});
+const seconds = s => Math.floor(s / 60) + " min " + (s % 60) + " s";
+const band = (label, text, widths) =>
+  '<div class="measure"><div class="row"><span>' + label + '</span><strong>' + text +
+  '</strong></div><div aria-hidden="true" class="band">' +
+  widths.map((w,i) => '<span class="segment tone' + (i+1) + '" style="width:' + w + '%"></span>').join("") + '</div></div>';
+const legend = labels => '<div class="legend">' + labels.map((label,i) =>
+  '<span><i class="key segment tone' + (i+1) + '"></i>' + label + '</span>').join("") + '</div>';
+const table = (headers, rows) =>
+  '<table><thead><tr>' + headers.map(h => '<th scope="col">' + h + '</th>').join("") +
+  '</tr></thead><tbody>' + rows.map(row => '<tr><th scope="row">' + row[0] +
+  '</th>' + row.slice(1).map(cell => '<td>' + cell + '</td>').join("") + '</tr>').join("") + '</tbody></table>';
+const cases = [
+  {
+    name:"Délais", file:"00-premiers-pas.md", title:"Quatre secondes devant le chat",
+    intro:"Deux personnes reçoivent une réponse complète en quatre secondes. Déplacez le moment où Samir voit apparaître les premiers mots.",
+    measure:"Temps écoulé depuis l’envoi", source:"Simulation. Les deux barres représentent chacune 4 s.",
+    control:{label:"Premier token de Samir", min:1, max:39, start:38, format:n => fr(n/10) + " s"},
+    view:n => band("Alice","Début à 0,2 s",[5,95]) + band("Samir","Début à " + fr(n/10) + " s",[n*2.5,100-n*2.5]) +
+      legend(["Attente initiale","Suite du texte"]),
+    prompt:"Qui regarde un écran vide le plus longtemps ?",
+    options:["Alice","Samir","Les deux attendent autant."],
+    answer:n => n < 2 ? 0 : n > 2 ? 1 : 2,
+    explain:n => "Le délai avant le premier token (TTFT) vaut 0,2 s pour Alice et " + fr(n/10) +
+      " s pour Samir. La durée totale reste de 4 s pour les deux. Comparez les temps jusqu’au premier token pour connaître l’attente devant l’écran vide."
+  },
+  {
+    name:"Mesure", file:"01-mesurer-sans-se-tromper.md", title:"Le chat a-t-il gagné en vitesse ?",
+    intro:"On vous annonce une hausse de 5,5 % du débit de texte entre les essais 2 et 3. Les trois essais du 7B reprennent le même profil de charge.",
+    measure:"Attente du premier token au p95", source:"Archives du lab · Profil steady, trois paliers de 300 requêtes. Le p95 décrit la valeur sous laquelle se trouvent environ 95 % des temps observés.",
+    view:() => [1.652,1.954,2.855].map((v,i) => band("Essai " + (i+1),fr(v) + " s",[v/3*100])).join("") +
+      table(["Essai","Tokens/s","Réussites/s"],[[1,"146,0","0,979"],[2,"140,9","0,977"],[3,"148,7","0,980"]]),
+    prompt:"Quelle conclusion peut-on transmettre ?",
+    options:["Les réponses commencent 5,5 % plus vite.","Le service termine 5,5 % de requêtes en plus par seconde.","Le débit de texte augmente et le p95 du premier token s’allonge."],
+    answer:() => 2,
+    explain:() => "Les 5,5 % concernent les tokens produits par seconde. Entre les essais 2 et 3, le p95 augmente d’environ 46 %. Le rythme des réussites change peu. Ces répétitions montrent la variabilité du même profil."
+  },
+  {
+    name:"Usages", file:"02-classes-de-charge-et-sli.md", title:"Une question sur un long document",
+    intro:"Sur le 7B, 60 questions du test RAG ont reçu une réponse. Le premier token doit arriver en 10 s au plus et la réponse complète en 30 s au plus.",
+    measure:"Les 60 envois du client", source:"Archives du lab · RAG 7B, 600 s d’envoi. Chaque réponse figure dans un seul groupe.",
+    view:() => band("Répartition","60 réponses",[53/60*100,5/60*100,2/60*100]) +
+      legend(["53 dans les deux délais","5 débuts tardifs seuls","2 fins tardives seules"]),
+    prompt:"Combien de réponses commencent à temps, même si certaines finissent trop tard ?",
+    options:["53 sur 60","55 sur 60","58 sur 60"],
+    answer:() => 1,
+    explain:() => "Retirez les cinq débuts tardifs. On obtient 55 débuts à temps. Les deux fins tardives sont dans ces 55. Pour tenir les deux délais, il reste 53 réponses. Les 58 correspondent aux fins à temps."
+  },
+  {
+    name:"Objectif", file:"03-slo-et-budget-derreur.md", title:"Quel budget pour les retards ?",
+    intro:"Sur 60 envois RAG du 7B, 55 réponses commencent à temps. Appliquez une cible à ce seul échantillon et calculez le nombre minimum de débuts à temps qu’elle exige.",
+    measure:"Premiers tokens reçus en 10 s ou moins", source:"Résultat observé sur 10 min. La cible du lab vaut 95 % sur 30 jours. Les autres cibles servent à l’exercice.",
+    control:{label:"Proportion visée",min:90,max:100,start:95,format:n => n + " %"},
+    view:() => band("Observé","55 / 60",[55/60*100,5/60*100]) + legend(["À temps","En retard"]),
+    prompt:"Combien de réponses doivent commencer à temps au minimum ?",
+    answer:n => Math.ceil(60*n/100),
+    explain:n => {
+      const min = Math.ceil(60*n/100);
+      return "60 × " + n + " % = " + fr(60*n/100) + ". Il faut au moins " + min +
+        " réponses à temps, en arrondissant au nombre entier supérieur si besoin. La marge est de " +
+        (60-min) + (60-min > 1 ? " retards. " : " retard. ") + (55 >= min ? "Le test atteint cette cible." :
+          "Il manque " + (min-55) + (min-55 === 1 ? " réponse à temps." : " réponses à temps."));
+    }
+  },
+  {
+    name:"Alerte", file:"04-burn-rate-et-alertes.md", title:"Faut-il déclencher l’alerte rapide ?",
+    intro:"Pour le premier token du RAG, la vitesse de consommation du budget doit dépasser strictement 14,4 sur 5 minutes et sur 1 heure au même instant.",
+    measure:"Vitesse de consommation du budget", source:"Le premier scénario reprend le relevé de surcharge. Les deux autres sont simulés. À 1, le budget est consommé au rythme prévu.",
+    control:{label:"Scénario",start:0,choices:["Surcharge du 7B","Simulation A","Simulation B"]},
+    rates:[[20,11.3],[15,14.4],[16,15]],
+    view(n) {
+      return this.rates[n].map((v,i) => band(i ? "Sur 1 heure" : "Sur 5 minutes",fr(v) + " ×",[v*5])).join("") +
+        '<p class="quiet">Échelle de 0 à 20 ×. Seuil strict de 14,4 ×.</p>';
+    },
+    prompt:"Quelle décision explique la règle ?",
+    options:["Inactive car la période d’une heure ne dépasse pas le seuil.","Active car la période de cinq minutes suffit.","Active car les deux périodes dépassent le seuil."],
+    answer(n) { return this.rates[n].every(v => v > 14.4) ? 2 : 0; },
+    explain(n) {
+      const [short,long] = this.rates[n];
+      return "Sur 5 min, " + fr(short) + " dépasse 14,4. Sur 1 h, " + fr(long) + (long === 14.4 ?
+        " est égal au seuil. L’égalité ne suffit pas." : long > 14.4 ?
+        " le dépasse aussi. La règle est satisfaite. Vérifiez ensuite que la notification est arrivée." :
+        " reste sous le seuil. Continuez à examiner l’impact sur les utilisateurs.");
+    }
+  },
+  {
+    name:"GPU", file:"05-lire-un-gpu.md", title:"Deux usages de la même carte",
+    intro:"Le chat et le traitement par lot ont été mesurés séparément sur le 1,5B. L’équipe attend 2 100 résultats en cinq minutes pour le lot.",
+    measure:"Activité moyenne du T4", source:"Archives du lab · Moyennes serveur sur 270 s. Les comptes client portent sur les 300 dernières secondes d’envoi.",
+    view:() => band("Chat","100 %",[100]) + band("Lot","83,3 %",[83.3333]) +
+      table(["Mesure","Chat","Lot"],[["File moyenne","0","89,4"],["Envois retenus","600","1 112"],["Conformes","600","1 112"]]),
+    prompt:"Quel signal mérite une enquête en priorité ?",
+    options:["Les 100 % du chat prouvent que le GPU est saturé.","La file du lot impose de vérifier la durée du traitement complet.","Les 1 112 réussites suffisent pour promettre les 2 100 résultats."],
+    answer:() => 1,
+    explain:() => "Le chat respecte ses délais sans file visible. Le lot accumule environ 89 requêtes en attente. Chaque envoi retenu tient son délai individuel, mais le palier complet dure environ 579 s pour une livraison attendue en 300 s."
+  },
+  {
+    name:"Capacité", file:"06-demarrage-a-froid.md", title:"Une deuxième copie avant la fin du pic",
+    intro:"Supposez que la décision d’ajouter une copie soit immédiate au début du pic. Les deux nœuds existent déjà. Faites varier la durée du pic.",
+    measure:"Temps depuis la décision", source:"Le deuxième pod a été déclaré prêt après 411 s lors de l’essai KEDA du 7B. La durée du pic est simulée. La détection peut ajouter du temps.",
+    control:{label:"Durée du pic",min:120,max:600,start:240,format:seconds},
+    view:n => band("Pod prêt","6 min 51 s",[411/6]) + band("Fin du pic",seconds(n),[n/6]) +
+      '<p class="quiet">Les deux barres partent de zéro. Échelle de dix minutes.</p>',
+    prompt:"Quand la deuxième copie devient-elle prête ?",
+    options:["Avant la fin du pic","À la fin du pic","Après la fin du pic"],
+    answer:n => n > 411 ? 0 : n === 411 ? 1 : 2,
+    explain:n => "La préparation dure 411 s et le pic " + n + " s. " + (n > 411 ?
+      "Il reste " + (n-411) + " s de pic quand la copie devient prête. Vérifiez qu’elle reçoit du trafic." :
+      n === 411 ? "Le pic se termine au moment où la copie est prête." :
+      "La copie arrive " + (411-n) + " s après la fin du pic. Elle peut encore aider à vider la file.")
+  },
+  {
+    name:"Énergie", file:"07-sante-et-efficacite-du-gpu.md", title:"Quelle fréquence respecte le délai du chat ?",
+    intro:"La priorité est de respecter l’attente médiane demandée par le client. Si deux réglages conviennent, retenez pour un nouvel essai celui qui présente le plus de tokens par joule estimés.",
+    measure:"Attente médiane du premier token", source:"Archives du lab · 7B en accès direct, 1,5 requête/s. Les valeurs d’efficacité sont indicatives. La cible de délai est fictive.",
+    control:{label:"Médiane maximale", start:1, choices:["0,7 s","1 s","2,5 s"]},
+    limits:[0.7,1,2.5],
+    view:() => band("Automatique","0,795 s",[0.795/2.5*100]) + band("900 MHz","2,369 s",[2.369/2.5*100]) +
+      table(["Mesure","Auto","900 MHz"],[["Puissance","64,61 W","49,22 W"],["Tokens/J estimés","2,75","3,32"]]),
+    prompt:"Quel réglage retenir pour l’essai suivant ?",
+    options:["La fréquence automatique","La fréquence limitée à 900 MHz","Aucun des deux ne respecte la cible."],
+    answer(n) { return this.limits[n] >= 2.369 ? 1 : this.limits[n] >= 0.795 ? 0 : 2; },
+    explain(n) {
+      return ["Les deux médianes dépassent 0,7 s.", "Seule la fréquence automatique passe sous une seconde.",
+        "Les deux passent sous 2,5 s. Le rapport estimé est meilleur à 900 MHz."][n] +
+        " Pour confirmer l’efficacité, mesurez les tokens et l’énergie sur le même intervalle et répétez les essais.";
+    }
+  }
+];
+
+// Toute la progression appartient à cet onglet. Une variante réussie valide le module.
+const nav = document.querySelector("nav");
+const form = document.querySelector("form");
+const states = cases.map(c => ({value:c.control?.start, solved:false, reply:"", checked:false}));
+let current = 0;
+const buttons = cases.map((c,i) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "module-" + i;
+  button.addEventListener("click", () => openCase(i));
+  nav.append(button);
+  return button;
+});
+function progress() {
+  const count = states.filter(s => s.solved).length;
+  buttons.forEach((button,i) => {
+    const done = states[i].solved;
+    button.classList.toggle("done",done);
+    if (i === current) button.setAttribute("aria-current","step");
+    else button.removeAttribute("aria-current");
+    button.innerHTML = "<span>" + (done ? "✓ " : "") + "0" + i + "</span>" + cases[i].name;
+    button.setAttribute("aria-label","Module " + i + ", " + cases[i].name + (done ? ", validé" : ""));
+  });
+  byId("progress").textContent = count + " / " + cases.length + " exercices validés";
+  byId("fill").style.width = (100*count/cases.length) + "%";
+  byId("finish").hidden = count !== cases.length;
+  byId("next").textContent = current < cases.length-1 ? "Suivant →" :
+    count === cases.length ? "Revoir le début" : "À compléter →";
+}
+function feedback() {
+  const c = cases[current], s = states[current], box = byId("feedback");
+  byId("submit").disabled = s.reply === "" || s.checked;
+  box.replaceChildren();
+  if (!s.checked) return;
+  const ok = Number(s.reply) === c.answer(s.value);
+  const title = document.createElement("strong");
+  title.textContent = ok ? "Bonne réponse" : "À revoir · Essayez à nouveau";
+  box.classList.toggle("good",ok);
+  box.append(title,document.createTextNode(c.explain(s.value)));
+}
+function draw() {
+  const c = cases[current], n = states[current].value;
+  byId("evidence").innerHTML = c.view(n);
+  if (c.control?.format) {
+    byId("reading").value = c.control.format(n);
+    byId("setting").setAttribute("aria-valuetext",c.control.format(n));
+  }
+}
+function controls(c,s) {
+  const holder = byId("settings"), spec = c.control;
+  holder.replaceChildren();
+  if (!spec) return;
+  const field = spec.choices ? document.createElement("select") : document.createElement("input");
+  field.id = "setting";
+  if (spec.choices) spec.choices.forEach((v,i) => field.add(new Option(v,i)));
+  else {
+    field.type = "range";
+    field.min = spec.min;
+    field.max = spec.max;
+    field.step = 1;
+  }
+  field.value = s.value;
+  holder.innerHTML = '<div class="control"><div class="row"><label for="setting">' + spec.label + '</label>' +
+    (spec.format ? '<output id="reading" for="setting"></output>' : '') + '</div></div>';
+  holder.firstChild.append(field);
+  field.addEventListener("input",() => {
+    s.value = Number(field.value);
+    s.reply = "";
+    s.checked = false;
+    form.reset();
+    feedback();
+    draw();
+  });
+}
+function openCase(index,focus=true) {
+  current = index;
+  const c = cases[index], s = states[index];
+  byId("step").textContent = "Module 0" + index + " · " + c.name;
+  ["intro","measure","prompt","source"].forEach(id => byId(id).textContent = c[id].replaceAll(" ?", " ?"));
+  byId("heading").textContent = c.title.replaceAll(" ?", " ?");
+  byId("notes").href = "CARNET.md#module-" + index;
+  byId("lesson").href = c.file;
+  byId("lesson").textContent = "Revoir le module " + index + " (.md)";
+  controls(c,s);
+  draw();
+  const choices = byId("choices");
+  if (c.options) {
+    choices.innerHTML = c.options.map((text,i) => '<label class="choice"><input required type="radio" name="reply" value="' +
+      i + '"><span>' + text + '</span></label>').join("");
+    if (s.reply !== "") choices.querySelectorAll("input")[Number(s.reply)].checked = true;
+  } else {
+    choices.innerHTML = '<label class="number"><input required type="number" step="1" min="0" max="60" name="reply"> réponses sur 60</label>';
+    choices.querySelector("input").value = s.reply;
+  }
+  progress();
+  feedback();
+  if (focus) {
+    byId("heading").focus({preventScroll:true});
+    nav.scrollIntoView({block:"start"});
+  }
+}
+form.addEventListener("input",event => {
+  const s = states[current];
+  s.reply = event.target.value;
+  s.checked = false;
+  feedback();
+});
+form.addEventListener("submit",event => {
+  event.preventDefault();
+  const c = cases[current], s = states[current];
+  if (s.reply === "") return;
+  s.checked = true;
+  if (Number(s.reply) === c.answer(s.value)) s.solved = true;
+  feedback();
+  progress();
+  byId("feedback").scrollIntoView({block:"nearest"});
+});
+byId("next").addEventListener("click",() => {
+  const missing = states.findIndex(s => !s.solved);
+  openCase(current < cases.length-1 ? current+1 : Math.max(0,missing));
+});
+function openFromLink() {
+  const initial = location.hash.match(/^#module-([0-7])$/);
+  openCase(initial ? Number(initial[1]) : 0,false);
+}
+window.addEventListener("hashchange",openFromLink);
+openFromLink();
+</script>
+</body>
+</html>

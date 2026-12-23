@@ -7,7 +7,7 @@
 > - **Paramètres / poids** : Les nombres appris par le modèle. « 7B » = 7 milliards. Ils sont chargés une fois dans la VRAM.
 > - **Pod** : La plus petite unité qui tourne : un ou plusieurs conteneurs. Un pod vLLM = un modèle sur un GPU.
 > - **ConfigMap / Secret** : Configuration / données sensibles (mots de passe, clés) injectées dans les pods.
-> - **Cold start** : Délai entre « on demande un GPU / un pod » et « il répond ». Ici : **721 s** pour un nœud GPU, **~3,5 min** pour changer de modèle (observé).
+> - **Cold start** : Délai de démarrage à froid. Sur le 1,5B, 721 s se sont écoulées entre la création du nœud GPU et le passage du pod vLLM à `Ready`.
 > - Tous les mots : [glossaire](../sre/GLOSSAIRE.md).
 <!-- /mots -->
 

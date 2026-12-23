@@ -141,7 +141,7 @@ def heatmap():
     for sp in sx.spines.values():
         sp.set_visible(False)
     sx.tick_params(length=0)
-    fig.text(0.012, 0.012, "Moyennes de chaque run. Une seule échelle 0 → 1 (colonne rapportée à son maximum) ; valeurs réelles dans les cases.",
+    fig.text(0.012, 0.012, "Débits demandés. Moyennes sur 270 s (570 s en RAG 7B), sauf cache KV au maximum observé. Échelle de 0 à 1.",
              fontsize=7.8, color=MUTED, ha="left", va="bottom")
     fig.suptitle("Le même T4 dans huit situations : ce que disent les compteurs", x=0.012, ha="left", fontsize=11.5, fontweight="bold", color=INK)
     fig.subplots_adjust(left=0.01, right=0.99, top=0.9, bottom=0.12)
@@ -177,9 +177,9 @@ def power_clock():
                     arrowprops={"arrowstyle": "-", "color": MUTED, "linewidth": 0.8, "shrinkA": 2, "shrinkB": 5})
     ax.scatter([], [], s=70, color=BLUE, label="Qwen2.5-1,5B FP16"); ax.scatter([], [], s=70, color=ORANGE, label="Qwen2.5-7B AWQ")
     ax.legend(loc="center right", frameon=False, fontsize=9, bbox_to_anchor=(1.0, 0.62))
-    fig.text(0.012, 0.012, "Un point = un run de 5 min (moyennes). Petits points bleus : 3 répétitions du 1,5B. Raison exacte du bridage non relevée (voir 05-simulations).",
+    fig.text(0.012, 0.012, "Débits demandés. Moyennes par essai sur 270 s (570 s en RAG 7B). Les trois petits points bleus représentent les répétitions du 1,5B.",
              fontsize=7.8, color=MUTED, ha="left", va="bottom")
-    fig.suptitle("Aucune charge n'atteint l'horloge maximale, et la puissance frôle 70 W", x=0.012, ha="left", fontsize=11.5, fontweight="bold", color=INK)
+    fig.suptitle("Les fréquences moyennes restent sous le maximum de 1 590 MHz", x=0.012, ha="left", fontsize=11.5, fontweight="bold", color=INK)
     fig.subplots_adjust(left=0.08, right=0.985, top=0.9, bottom=0.14)
     save(fig, "puissance-horloge")
 
@@ -201,9 +201,9 @@ def energy():
         ax.set_xlim(0, max(vals) * 1.18)
         ax.set_title(["Tokens de sortie par joule", "Tokens traités (prompt + sortie) par joule"][k], fontsize=9.5, color=INK2, loc="left")
     axs[0].set_yticks(list(range(len(rows)))[::-1]); axs[0].set_yticklabels([f"{r[0]} ({r[1]})" for r in rows], fontsize=8.8, color=INK)
-    fig.text(0.012, 0.012, "Puissance GPU seule (nœud et CPU non comptés). 1 joule = 1 watt pendant 1 s. Bleu : 1,5B FP16 ; orange : 7B AWQ.",
+    fig.text(0.012, 0.012, "Débits demandés. Fenêtres différentes pour les tokens et la puissance du GPU. Bleu pour le 1,5B FP16, orange pour le 7B AWQ.",
              fontsize=7.8, color=MUTED, ha="left", va="bottom")
-    fig.suptitle("Plus on fait travailler le GPU, moins chaque token coûte en énergie", x=0.012, ha="left", fontsize=11.5, fontweight="bold", color=INK)
+    fig.suptitle("Rendement énergétique indicatif selon le profil de charge", x=0.012, ha="left", fontsize=11.5, fontweight="bold", color=INK)
     fig.subplots_adjust(left=0.30, right=0.985, top=0.86, bottom=0.12, wspace=0.08)
     save(fig, "energie-par-token")
     return rows

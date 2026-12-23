@@ -1,6 +1,6 @@
 # LabGPUThrottling
 
-**Symptôme.** Le GPU ralentit ses horloges pour une cause matérielle ou thermique (pas le simple plafond de puissance logiciel, qui est normal).
+**Symptôme.** Pendant 5 min, le GPU signale un ralentissement matériel ou thermique. Le seul bit 0x4, plafond de puissance logiciel, ne déclenche pas cette alerte.
 
 <!-- mots: alerte, runbook -->
 > **Mots à connaître**

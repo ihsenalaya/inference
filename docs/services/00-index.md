@@ -37,7 +37,7 @@ Inventaire réel des workloads (images, requests, limites, ports, ServiceAccount
 |---|---|---|
 | KServe | [kserve.md](kserve.md) | transforme un `LLMInferenceService` en Deployment, EPP, route, pool |
 | GPU Operator (+ driver, toolkit, device plugin, DCGM, NFD) | [gpu-operator.md](gpu-operator.md) | rend le GPU utilisable par Kubernetes |
-| KEDA | [keda.md](keda.md) | ajuste le nombre de pods vLLM |
+| KEDA | [keda.md](keda.md) | fournit au HPA la métrique de file d'attente dans les scénarios avec mise à l'échelle |
 | LeaderWorkerSet | [lws.md](lws.md) | dépendance de KServe (inutilisé) |
 | cert-manager | [cert-manager.md](cert-manager.md) | certificats du webhook KServe |
 | Argo CD | [argocd.md](argocd.md) | applique Git sur le cluster |

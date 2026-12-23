@@ -1,20 +1,20 @@
 # LabRequestsWaiting
 
-**Symptôme.** Des requêtes attendent depuis plus de 5 min : la capacité est insuffisante.
+**Symptôme.** Par défaut, plus de 4 requêtes attendent pour un même modèle à chaque évaluation pendant 5 min. La file peut se renouveler pendant tout ce temps.
 
-<!-- mots: cold start, keda -->
+<!-- mots: cache kv, keda -->
 > **Mots à connaître**
-> - **Cold start** : Délai entre « on demande un GPU / un pod » et « il répond ». Ici : **721 s** pour un nœud GPU, **~3,5 min** pour changer de modèle (observé).
+> - **Cache KV** : Mémoire où le modèle garde ce qu'il a déjà « compris » du texte, pour ne pas le refaire à chaque token. Il vit dans la mémoire du GPU.
 > - **KEDA** : Ajoute ou retire des pods selon la file d'attente de vLLM.
 > - Tous les mots : [glossaire](../sre/GLOSSAIRE.md).
 <!-- /mots -->
 
 ## Vérifications
 
-- `lab:requests_waiting`, KEDA (réplicas désirés/prêts), état du GPU.
+- Comparer `lab:requests_waiting` (somme des réplicas) et `lab:queue_seconds:p95` (durée d'attente). Regarder la file par pod, le cache KV et les GPU disponibles.
 
 ## Leviers d'optimisation
 
-- Augmenter les réplicas (`lab.sh gpu-scale 2`) ou activer le scénario `baseline-7b-keda`.
-- Revoir `max-num-seqs`, `gpu-memory-utilization`.
-- Un cold start de 3-4 min retarde le scale-out : pas de scale-to-zero.
+- Réduire le débit entrant si la file continue de croître.
+- Pour `baseline-7b`, un deuxième nœud T4 permet un deuxième réplica. Dans `baseline-7b-keda`, le HPA peut demander ce réplica, mais le nœud doit déjà exister.
+- Vérifier quand le nouveau pod est prêt. Lors de l'essai [KEDA](../services/keda.md), le démarrage a pris 6 min 51 s après la décision.

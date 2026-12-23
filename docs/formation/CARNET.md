@@ -1,0 +1,137 @@
+# Carnet de pratique · Mon premier diagnostic d’inférence
+
+[Formation](README.md) · [Atelier de révision](atelier.html) · [Glossaire](../sre/GLOSSAIRE.md)
+
+Gardez cette page ouverte à côté du cours. Copiez les fiches dans vos notes ou répondez sur papier. **Trois phrases par étape suffisent.** Écrivez d’abord votre réponse, puis ouvrez le corrigé dans le module. Si vous changez d’avis, gardez la première réponse et notez le chiffre qui vous a fait changer.
+
+## Une bonne note permet à quelqu’un de refaire le calcul
+
+Imaginez un test de deux minutes avec 20 envois. Il y a 18 réussites à temps et deux refus. Voici un exemple de note.
+
+> **Observation.** Le client compte 18 réponses conformes sur 20 en deux minutes, soit 90 %. Les deux autres envois ont été refusés.
+>
+> **Interprétation.** Ces refus expliquent ici tout l’écart à 100 %. Leur cause reste à vérifier.
+>
+> **Vérification.** Je cherche la catégorie et le message des deux erreurs dans le rapport de la période mesurée. Si les messages diffèrent, je sépare les deux cas.
+
+Un chiffre sans unité, une fraction sans dénominateur ou une hypothèse sans moyen de la vérifier sont de bons indices qu’il manque une ligne.
+
+## Première séance · Lire ce qui s’est passé
+
+### Module 0
+
+[Une réponse du chat](00-premiers-pas.md)
+
+- Le client a vu la réponse commencer après ___ ms et se terminer après ___ s.
+- Pour cette requête, le seuil de début est ___ et celui de fin est ___.
+- Pour juger l’ensemble des envois, j’ouvre ___ et je regarde ___.
+
+### Module 1
+
+[Une annonce de gain](01-mesurer-sans-se-tromper.md)
+
+- J’ai comparé ___ répétitions du profil ___ sur le modèle ___ à ___ requête(s)/s. Échauffement de ___ s, puis ___ s de mesure.
+- Les trois p95 du premier token valent ___, ___ et ___ s. Les 5,5 % annoncés concernent ___ entre les essais ___ et ___.
+- Ma réponse à l’équipe est ___. Pour confirmer un effet, il manque ___.
+
+### Module 2
+
+[Une plainte sur les longs documents](02-classes-de-charge-et-sli.md)
+
+- Chez le client du RAG 7B, sur ___ envois en ___ s, ___ commencent en 10 s ou moins, soit ___ %.
+- ___ réussissent dans les deux délais, soit ___ % et ___ réponse(s) conforme(s)/s. L’écart vient de ___.
+- Les cinq réponses lentes à démarrer ont en commun ___. Pour examiner l’hypothèse ___, je vérifierais ___.
+
+**Avant la pause.** Pouvez-vous retrouver les fichiers à partir de vos notes et expliquer pourquoi deux pourcentages différents décrivent le même essai ?
+
+## Deuxième séance · Choisir quand agir
+
+### Module 3
+
+[Un objectif pour le RAG](03-slo-et-budget-derreur.md)
+
+- Pour la classe ___, au moins ___ % des observations de ___ doivent respecter ___ s au cours de ___ jours, d’après ___.
+- Appliqué aux ___ envois du client, cet objectif demanderait au moins ___ réponses à temps. J’en compte ___. Il manque ___.
+- Je peux dire ___ sur cet essai. Pour juger la période complète, il me manque ___.
+
+### Module 4
+
+[Une surcharge et une alerte](04-burn-rate-et-alertes.md)
+
+- Premier essai de surcharge. Classe ___, indicateur ___, vitesse sur 5 min ___ et sur 1 h ___.
+- La règle rapide demande ___. Elle est donc ___ parce que ___.
+- Même si aucune notification ne me parvient, je vérifie d’abord ___.
+
+**Avant la pause.** Expliquez à voix haute comment une personne peut subir une forte dégradation alors que la règle rapide reste inactive.
+
+## Troisième séance · Examiner la machine et la capacité
+
+### Module 5
+
+[Chat et lot sur le même type de GPU](05-lire-un-gpu.md)
+
+| Mesure du 1,5B | Chat | Lot |
+|---|---|---|
+| Activité moyenne du GPU (%) | ___ | ___ |
+| Requêtes en attente en moyenne | ___ | ___ |
+| Délai client choisi, avec son unité | ___ | ___ |
+| Source et durée de la mesure | ___ | ___ |
+
+- Pour le chat, je recommande ___ car ___.
+- Pour les 2 100 résultats en cinq minutes, je réponds ___ car la durée observée est ___.
+- Si mon hypothèse ___ est vraie, en modifiant seulement ___ je devrais voir ___. Je la remets en cause si ___.
+
+### Module 6
+
+[Une deuxième copie avant le pic](06-demarrage-a-froid.md)
+
+- Du moment où ___ au moment où ___, le délai passe de ___ à ___ s. La différence vaut ___ s.
+- Plusieurs choses ont changé en même temps, dont ___. Pour isoler une cause, je garderais ___ constant.
+- La copie supplémentaire a demandé ___ après la décision. Pour un pic de quatre minutes, je propose ___ et je vérifierais ___.
+
+### Module 7
+
+[Santé de la carte et réglage pour le chat](07-sante-et-efficacite-du-gpu.md)
+
+- Lors du contrôle de santé, ___ a échoué. L’événement XID était ___. Je peux conclure ___.
+- L’exercice demande un p50 du premier token de ___ au plus. Les médianes sont ___ et ___. Je retiens ___.
+- Mes rapports sont ___ et ___ tokens/J. Le débit couvre ___, la puissance ___. Pour confirmer le gain, il faut ___.
+
+**Avant la pause.** Citez un exemple où l’indicateur de la machine semble s’améliorer tandis que l’expérience de l’utilisateur se dégrade.
+
+## Quatrième séance · Préparer la relève
+
+### Module 8
+
+[Prendre l’astreinte sur un chat qui ralentit](08-mise-en-situation.md)
+
+**Ma première intuition avant de consulter les archives** — ___
+
+| Calculs à garder sous la main | Mon résultat |
+|---|---|
+| Classement des lignes 66, 140, 161 et 170 | ___ |
+| Envois, échecs, réussites et réponses conformes du 7B | ___ |
+| Part conforme et réponses conformes par seconde | ___ |
+| Parmi les réussites, part à temps au début puis à la fin | ___ |
+| Nombre de réponses qui cumulent les deux retards | ___ |
+| Part hors délai parmi les réussites à entrée longue | ___ |
+| Verdict de chaque règle dans la simulation | ___ |
+
+### Message à transmettre en cinq lignes
+
+```text
+1. Sur [période], [population] a subi [impact chiffré, source].
+2. Les erreurs viennent de […]. Pour aider maintenant, je propose […].
+3. Les retards se concentrent […]. Je soupçonne […], il reste à vérifier […].
+4. Dans la simulation, la règle […] justifie […]. Mon prochain essai sera […].
+5. Je valide si […] et je reviens en arrière si […].
+```
+
+### Après le corrigé
+
+- Ma première intuition a tenu ou changé parce que ___.
+- La mesure que j’avais oubliée est ___.
+- Sur les huit preuves du [bilan final](08-mise-en-situation.md#6-évaluer-votre-diagnostic), j’en retrouve ___ dans ma copie.
+- À la prochaine séance, je reprends le module ___ et je refais ___ sans mes notes.
+
+[Retour au parcours](README.md) · [Revoir les décisions dans l’atelier](atelier.html)

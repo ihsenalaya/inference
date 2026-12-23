@@ -16,13 +16,13 @@
 
 ## Rôle
 Charge le modèle en mémoire GPU et **génère les tokens**. Il expose une API compatible OpenAI (`/v1/chat/completions`, `/v1/completions`, `/v1/models`...), un `/health` et un `/metrics` Prometheus.
-Version **v0.32.0** (image officielle `vllm/vllm-openai`, épinglée par digest `sha256:befccf0e…`). Moteur « V1 » (log : `Initializing a V1 LLM engine (v0.32.0)`).
+La version de référence est **v0.32.0** (image officielle `vllm/vllm-openai`, digest `sha256:befccf0e…`). Le journal signale le moteur V1. Le scénario expérimental `attn-v0-23` prévoit une autre image pour comparer les délais sur prompts longs.
 
 ## Place dans l'architecture
 Un pod par réplica, dans `inference`, sur le **nœud GPU** (1 T4 par pod, `nvidia.com/gpu: 1`). C'est le seul composant qui consomme le GPU. Créé par KServe (Deployment `<nom>-kserve`, conteneur `main`).
 
 ## Relations
-- **Reçoit** de la Gateway (HTTP :8000) les requêtes dirigées par l'EPP.
+- **Reçoit** les requêtes de la Gateway sur le port 8000, après sélection du pod par l'EPP. Le [banc de charge](bench.md) peut aussi appeler le Service de vLLM avec `--target direct`.
 - **Démarre après** le `storage-initializer` qui dépose le modèle dans `/mnt/models` (volume `kserve-provision-location`).
 - **Scrapé par** : Prometheus (15 s) **et** l'EPP (qui lit ses métriques pour router).
 - **Dépend de** : GPU Operator (driver, toolkit, device plugin) pour voir le GPU.
@@ -54,10 +54,12 @@ Aucune : le port 8000 accepte toute requête venant du cluster. La protection es
 Les **prompts et les tokens générés** en clair, en mémoire (et le cache KV, qui contient une représentation du contexte). Rien n'est écrit sur disque par vLLM dans notre configuration, hormis les caches de compilation (`/home/.cache/vllm`, `/tmp/vllm`, volumes éphémères). Les logs vLLM ne contiennent pas les prompts en niveau INFO (non vérifié ligne à ligne).
 
 ## Contribution à l'inférence
-C'est l'inférence : prefill puis decode, batching continu, gestion du cache KV et du cache de préfixes. Performances mesurées sur 1 T4 (détail dans `docs/BASELINE.md`) :
-- 7B AWQ : plateau ≈ 1,5-2 req/s (≈ 210-220 tokens/s de sortie) ; TTFT p50 0,63 s à 1 req/s ; **prompts longs : effondrement** (TTFT p50 102 s à 0,5 req/s de 2 000-3 500 tokens) à cause de l'attention Triton sans tensor cores.
-- 1,5B FP16 : plateau ≈ 5 req/s (≈ 750 tokens/s) ; en lot saturé (7 req/s demandées) **933 tokens/s** observés le 17/11.
-- Par classe de charge (SLO) : seule l'interactive tient son objectif sur les deux modèles ; détail dans [SLO.md](../sre/SLO.md).
+Les résultats ci-dessous concernent un T4 et les profils du lab. Les essais de charge et les [mesures par classe](../sre/SLO.md) utilisent des fenêtres différentes.
+
+- **7B AWQ.** Pendant le balayage, le débit servi plafonne vers 1,5 req/s, soit environ 210 à 220 tokens de sortie par seconde aux paliers de 2 et 3 req/s demandées. Sur `steady` à 1 req/s, le TTFT médian vaut 0,63 s.
+- **Prompts longs sur le 7B.** À 0,5 req/s demandée, le TTFT médian atteint 102 s sur les réponses réussies et le banc compte 71 échecs. À 0,1 req/s, le test RAG donne 4,59 s de médiane et 13,2 s au p95. Le temps en file contribue au TTFT. La sélection de `TRITON_ATTN` est observée, sa part dans le délai reste une **hypothèse** à tester avec [l'expérience V1](../sre/EXPERIENCE-V1.md).
+- **1,5B FP16.** Le balayage indique un plateau proche de 5 req/s pour son profil. Sur le profil lot, le banc demandait 7 req/s. Le service a traité 3,63 req/s sur tout le palier, soit **918,7 tokens/s** de sortie. Le goodput client atteint **933,4 tokens/s** pour les requêtes conformes envoyées durant les 300 dernières secondes d'envoi.
+- **Lecture des SLO.** Les deux essais interactifs ont donné 100 % de réponses conformes côté client. Ces essais courts ne suffisent pas pour conclure sur les objectifs à 30 jours. Chaque SLO serveur porte sur un indicateur distinct.
 
 ## Métriques à suivre (observé, 70 familles `vllm:*`)
 Essentielles : `num_requests_running`, `num_requests_waiting`, `kv_cache_usage_perc`, `num_preemptions_total`, `time_to_first_token_seconds`, `inter_token_latency_seconds`, `e2e_request_latency_seconds`, `request_queue_time_seconds`, `request_prefill_time_seconds`, `request_decode_time_seconds`, `prompt_tokens_total`, `generation_tokens_total`, `prefix_cache_hits_total` / `_queries_total`, `request_success_total`, `estimated_flops_per_gpu_total`.
@@ -70,6 +72,6 @@ Voir [guide observabilité §6](../guide/04-observabilite.md).
 | `CreateContainerConfigError` | `runAsNonRoot` avec une image root |
 | `no kernel image is available` (non rencontré) | image sans noyau sm_75 : c'est l'image `llm-d-cuda:v0.9.0` du preset, d'où le remplacement |
 | Pod `Running 0/1` plusieurs minutes | chargement + compilation (≈ 2,5 min) |
-| File qui grandit, TTFT qui explose | saturation de calcul : ajouter un réplica ou réduire la charge |
+| File qui grandit, TTFT qui augmente | comparer le débit demandé et servi, la mémoire KV, les préemptions et l'activité GPU avant d'ajouter un réplica |
 | Préemptions | cache KV insuffisant : `--max-model-len`, `--max-num-seqs`, quantization |
-| Requêtes très lentes sur prompts longs | attention Triton sur Turing (issue vLLM #60821) |
+| Requêtes très lentes sur prompts longs | décomposer le TTFT entre attente et prefill. Relever le backend dans les journaux puis comparer des essais de même profil |

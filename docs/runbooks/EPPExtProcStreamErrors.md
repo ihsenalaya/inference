@@ -1,6 +1,6 @@
 # EPPExtProcStreamErrors
 
-**Symptôme.** Les flux ext_proc Envoy <-> EPP se terminent en erreur.
+**Symptôme.** Pour un code autre que `OK` ou `Canceled`, le taux de flux ext_proc en erreur sur 5 min dépasse 0,05 par seconde pendant 10 min.
 
 <!-- mots: epp, tls -->
 > **Mots à connaître**
@@ -11,8 +11,8 @@
 
 ## Vérifications
 
-- Logs istio-proxy de la Gateway (Loki dashboard 05).
+- Consulter les journaux d'`istio-proxy` sur le dashboard 05 de Loki.
 
 ## Leviers d'optimisation
 
-- `DestinationRule` TLS (insecureSkipVerify) vers le service EPP.
+- Vérifier la `DestinationRule` TLS vers le service EPP.

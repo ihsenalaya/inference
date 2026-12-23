@@ -1,6 +1,6 @@
 # Architecture
 
-**En une phrase.** Une page pour voir l'ensemble : le trajet d'une requête (client -> LiteLLM -> Gateway -> EPP -> vLLM -> GPU), l'infrastructure Azure qui le porte, et l'ordre dans lequel tout est installé.
+**En une phrase.** LiteLLM transmet la requête à la Gateway Istio, qui consulte l'EPP pour choisir le pod vLLM chargé de produire la réponse sur le GPU.
 
 <!-- mots: litellm, epp, vllm, gitops, terraform, pod -->
 > **Mots à connaître**
@@ -15,7 +15,9 @@
 
 ## Chemin d'une requête
 
-`client -> LiteLLM -> Gateway Istio -> HTTPRoute -> InferencePool + EPP llm-d -> pod vLLM (1 T4)`
+`client → LiteLLM → Gateway Istio → pod vLLM → GPU`
+
+La `HTTPRoute` associe le chemin demandé à un `InferencePool`. La Gateway consulte l'EPP, puis envoie elle-même la requête au pod retenu. Les [objets de routage archivés](reference/routing.yaml) montrent cet aiguillage pour le 7B.
 
 - **LiteLLM** (AI gateway) : clés virtuelles, budgets, quotas, routage par modèle (`model_list` généré par scénario), fallback.
   PostgreSQL stocke clés, équipes, dépenses. Six équipes et clés créées par un hook Argo CD PostSync : `lab-bench` (sans limite), `lab-user`
@@ -24,12 +26,22 @@
   Istio upstream (chart `istiod` seul) avec `ENABLE_GATEWAY_API_INFERENCE_EXTENSION=true`.
 - **EPP llm-d** (Endpoint Picker) : appelé en `ext_proc` gRPC par Envoy ; choisit le pod selon le cache de préfixes, la file et la charge.
   Il sert en TLS auto-signé : une `DestinationRule` (`insecureSkipVerify`) est nécessaire sinon HTTP 500.
-- **KServe `LLMInferenceService`** (v1alpha2) : déclare workload vLLM, route, InferencePool, scheduler, et le `ScaledObject` KEDA.
+- **KServe `LLMInferenceService`** (v1alpha2) déclare le workload vLLM, la route, l'InferencePool et le scheduler. KServe crée aussi un `ScaledObject` pour les [scénarios qui activent KEDA](../gitops/scenarios/baseline-7b-keda.yaml).
 - **vLLM** : image officielle `vllm/vllm-openai` (la livrée par KServe n'a pas de noyau sm_75, cf. D-03).
 
-## Deux chemins de test
+## Trois chemins de test
 
-`lab.sh bench ... --target litellm` (chaîne complète) et `--target gateway` (directement la Gateway). L'écart mesure le surcoût de LiteLLM.
+Le [banc de charge](services/bench.md) s'exécute sur le pool système. L'option `--target` de [lab.sh](../lab.sh) détermine quelles couches participent à la mesure.
+
+| Cible | Chemin suivi | Ce qu'on peut observer |
+|---|---|---|
+| `litellm` (défaut) | LiteLLM → Gateway → pod choisi avec l'EPP | Expérience de bout en bout, avec indicateurs par classe si le client utilise la clé de sa classe. |
+| `gateway` | Gateway → pod choisi avec l'EPP | Routage et inférence sans le traitement LiteLLM. |
+| `direct` | Service Kubernetes du modèle → pod vLLM | Moteur et GPU sans les deux passerelles ni l'EPP. Le temps client inclut encore le réseau. |
+
+Pour estimer le surcoût d'une couche, gardez le même modèle, le même nombre de réplicas, le même profil, le même échauffement et le même débit. Répétez les essais et vérifiez le débit réellement envoyé. Le champ `target` de `meta.json` indique le chemin de chaque essai.
+
+Avec [baseline-7b](../gitops/scenarios/baseline-7b.yaml), le [chart de serving](../gitops/serving/chart/templates/llmisvc.yaml) plafonne les deux réplicas demandés au nombre de nœuds GPU déclaré sur Azure, soit un par défaut. Avec KEDA, le nombre de pods dépend de la file d'attente. Il faut déjà disposer d'un deuxième T4 pour que le second pod puisse démarrer.
 
 ## Infrastructure (Terraform)
 
@@ -41,7 +53,7 @@
 
 ## GitOps
 
-Application racine -> chart `gitops/root` -> une Application par composant (20 sur Azure), ordonnées par vagues (`sync-wave` : l'ordre dans lequel Argo CD les applique) :
+Le [chart racine](../gitops/root/values.yaml) déclare 20 applications enfants sur Azure et 18 sur kind avant exclusions. En comptant l'application racine, Argo CD en affiche donc 21 sur Azure. Le scénario actif alimente les charts de serving, de LiteLLM et d'observabilité.
 
 | Vague | Contenu |
 |---|---|

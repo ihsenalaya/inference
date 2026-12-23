@@ -35,8 +35,7 @@ Aucune : manifestes officiels. Le chart KServe `kserve-llmisvc-resources` est co
 Sans objet (définitions).
 
 ## Contribution à l'inférence
-Elles rendent possible le **routage conscient de l'inférence** : l'`InferencePool` déclare `endpointPickerRef` (le Service de l'EPP, port 9002, `failureMode: FailOpen`) :
-si l'EPP est indisponible, la Gateway **laisse passer** les requêtes (pas de refus) - c'est le mode `FailOpen` (**observé** dans la spec du pool). Le comportement exact en panne de l'EPP reste à tester (game day prévu).
+L'`InferencePool` décrit le pool de pods et référence le Service de l'EPP sur le port 9002 avec `endpointPickerRef`. Le mode `failureMode: FailOpen` a été observé dans cette configuration. Il prévoit que la Gateway puisse continuer à acheminer les requêtes si l'EPP est indisponible. Le comportement en panne réelle reste à vérifier sur ce lab.
 
 ## Pannes
 CRD absente = les composants qui en dépendent échouent à la synchro (puis réussissent aux réessais).

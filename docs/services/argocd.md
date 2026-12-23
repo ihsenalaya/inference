@@ -43,7 +43,7 @@ Workloads observés (v3.6.1) : `argocd-application-controller` (StatefulSet, ré
 Des manifestes Kubernetes (YAML rendus) et leur état réel. Pas de données d'utilisateurs. Le dépôt est **public** : aucune donnée sensible ne doit y être poussée.
 
 ## Contribution à l'inférence
-Il garantit que la configuration de serving (modèle, arguments vLLM, scénario) **correspond à Git**, et la change à la demande : `lab.sh scenario x` modifie `gitops/active-azure.yaml`, pousse, et Argo CD recrée le `LLMInferenceService`.
+`./lab.sh scenario <nom>` change le fichier `gitops/active-azure.yaml` ou `gitops/active-kind.yaml` selon le cluster sélectionné, crée un commit et le pousse. Argo CD synchronise ensuite les applications `serving`, `litellm` et `observability-config` à partir du même scénario. Un objet conservant le même nom peut être mis à jour en place. Vérifier la convergence et les pods prêts avant de mesurer.
 Mesuré : un `scale` manuel à 0 d'un déploiement géré par Argo est annulé en 4 s (self-heal). Sur l'installation du 17/11, les 21 applications étaient `Healthy` 17 min 57 s après le début de Terraform (horodatages `operationState.finishedAt`).
 
 ## Métriques à suivre
@@ -55,5 +55,5 @@ Mesuré : un `scale` manuel à 0 d'un déploiement géré par Argo est annulé e
 | `ComparisonError ... unable to resolve parseableType ... Kind=Alertmanager` | CRDs de Prometheus pas encore là : se résout aux réessais |
 | `failed to discover server resources for group version monitoring.coreos.com/v1` | idem pour Loki/Alloy qui créent des ServiceMonitors avant kube-prometheus-stack |
 | application OutOfSync sur un webhook | `caBundle` injecté : `ignoreDifferences` |
-| Application racine : YAML invalide après un `git push` | tout le GitOps se bloque ; lancer `tests/static.sh` **avant** de pousser (incident rencontré) |
+| Application racine en erreur après un envoi Git | vérifier le rendu du chart `gitops/root` avec le fichier actif de l'environnement. `tests/static.sh` valide les composants des scénarios de base, sans rendre l'application racine ni chaque scénario alternatif. |
 | `applicationset-controller` présent alors que `applicationSet.enabled: false` | la clé de la chart ne l'a pas désactivé ; il est inutilisé (constat) |

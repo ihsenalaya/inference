@@ -1,6 +1,6 @@
 # EPPDataLayerPollErrors
 
-**Symptôme.** L'EPP n'arrive pas à interroger une source de données : état périmé.
+**Symptôme.** Le taux d'erreurs d'interrogation d'une source EPP sur 5 min dépasse 0,05 par seconde pendant 10 min.
 
 <!-- mots: epp -->
 > **Mots à connaître**
@@ -10,8 +10,8 @@
 
 ## Vérifications
 
-- Logs de l'EPP.
+- Identifier `source_type` et lire les journaux de l'EPP.
 
 ## Leviers d'optimisation
 
-- Réseau EPP -> pods vLLM (port 8000).
+- Vérifier la liaison entre l'EPP et les pods vLLM sur le port 8000.

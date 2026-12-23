@@ -16,14 +16,14 @@
 Crée l'**infrastructure Azure** et **amorce** le GitOps : après `terraform apply`, plus rien n'est fait à la main (`infra/terraform/`).
 
 ## Ce qu'il crée (dans cet ordre)
-1. Groupe de ressources `inflab-rg` (+ budget de coût).
+1. Groupe de ressources `inflab-rg` et budget associé. Le groupe de nœuds géré par AKS, `inflab-aks-nodes`, a un autre identifiant. Le budget Terraform cible uniquement le premier groupe (`main.tf`).
 2. Cluster AKS `inflab-aks` (pool `system`) puis pool `gpu`.
 3. Dans le cluster (providers `kubernetes` et `helm`, authentifiés par le certificat admin du cluster) : namespaces `gateway`, `monitoring`, `inference` ; **secrets** (LiteLLM, Grafana, webhook d'alerte, `hf-token`) ; **Argo CD** (chart `argo-cd` 10.18.0) ; **application racine** (chart local `gitops/bootstrap/root-app`).
 
 ## Configuration retenue
 - Providers : `azurerm` 5.14, `helm` 3.3, `kubernetes` 3.5, `random` 3.9 (`versions.tf`).
 - Variables clés (`variables.tf`) : `location=eastus`, `gpu_node_count` (0 à 2, défaut 1), `system_vm_size=Standard_D4as_v7`, `kubernetes_version=1.34`, `budget_amount=40`.
-- `gpu_node_count` est aussi transmis à Argo CD (`gpuNodes`) : le chart de serving limite les réplicas au nombre de nœuds GPU.
+- `gpu_node_count` est aussi transmis à Argo CD (`gpuNodes`). Sur Azure, le chart plafonne les réplicas **fixes de chaque modèle** au nombre de nœuds. Avec plusieurs modèles, leur somme peut dépasser les GPU disponibles. Les scénarios [KEDA](keda.md) conservent leur propre maximum, même avec un seul nœud.
 - Durées observées le 17/11 : `apply` complet 530 s (cluster AKS 4 min 8, budget Azure 7 s), relance sans changement 51 s, `destroy` 11 min 38 s.
 - Les secrets sont générés par `random_password` ; **l'état est local** (`terraform.tfstate`, ignoré par Git) et contient ces secrets en clair.
 

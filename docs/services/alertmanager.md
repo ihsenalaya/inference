@@ -19,9 +19,10 @@ Aval de Prometheus (règles `PrometheusRule`). Le récepteur par défaut est `al
 
 ## Configuration retenue (config : `gitops/observability/kube-prometheus-stack/values.yaml`)
 - Route : récepteur `webhook`, regroupement par `alertname` et `model`, `group_wait 30s`, `group_interval 5m`, `repeat_interval 4h` ; `Watchdog` envoyée à un récepteur nul.
-- **Inhibitions** : une alerte `LabScrapeTargetMissing` inhibe les alertes de catégorie `slo` du même `component` ; une alerte `critical` inhibe la `warning` de même nom et modèle.
+- **Inhibitions.** Alertmanager compare le label `component` pour masquer les alertes SLO quand une cible manque. Or `LabScrapeTargetMissing` porte `component=scrape`, `LabQueueTimeHigh` porte `vllm` et les alertes de burn rate portent `litellm`. **Aucune de ces alertes SLO ne sera masquée par cette règle.** Vérifier la collecte avant d'interpréter le SLO.
+- La seconde règle masque une alerte `warning` en présence d'une `critical` de même nom et de même label `model`. Les alertes `LabSLOBurnFast` et `LabSLOBurnSlow` ont des noms différents et peuvent donc être notifiées ensemble.
 - Récepteur `webhook` : `url_file` pointe vers le secret `alert-webhook` (monté dans le pod). Sans `ALERT_WEBHOOK_URL`, l'URL est celle d'`alert-sink`.
-- Tests : `tests/promtool/lab_rules_test.yml` (promtool, 10 cas dont 5 de burn rate SLO). Test de bout en bout sur Azure : `LabRequestsWaiting`, `LabGPUIdleCost`, `EPPNoReadyEndpoints` et, le 17/11, `LabSLOBurnSlow` (classe `rag`) sont arrivées dans les logs d'`alert-sink` (les alertes `LabTTFTHigh` et `LabInterTokenLatencyHigh`, arrivées le 16/11, ont depuis été remplacées par les burn rates).
+- Le fichier `tests/promtool/lab_rules_test.yml` contient 18 cas, dont 5 sur le burn rate. Il vérifie les règles Prometheus. La réception par `alert-sink` a été observée sur Azure notamment pour `LabRequestsWaiting`, `LabGPUIdleCost`, `EPPNoReadyEndpoints` et, le 17/11, `LabSLOBurnSlow` pour la classe `rag`. Le déclenchement de `LabSLOBurnFast` reste à vérifier de bout en bout ([essai d'alerte](../sre/SLO.md)).
 
 ## Authentification
 Aucune entre Prometheus et Alertmanager (interne). L'URL du webhook externe (Teams, Slack, ntfy) est un secret : elle contient souvent un jeton.

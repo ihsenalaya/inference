@@ -1,6 +1,6 @@
 # EPPDataLayerExtractErrors
 
-**Symptôme.** Erreurs d'extraction des métriques des pods par l'EPP.
+**Symptôme.** Le taux d'erreurs d'extraction des données EPP sur 5 min dépasse 0,05 par seconde pendant 10 min.
 
 <!-- mots: epp -->
 > **Mots à connaître**
@@ -10,8 +10,8 @@
 
 ## Vérifications
 
-- Version de vLLM / noms de métriques attendus par l'EPP.
+- Vérifier `source_type`, `extractor_type` et les noms de métriques attendus.
 
 ## Leviers d'optimisation
 
-- Aligner la version de vLLM avec celle de l'EPP.
+- Contrôler la compatibilité des versions de vLLM et de l'EPP.

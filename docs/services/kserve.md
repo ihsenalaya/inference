@@ -30,7 +30,7 @@ Namespace `kserve` : un seul workload (`llmisvc-controller-manager`, 50 m CPU / 
 - Chart `kserve-llmisvc-resources` : `createGIECRDs: false` (installées en vague 0), `metricsBindAddress: 0.0.0.0` (scrape Prometheus), ressources du contrôleur réduites.
 - **`kserve.storage.resources`** : limite mémoire du `storage-initializer` relevée à **6 Gio** : à 1 Gio il était tué par OOM en téléchargeant le 7B (observé, code 137).
 - **Pas d'Envoy Gateway ni d'Envoy AI Gateway** : une `Gateway` de classe `istio` référencée par `spec.router.gateway.refs` suffit (vérifié).
-- **Surcharge du conteneur `main`** dans chaque `LLMInferenceService` (chart de serving) :
+- **Surcharge du conteneur `main`** pour le scénario Azure de référence `baseline-7b` (chart de serving)
   - image **`vllm/vllm-openai@sha256:befccf0e…`** (v0.32.0) au lieu de l'image du preset `ghcr.io/llm-d/llm-d-cuda:v0.9.0`, qui est compilée **sans sm_75** (T4) : inutilisable ;
   - arguments `--dtype float16 --max-model-len 4096 --gpu-memory-utilization 0.90 --enable-prefix-caching` ;
   - `runAsUser: 1000` (l'image officielle tourne en root, le preset impose `runAsNonRoot`) ;
@@ -48,7 +48,9 @@ Namespace `kserve` : un seul workload (`llmisvc-controller-manager`, 50 m CPU / 
 Des **objets de configuration** uniquement : il ne voit ni prompts ni tokens.
 
 ## Contribution à l'inférence
-Il fait exister toute la chaîne de serving à partir d'un fichier de scénario (`gitops/scenarios/<nom>.yaml`) et l'adapte (réplicas, `scaling.keda`). Il impose aussi des **conventions** que le reste du lab suit : chemin public `/<namespace>/<nom>/v1/...` (ici `/inference/<nom>/...`), nom de port `http`, labels `kserve.io/component`, nom de l'EPP `<nom>-epp-service`.
+Le chart rend un `LLMInferenceService` par modèle de `gitops/scenarios/<nom>.yaml`. Sur Azure, les réplicas fixes de chaque modèle sont plafonnés au nombre de nœuds GPU. Si le scénario déclare `scaling`, le chart transmet à KServe les bornes de réplicas et le signal de [KEDA](keda.md). Le HPA peut demander un deuxième pod même si aucun T4 n'est libre.
+
+Le reste du lab s'appuie sur le chemin `/<namespace>/<nom>/v1/...`, le port `http`, les labels `kserve.io/component` et le nom du Service EPP `<nom>-epp-service`.
 
 ## Métriques à suivre
 Contrôleur (`controller_runtime_*`, via `lab-kserve`) ; surtout l'**état des objets** : `kubectl -n inference get llminferenceservice` (colonnes READY/REASON) et `.status.conditions` (`PresetsCombined`, `RouterReady`, `WorkloadsReady`).

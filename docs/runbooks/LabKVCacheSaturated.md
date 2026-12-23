@@ -1,6 +1,6 @@
 # LabKVCacheSaturated
 
-**Symptôme.** Le cache KV dépasse le seuil : risque de préemptions et de latence.
+**Symptôme.** Pour un modèle, le maximum d'occupation du cache KV parmi les réplicas dépasse 90 % pendant 5 min avec les seuils par défaut.
 
 <!-- mots: cache kv -->
 > **Mots à connaître**

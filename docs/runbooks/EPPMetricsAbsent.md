@@ -1,17 +1,17 @@
 # EPPMetricsAbsent
 
-**Symptôme.** Aucune métrique EPP n'est collectée.
+**Symptôme.** Aucune série `llm_d_epp_ready_endpoints` n'est collectée dans le cluster depuis 5 min.
 
-<!-- mots: epp -->
+<!-- mots: alerte, runbook -->
 > **Mots à connaître**
-> - **llm-d / EPP** : *Endpoint Picker* : choisit le pod vLLM le mieux placé (peu chargé, cache de préfixes) pour chaque requête.
+> - **Alerte / runbook** : Notification d'un problème / fiche qui dit quoi vérifier et quoi faire (`docs/runbooks/`).
 > - Tous les mots : [glossaire](../sre/GLOSSAIRE.md).
 <!-- /mots -->
 
 ## Vérifications
 
-- ServiceMonitor `lab-epp`, jeton du ServiceAccount Prometheus.
+- Vérifier le ServiceMonitor `lab-epp` et l'état de sa cible dans Prometheus.
 
 ## Leviers d'optimisation
 
-- Authentification du /metrics de l'EPP (bearerTokenFile).
+- Vérifier l'authentification de `/metrics` avec le jeton du ServiceAccount Prometheus.

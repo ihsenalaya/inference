@@ -1,18 +1,19 @@
 # LabGPUMissing
 
-**Symptôme.** Kubernetes annonce un nombre de GPU différent de celui que DCGM voit : un GPU manque, ou le plugin ou l'exporteur est en panne.
+**Symptôme.** Pendant 10 min, le nombre total de GPU allouables dans Kubernetes diffère du nombre de séries de température DCGM.
 
-<!-- mots: dcgm -->
+<!-- mots: xid, dcgm -->
 > **Mots à connaître**
+> - **XID** : Code d'erreur NVIDIA signalant un problème GPU (ex. 79 : GPU tombé du bus).
 > - **DCGM** : Outil NVIDIA qui mesure le GPU ; `dcgm-exporter` publie ces mesures pour Prometheus.
 > - Tous les mots : [glossaire](../sre/GLOSSAIRE.md).
 <!-- /mots -->
 
 ## Vérifications
 
-- `kubectl get nodes -o custom-columns=...` (champ `nvidia.com/gpu` allouable) ; pods `nvidia-device-plugin-daemonset` et `nvidia-dcgm-exporter` dans `gpu-operator`.
-- `nvidia-smi -L` depuis le pod du pilote.
+- Comparer `lab:gpu_allocatable` et `lab:gpu_visible`. Repérer le nœud concerné avec `./lab.sh status`, puis vérifier les pods du plugin et de l'exporteur dans `gpu-operator`.
+- Contrôler la collecte Prometheus et lancer `nvidia-smi -L` depuis le pod du pilote. Un écart peut provenir de la collecte.
 
 ## Leviers d'optimisation
 
-- Redémarrer le DaemonSet fautif ; si `nvidia-smi` ne voit pas le GPU, le nœud est à remplacer.
+- Traiter d'abord le composant en défaut. Si le pilote ne voit plus le GPU, vérifier les XID et suivre [LabGPUXidError](LabGPUXidError.md).

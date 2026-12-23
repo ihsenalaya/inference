@@ -1,18 +1,19 @@
 # LabVLLMRestarting
 
-**Symptôme.** Un pod vLLM a redémarré.
+**Symptôme.** Le compteur de redémarrages d'un conteneur `main` du namespace `inference` a augmenté sur les 15 dernières minutes.
 
-<!-- mots: alerte, runbook -->
+<!-- mots: vram, epp -->
 > **Mots à connaître**
-> - **Alerte / runbook** : Notification d'un problème / fiche qui dit quoi vérifier et quoi faire (`docs/runbooks/`).
+> - **GPU / VRAM** : Le processeur de calcul (ici un NVIDIA T4) et sa mémoire (16 Go). Le modèle et le cache KV doivent y tenir.
+> - **llm-d / EPP** : *Endpoint Picker* : choisit le pod vLLM le mieux placé (peu chargé, cache de préfixes) pour chaque requête.
 > - Tous les mots : [glossaire](../sre/GLOSSAIRE.md).
 <!-- /mots -->
 
 ## Vérifications
 
-- `kubectl -n inference describe pod`, `logs --previous`, événements (Loki).
+- Identifier le pod et son rôle, puis lire `kubectl -n inference describe pod <pod>` et `kubectl -n inference logs <pod> -c main --previous`. Le nom `main` peut aussi désigner le sélecteur EPP.
 
 ## Leviers d'optimisation
 
-- OOM : réduire `gpu-memory-utilization` / mémoire hôte.
-- Sonde de démarrage trop courte : `startupFailureThreshold`.
+- En cas de `OOMKilled`, suivre [LabVLLMOOMKilled](LabVLLMOOMKilled.md). Pour une erreur CUDA, examiner la VRAM.
+- En cas d'échec de la sonde de démarrage, comparer la durée de chargement à `startupFailureThreshold`.

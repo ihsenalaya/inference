@@ -1,6 +1,6 @@
 # LabLiteLLMBudgetNearlyExhausted
 
-**Symptôme.** Le budget d'une équipe LiteLLM est presque épuisé.
+**Symptôme.** La part de budget restante calculée par la règle est inférieure à 10 % pendant 5 min.
 
 <!-- mots: alerte, runbook -->
 > **Mots à connaître**
@@ -10,8 +10,8 @@
 
 ## Vérifications
 
-- Métriques `litellm_remaining_team_budget_metric`.
+- Vérifier l'équipe, les séries `litellm_remaining_team_budget_metric` et `litellm_spend_metric_total` ainsi que la dépense réellement comptabilisée.
 
 ## Leviers d'optimisation
 
-- Relever `max_budget` via l'API LiteLLM `/team/update`.
+- Rechercher une hausse de trafic et revoir les quotas de l'équipe. Confirmer le budget prévu avant toute modification.

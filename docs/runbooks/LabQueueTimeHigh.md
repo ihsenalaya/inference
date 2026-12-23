@@ -1,12 +1,11 @@
 # LabQueueTimeHigh
 
-**Symptôme.** Le temps passé en file avant prefill (p95) est élevé.
+**Symptôme.** Le p95 du temps passé en file avant le prefill, calculé sur 5 min par modèle, reste supérieur à 5 s pendant 5 min avec les seuils par défaut.
 
-<!-- mots: cache kv, keda, epp -->
+<!-- mots: cache kv, keda -->
 > **Mots à connaître**
 > - **Cache KV** : Mémoire où le modèle garde ce qu'il a déjà « compris » du texte, pour ne pas le refaire à chaque token. Il vit dans la mémoire du GPU.
 > - **KEDA** : Ajoute ou retire des pods selon la file d'attente de vLLM.
-> - **llm-d / EPP** : *Endpoint Picker* : choisit le pod vLLM le mieux placé (peu chargé, cache de préfixes) pour chaque requête.
 > - Tous les mots : [glossaire](../sre/GLOSSAIRE.md).
 <!-- /mots -->
 
@@ -16,6 +15,5 @@
 
 ## Leviers d'optimisation
 
-- Plus de capacité : réplicas, KEDA (seuil du trigger).
-- `max-num-seqs` plus grand si le cache KV le permet.
-- Routage EPP : charge par pod (dashboard 00 ligne 5).
+- Comparer la charge par pod sur le dashboard 00. Vérifier si un GPU libre permet un réplica supplémentaire avant de modifier le scénario ou le seuil KEDA.
+- Tester un `max-num-seqs` plus grand si le cache KV le permet.

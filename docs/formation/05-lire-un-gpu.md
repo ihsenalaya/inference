@@ -1,111 +1,203 @@
-# Module 5 - Lire un GPU en inférence : ce que disent (et ne disent pas) les compteurs du T4
+# Module 5 · Lire un GPU et repérer une file d’attente
 
-Suite et approfondissement : [dossier docs/gpu](../gpu/README.md) (santé, KPI, dashboards, roofline, séance de mesures).
+[Formation](README.md) · [Carnet de pratique](CARNET.md#module-5) · [Glossaire](../sre/GLOSSAIRE.md)
 
-**En une phrase.** Un compteur « GPU utilisé à 100 % » ne dit presque rien : ce module apprend à lire les bons compteurs du T4, avec leurs valeurs réelles dans cinq situations.
+**20 min avec les exercices · Hors ligne · Papier et calculatrice**
 
-<!-- mots: gpu_util, sm_active, sm, noyau gpu, nvidia t4, tensor core, dcgm, throttling, vram -->
-> **Mots à connaître**
-> - **GPU_UTIL** : Part du temps où *au moins un* calcul tournait. **100 % ne veut pas dire saturé** (observé : le même GPU passe de 284 à 933 tokens/s à `GPU_UTIL` constant ou plus bas).
-> - **SM_ACTIVE / TENSOR / DRAM_ACTIVE** : Compteurs plus fins : unités de calcul actives / tensor cores actifs / mémoire du GPU active.
-> - **SM / warp** : SM : unité de calcul du GPU (le T4 en a 40, doc NVIDIA) ; warp : groupe de 32 threads qui avancent ensemble.
-> - **Noyau GPU (kernel)** : Petit programme exécuté sur le GPU. À ne pas confondre avec le noyau Linux du nœud.
-> - **NVIDIA T4** : Le GPU du lab : architecture Turing, 16 Go, 70 W maximum, pas de bf16 ni FP8. Peu cher, peu puissant.
-> - **Tensor core** : Unité du GPU spécialisée en multiplications de matrices, très rapide pour l'IA.
-> - **DCGM** : Outil NVIDIA qui mesure le GPU ; `dcgm-exporter` publie ces mesures pour Prometheus.
-> - **Throttling / limite de puissance** : Watts maximum que le GPU peut consommer : 70 W par défaut sur notre T4, réglable de 60 à 70 W (`nvidia-smi -pl`). Quand il l'atteint, le GPU baisse sa fréquence (throttling).
-> - **GPU / VRAM** : Le processeur de calcul (ici un NVIDIA T4) et sa mémoire (16 Go). Le modèle et le cache KV doivent y tenir.
-> - Tous les mots : [glossaire](../sre/GLOSSAIRE.md).
-<!-- /mots -->
+Imaginez que votre équipe dispose d’une seule carte de calcul NVIDIA T4, le **GPU** du lab. En journée, elle répond aux questions du chat. La nuit, elle traite des demandes en groupe, par **lot**. On vous demande si cette carte peut rendre **2 100 résultats en cinq minutes**.
 
-**Objectif** : savoir lire les compteurs DCGM d'un GPU pendant l'inférence, et ne plus confondre « GPU utilisé à 100 % » avec « GPU saturé ».
-Toutes les valeurs ci-dessous sont des **moyennes sur la fenêtre de mesure** de runs réels du lab (`tests/run_window.py`, Prometheus), 1 x T4.
-Marques de fiabilité : voir [le guide](../guide/README.md).
+Un collègue s’inquiète du chat, où la carte affiche 100 % d’activité. Une autre personne pense que le lot passera facilement, car la carte y affiche seulement 83 %. Qui a regardé le bon chiffre ?
 
-## 1. Le concept en dix lignes
+Votre mission est de rédiger un avis en quelques lignes. Vous pouvez le faire avec les tableaux de cette page. Les liens permettent de contrôler chaque chiffre dans les archives.
 
-1. `DCGM_FI_DEV_GPU_UTIL` est un **rapport cyclique** : la part du temps où **au moins un noyau** tournait. Un seul petit noyau qui occupe 1 SM sur 40
-   donne 100 %. Ce n'est pas un taux de travail.
-2. `DCGM_FI_PROF_GR_ENGINE_ACTIVE` : part du temps où le moteur graphique/calcul est actif (proche d'`UTIL`, mesuré par les compteurs de profilage).
-3. `DCGM_FI_PROF_SM_ACTIVE` : part du temps où **au moins un warp** est actif sur un SM, moyennée sur les SM. Plus fin qu'`UTIL`.
-4. `DCGM_FI_PROF_SM_OCCUPANCY` : warps **résidents** rapportés au maximum possible. Faible = peu de parallélisme exposé.
-5. `DCGM_FI_PROF_PIPE_TENSOR_ACTIVE` : part du temps où le pipeline des **tensor cores** est actif.
-6. `DCGM_FI_PROF_DRAM_ACTIVE` : part des cycles où la mémoire GPU échange des données (le decode est limité par cette bande passante).
-7. Puissance, horloge SM, température : un T4 est limité à **70 W** ; près du plafond, le GPU **baisse son horloge**.
+## 1. Quand démarre le chronomètre ?
 
-## 2. Ce que le lab expose (config)
+Le 17 novembre 2026, le lab a testé le même modèle, **Qwen 1,5B**, dans deux situations distinctes. Le nom indique qu’il utilise environ 1,5 milliard de paramètres. Un programme, le **banc de charge**, envoie des requêtes à la place des utilisateurs.
 
-`gitops/platform/gpu-operator/values.yaml` : le ConfigMap `dcgm-metrics` liste les champs ci-dessus. **Piège (doc)** : l'opérateur ne surveille pas ce
-ConfigMap ; un changement n'est pris en compte qu'au **redémarrage du DaemonSet de l'exporteur**. C'est la **cause probable** (non vérifiable : le premier cluster est détruit) pour laquelle la séance 1 avait conclu à tort que
-`SM_ACTIVE`, `SM_OCCUPANCY` et `PIPE_TENSOR_ACTIVE` « ne sont pas exposés » sur le T4 : l'exporteur tournait avec l'ancienne liste. Sur un cluster
-installé avec la liste actuelle, **les compteurs sont exposés et non nuls** (vérifié en charge : `SM_ACTIVE` 0,91, `PIPE_TENSOR_ACTIVE` 0,11).
+| Usage | Demande au banc | Ce qu’on attend d’une réponse réussie |
+|---|---:|---|
+| [Chat](../../results/2026-11-17-small-fp16-interactive-class/config.yaml) | 2 requêtes par seconde | Le texte commence en 5 s ou moins et se termine en 30 s ou moins. |
+| [Lot](../../results/2026-11-17-small-fp16-batch-class/config.yaml) | 7 requêtes par seconde | Le résultat complet arrive en 300 s ou moins après l’envoi de **sa** requête. |
 
-## 3. Les chiffres : un GPU vu dans cinq situations (observé, 1,5B FP16, vLLM v0.32.0, attention `TRITON_ATTN`)
+Les délais viennent des [objectifs du lab](../sre/SLO.md). Pour cet exercice, on vous pose une question supplémentaire. L’équipe veut le **dernier résultat du lot** au plus tard 300 secondes après le début du traitement.
 
-| Situation | GPU_UTIL | SM_ACTIVE | SM_OCC. | TENSOR | DRAM | Puissance | Horloge SM | KV | Requêtes en cours |
-|---|---|---|---|---|---|---|---|---|---|
-| **À vide** | 0 % | 0 | 0 | 0 | ~0 | **30,6 W** | **585 MHz** | 0 | 0 |
-| Interactif, 2 req/s (prompts courts, decode dominant) | **100 %** | 0,88 | 0,13 | 0,086 | 0,70 | 68,0 W | 1 142 MHz | 0,7 % | 5 |
-| `steady` 2 req/s (3 répétitions) | 94-100 % | 0,84-0,90 | 0,14-0,18 | 0,096-0,122 | 0,53-0,60 | 66-68 W | 1 142-1 203 MHz | ~2 % | 6-7 |
-| **RAG** 0,5 req/s (prompts de 2 000-3 500 tokens, prefill dominant) | **72 %** | 0,79 | **0,26** | **0,07** | **0,15** | 58,2 W | **1 383 MHz** | 14 % | 6 (0,8 en attente) |
-| **Lot**, 7 req/s demandés (saturation) | 83 % | 0,81 | 0,22 | **0,14** | 0,21 | 59,8 W | 1 116 MHz | **52 %** | **200** (89 en attente) |
-| Multi-tour 0,5 req/s (cache de préfixes à 82 %) | 61 % | 0,62 | 0,28 | 0,04 | 0,43 | 59,0 W | 1 200 MHz | 3,5 % | 2 |
+Imaginez une requête envoyée à la seconde 280 et terminée à la seconde 340. Le client a attendu **340 − 280 = 60 s**. Cette requête respecte donc son délai individuel. Pourtant, le lot a déjà dépassé l’heure de livraison de **340 − 300 = 40 s**.
 
-Runs : `results/2026-11-17-small-fp16-{interactive,long-prompt,batch,multi-turn}-class`, `...-steady-noise-r{1,2,3}`. Fichier par run : `server_window.json`.
+**Gardez les deux chronomètres en tête.** Un résumé par requête répond à la première question. La durée du traitement complet répond à la seconde.
 
-## 3 bis. Le même GPU avec le 7B AWQ (observé, vLLM v0.32.0, noyau AWQ `MarlinLinearKernel`)
+## 2. Suivre une requête jusqu’au dernier token
 
-| Situation (7B AWQ) | SM_ACTIVE | TENSOR | DRAM | Puissance | Horloge SM | KV | En cours / en attente |
-|---|---|---|---|---|---|---|---|
-| Interactif, 1 req/s | 0,89 | **0,28** | 0,51 | 65,9 W | 1 012 MHz | 3,5 % | 4,8 / 0 |
-| RAG, 0,1 req/s (prefill dominant) | **0,48** | 0,10 | **0,08** | 50,4 W | 1 006 MHz | 14 % | 0,8 / 0,05 |
-| Multi-tour, 0,5 req/s | 0,78 | 0,12 | 0,20 | 58,5 W | 1 162 MHz | 43 % | 6,3 / 0 |
-| Lot, 2,5 req/s (effondrement) | **0,97** | **0,32** | 0,27 | 67,7 W | 1 110 MHz | **99,9 %** | **153 / 93** |
+Un **token** est un morceau de texte. Le délai entre l’envoi et l’arrivée du premier morceau s’appelle le **TTFT**. La durée totale, ou **E2E**, inclut cette attente et la suite de la réponse.
 
-À comparer avec le 1,5B FP16 (§3) : **le 7B AWQ sollicite beaucoup plus les tensor cores** (0,28 à 0,32 contre 0,04 à 0,14). Le journal de vLLM confirme que l'AWQ passe par le noyau **`MarlinLinearKernel`** (**observé**) ; que ce noyau exploite les
-tensor cores, alors que le 1,5B en FP16 passe surtout par d'autres noyaux, reste l'explication probable mais **non vérifiée** ici. Les données montrent que **la quantization change quels
-circuits du GPU travaillent**. Autre lecture : à l'effondrement du lot, `SM_ACTIVE` vaut 0,97 et le cache KV 99,9 % : cette fois le GPU **est** saturé, et c'est la file (93 en attente) et le KV qui le disent,
-pas `GPU_UTIL`.
+Reprenez la requête du chat étudiée au [module 0](00-premiers-pas.md) et comparez-la à une requête du lot. Chaque ligne des fichiers `requests.csv` représente une requête. Les nombres `start` et `end` sont des lectures du chronomètre du banc, en secondes. Les valeurs du tableau sont arrondies.
+
+| Requête | Départ `start` | Fin `end` | Premier token `ttft` | Erreur `error` |
+|---|---:|---:|---:|---:|
+| [Chat](../../results/2026-11-17-small-fp16-interactive-class/requests.csv) | 18 374,164 | 18 376,890 | 0,216 s | 0 |
+| [Lot](../../results/2026-11-17-small-fp16-batch-class/requests.csv) | 20 841,781 | 20 916,545 | 43,518 s | 0 |
+
+**Faites le calcul pour le chat.** La colonne `error` vaut 0, donc l’envoi a réussi. Le premier token arrive en 0,216 s, soit 216 millisecondes. La réponse complète prend **18 376,890 − 18 374,164 = 2,726 s**. Les deux délais sont respectés.
+
+### Exercice 1 · À vous de chronométrer la requête du lot
+
+1. Calculez sa durée totale. Combien de temps s’écoule encore après le premier token ?
+2. La réponse respecte-t-elle les délais du lot ? Et si la même attente se produisait dans le chat ?
+3. Pourriez-vous déduire le temps passé en file d’attente de cette seule ligne ?
+
+<details>
+<summary>Corrigé · Distinguer l’attente du premier token et la durée totale</summary>
+
+1. **20 916,545 − 20 841,781 = 74,764 s** de bout en bout. Le premier token arrive après 43,518 s. Il reste donc **74,764 − 43,518 = 31,246 s** jusqu’à la fin. Ajouter le TTFT à la durée totale compterait deux fois la première attente.
+2. Le lot accepte cette réponse réussie en moins de 300 s. Dans le chat, les deux limites seraient dépassées, 43,518 s avant le premier token au lieu de 5 s au plus et 74,764 s au total au lieu de 30 s au plus.
+3. Le TTFT comprend aussi le trajet de la requête et le traitement du texte d’entrée par le modèle. Pour isoler le temps en file, il faut une mesure du serveur.
+
+**Pour retrouver les lignes**, cherchez `18374.163805445` et `20841.780989406` dans les deux fichiers. Le point sert de virgule décimale. Les requêtes peuvent se terminer dans un ordre différent de celui des envois.
+
+</details>
+
+## 3. Regarder la file pendant que le GPU travaille
+
+Le serveur **vLLM** gère plusieurs requêtes à la fois. Celles qu’il a déjà prises en charge apparaissent dans `running`. Les autres attendent leur tour dans `waiting`. Le GPU peut être actif dans les deux situations.
+
+Ouvrez les deux relevés ci-dessous. Le champ `window_s` vaut 270 dans chacun. Il s’agit d’une **fenêtre de mesure** de 4 min 30 s.
+
+| Mesure du serveur | [Chat](../../results/2026-11-17-small-fp16-interactive-class/server_window.json) | [Lot](../../results/2026-11-17-small-fp16-batch-class/server_window.json) |
+|---|---:|---:|
+| Part du temps avec au moins un calcul en cours, `gpu_util` | 100 % | 83,3 % |
+| Requêtes en cours en moyenne, `running` | 5,1 | 199,6 |
+| Requêtes en attente en moyenne, `waiting` | 0 | 89,4 |
+| Part maximale du cache occupée, `kv_usage` | 0,0074 | 0,5175 |
+
+Le **cache KV** est la mémoire que vLLM réserve pour réutiliser les calculs des requêtes en cours. Dans le lot, la fraction `0.5175` donne **0,5175 × 100 = 51,75 %**. Le cache reste donc en dessous de sa limite dans les relevés. Une file peut se former alors qu’il reste de la place dans le cache.
+
+### Exercice 2 · Estimer combien de requêtes sont présentes
+
+Pour chaque usage, additionnez les moyennes `running` et `waiting`. Où voyez-vous le plus de travail en cours ou en attente ? Quelle mesure contredit l’idée qu’un GPU à 83 % pourrait automatiquement accepter 17 % de demandes supplémentaires ?
+
+<details>
+<summary>Corrigé · Lire ensemble les trois premiers champs</summary>
+
+- Chat · **5,1 + 0 = 5,1** requêtes en moyenne. Le GPU exécute au moins un calcul sur toutes les périodes observées. Les échantillons ne montrent aucune file chez vLLM.
+- Lot · **199,6 + 89,4 ≈ 289** requêtes en moyenne. Près de 89 attendent déjà leur tour alors que `gpu_util` vaut 83,3 %.
+
+Ces deux moyennes portent sur les mêmes instants dans chaque essai, ce qui permet de les additionner. La somme décrit le nombre moyen de requêtes présentes dans le moteur. Vous ne pouvez en déduire ni le nombre total de réponses ni le temps d’attente de chacune.
+
+L’**utilisation** indique quand la carte travaille. La **saturation** se manifeste quand le traitement ne suit plus la demande et que du travail s’accumule. Pour juger la marge restante, suivez la file et les délais quand la charge augmente.
+
+</details>
 
 ## 4. Lecture guidée
 
-### a. « 100 % utilisé » ne veut pas dire « saturé »
-À 2 req/s en interactif, `GPU_UTIL` vaut **100 %** : on est pourtant à environ 40 % de la capacité du 1,5B. La preuve est dans la ligne « lot » : en
-lui envoyant 7 req/s, le **même GPU** produit **933 tokens/s au lieu de 284** (x3,3) avec un `GPU_UTIL` **plus bas** (83 %). Un compteur qui reste à 100 % alors que
-le débit peut encore tripler ne mesure pas la marge. Pour juger la saturation, regardez la **file** (`requests_waiting`), le **cache KV** et le **débit obtenu face au débit
-demandé**, puis `SM_ACTIVE` et `DRAM_ACTIVE` pour savoir de quelle ressource le GPU manque.
+Le lot peut-il finir en cinq minutes ? Vérifiez d’abord ce qui arrive à chaque requête, puis la durée du travail complet.
 
-### b. Le prefill et le decode n'usent pas le GPU de la même façon
-- **Decode dominant** (interactif) : la mémoire travaille beaucoup (`DRAM_ACTIVE` 0,70) car chaque token relit les poids ; `SM_OCCUPANCY` est bas (0,13).
-- **Prefill dominant** (RAG) : `DRAM_ACTIVE` s'effondre à 0,15, `SM_OCCUPANCY` monte (0,26), et **`PIPE_TENSOR_ACTIVE` est le plus bas** des cinq situations (0,07).
-  Conséquence directe observée côté utilisateur : le **TPOT p50 passe de 0,020 s (interactif) à 0,20 s (RAG)** : un prefill de ~2 750 tokens bloque le decode des
-  autres requêtes de la même fenêtre de calcul. **Des prompts longs dégradent la latence inter-token de tous les autres utilisateurs.**
+### Vérification A · Quels délais les utilisateurs ont-ils vus ?
 
-### c. Les tensor cores travaillent... un peu
-Hypothèse de départ de la campagne : « l'attention Triton sur Turing n'utilise pas les tensor cores, donc le prefill est lent ». Observation : `PIPE_TENSOR_ACTIVE`
-n'est **pas nul** (0,04 à 0,14), donc des opérations passent bien par les tensor cores (probablement les multiplications de matrices ; **cause non vérifiée**). Il est **le plus bas
-pendant le prefill long** (0,07), ce qui est **cohérent** avec un noyau d'attention sans tensor cores qui domine ce régime, **sans le démontrer** : ce sont des
-moyennes sur 5 minutes de charges mixtes, pas une mesure isolée du prefill. Le test propre a été fait ensuite avec une charge de prefill pur : `TENSOR` 0,07 et `DRAM_ACTIVE` 0,05 ([chapitre 07](../gpu/07-resultats-seance.md#4-decode-pur-contre-prefill-pur)).
+Le banc commence par un échauffement de 60 s pour mettre le service en charge. Pour les deux essais ci-dessous, le calcul côté client sélectionne les requêtes des **300 dernières secondes d’envoi**. Il conserve leur résultat même si elles se terminent plus tard. Cette sélection diffère de la fenêtre serveur de 270 s. Une réponse est **conforme** si elle a réussi et respecté les délais de son usage.
 
-### d. Le T4 est limité par sa puissance, pas par sa température
-À vide : 31 W et 585 MHz (horloge de repos). En charge interactive : **68 W sur 70 W** et **1 142 MHz**, soit 72 % du maximum de **1 590 MHz** (relevé par `nvidia-smi -q` sur notre GPU le 17/11/2026).
-Pendant le RAG (58 W), l'horloge reste plus haute (1 383 MHz). Température en charge : 52 à 68 degrés Celsius, loin des 85 de l'alerte. **Le plafond de puissance de 70 W
-borne le débit** : c'est un autre rappel que le T4 n'est pas un GPU de performance.
-**Confirmé par le masque de bridage** (séance GPU, [chapitre 07](../gpu/07-resultats-seance.md)) : pendant toutes les charges le masque vaut **4** (plafond de puissance logiciel, normal), jamais de ralentissement thermique ou matériel ; à 1,5 req/s le GPU passe 100 % du temps au plafond alors que la file est encore vide.
-Deux nuances apprises : la puissance **instantanée** monte jusqu'à **103 W** (la limite de 70 W s'applique à une moyenne), et l'énergie par token baisse quand la charge monte (1,0 à 3,1 tokens par joule sur le 7B AWQ).
+| Mesure du client | [Chat](../../results/2026-11-17-small-fp16-interactive-class/goodput.json) | [Lot](../../results/2026-11-17-small-fp16-batch-class/goodput.json) |
+|---|---:|---:|
+| Réponses conformes / envois retenus | 600 / 600 | 1 112 / 1 112 |
+| Attente médiane du premier token, `ttft_p50` | 0,121 s | 39,22 s |
+| Durée totale au 95ᵉ percentile, `e2e_p95` | 5,66 s | 146,43 s |
+| Tokens de sortie des réponses conformes par seconde | 283,6 | 933,4 |
 
-### e. Le CPU n'est pas le goulot
-`vllm_cpu_cores` : 0,18 à 0,36 coeur moyen, y compris en saturation, pour un nœud de 4 coeurs. La contention CPU, suspecte n° 1 du plan, **n'est pas observée** dans ces
-runs (une moyenne de 270 s peut cacher des pics, mais le CPU n'a jamais limité le débit).
+L’attente **médiane**, ou p50, partage les requêtes en deux moitiés. Pour le lot, environ la moitié des réponses commencent en 39,22 s ou moins. Le **p95** porte ici sur la réponse complète. Environ 95 % des réponses du lot arrivent en 146,43 s ou moins.
 
-## 5. À retenir
+Le débit de sortie du lot est **933,4 ÷ 283,6 ≈ 3,3 fois celui du chat** sur la fenêtre client. Pourtant, les réponses commencent beaucoup plus tard. Le serveur avance sur de nombreuses demandes en parallèle. Le débit total et l’attente d’une personne décrivent deux expériences différentes.
 
-1. `GPU_UTIL` = « un noyau tourne ». Jugez la saturation par la file d'attente, le cache KV et le débit, pas par ce compteur.
-2. Decode = mémoire (`DRAM_ACTIVE` haut) ; prefill long = calcul, et il **ralentit tout le monde** (TPOT x10 observé).
-3. Un T4 en charge est au plafond de puissance (68/70 W) : l'horloge baisse. Ne pas attendre de miracle du réglage logiciel.
+### Vérification B · Où sont passées les 2 100 requêtes ?
 
-## 6. Exercice (à faire vous-même)
+Le **palier de mesure** désigne ici la partie de l’essai qui suit l’échauffement. Comparez les 300 s prévues dans la [configuration](../../results/2026-11-17-small-fp16-batch-class/config.yaml) aux durées du [compte rendu de ce palier](../../results/2026-11-17-small-fp16-batch-class/stage_1_lifecycle_metrics.json). Le débit se lit en requêtes par seconde (req/s).
 
-Objectif : diagnostiquer un goulot **sans** que je vous dise lequel. Lancez `./lab.sh bench steady` à un débit de votre choix, puis ouvrez le dashboard
-« 02 - GPU » et dites, avec trois compteurs au plus : (1) le GPU est-il saturé ? (2) limité par le calcul ou par la mémoire ? (3) le CPU limite-t-il ?
-Vérification : si `requests_waiting` reste à 0, la réponse à (1) est non, **même si `GPU_UTIL` vaut 100 %**.
+| Question | Chiffres à rapprocher | Calcul |
+|---|---|---|
+| Quelle était la consigne ? | 2 100 requêtes prévues en 300 s | **2 100 ÷ 300 = 7 req/s** |
+| À quelle cadence le banc les a-t-il envoyées ? | `load_summary.count` et `send_duration` | **2 100 ÷ 504,62 ≈ 4,16 req/s** |
+| À quel rythme le service a-t-il terminé le travail ? | `successes.count` et `benchmark_time_seconds` | **2 100 ÷ 578,63 ≈ 3,63 req/s** |
+
+Le banc n’a pas tenu la consigne de sept requêtes par seconde sur cet essai. Les envois se sont étalés sur plus de huit minutes. Il a fallu attendre encore **578,63 − 504,62 ≈ 74 s** pour terminer le palier.
+
+**Quelle preuve donner à l’équipe ?** Les 2 100 requêtes ont toutes réussi, et même la plus lente a pris environ 152 s après son envoi (`successes.latency.request_latency.max`). Le travail complet a pris **9 min 39 s**, soit **4 min 39 s de plus** que prévu. Cet essai ne permet donc pas de promettre la livraison en cinq minutes.
+
+<details>
+<summary>Pourquoi le débit utile du lot vaut-il 3,707 req/s alors que le palier donne 3,63 ?</summary>
+
+Le [calcul du débit utile](../../tests/goodput.py), ou *goodput*, sélectionne les envois par l’heure de départ `start`. Dans le [CSV du lot](../../results/2026-11-17-small-fp16-batch-class/requests.csv), le plus grand `start` vaut environ 20 842,534 s. En remontant de 300 s, vous arrivez à 20 542,534 s. Le fichier contient 1 112 départs dans cette période, tous conformes. **1 112 ÷ 300 ≈ 3,707 req/s**.
+
+Pour le palier, on compte les 2 100 succès sur les 578,63 s nécessaires jusqu’à la dernière réponse. Le choix du groupe et de la durée explique pourquoi on peut obtenir deux chiffres différents pour le même essai. Voir [les quatre débits d’un même lot](../sre/SLO.md#quatre-débits-pour-un-même-lot).
+
+</details>
+
+## 5. Passer du constat à une hypothèse
+
+Vous avez établi le retard et repéré deux endroits où chercher son origine.
+
+- **Côté envoi**, le banc n’a pas tenu sa cadence. Le champ `load_summary.schedule_delay.median` indique environ **79,6 s** de retard médian par rapport à l’horaire prévu. Ce retard se produit avant le départ de la requête.
+- **Côté serveur**, de nombreuses requêtes restent en attente. L’hypothèse d’une limite de traitement du moteur mérite un essai à débit réduit. L’unique moyenne de la file ne permet pas de localiser cette limite dans la carte.
+
+N’additionnez pas le retard médian d’envoi et l’attente médiane du premier token pour prédire un délai individuel. Ils concernent des étapes et des groupes de requêtes différents.
+
+<details>
+<summary>Approfondissement · Comment chercher une limite du GPU ou du processeur ?</summary>
+
+Commencez par vérifier la collecte. **DCGM**, l’outil NVIDIA de suivi des cartes, publie ses mesures par un exporteur. Le [GPU Operator](../../gitops/platform/gpu-operator/values.yaml) configure les champs publiés. Le premier cluster du lab a peut-être conservé une ancienne liste, [hypothèse devenue invérifiable](../sre/SEANCES.md) après sa destruction. Une courbe vide mérite un contrôle de la collecte avant toute conclusion sur l’activité. Les chiffres ci-dessous viennent des relevés serveur du [chat](../../results/2026-11-17-small-fp16-interactive-class/server_window.json) et du [lot](../../results/2026-11-17-small-fp16-batch-class/server_window.json).
+
+| Signal | Chat | Lot | Question à approfondir |
+|---|---:|---:|---|
+| `sm_active` | 0,88 | 0,81 | Les unités de calcul, appelées SM, ont-elles du travail en cours ? |
+| `dram` | 0,70 | 0,21 | Quelle fraction des cycles de la mémoire sert à transférer des données ? |
+| `tensor` | 0,086 | 0,141 | Les unités spécialisées en multiplications de matrices sont-elles actives ? |
+| `vllm_cpu_cores` | 0,364 | 0,356 | Combien de cœurs du processeur de la machine vLLM utilise-t-il en moyenne ? |
+
+L’activité mémoire est plus forte dans le chat. Pour vérifier si la lecture des données freine la génération, comparez le temps par token à plusieurs débits en gardant la longueur des textes comparable. Le [chapitre sur les compteurs](../gpu/01-signaux-du-gpu.md) détaille les limites de ces indicateurs.
+
+Sur les huit essais de classe, la consommation moyenne de vLLM varie entre [0,16 cœur pour le 7B avec des documents](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/server_window.json) et 0,36 cœur pour le chat 1,5B, sur les quatre du nœud. Un manque durable de processeur côté vLLM semble donc peu probable. Vérifiez aussi les pointes et les ressources du banc. Le [script de lecture du serveur](../../tests/run_window.py) calcule des moyennes qui peuvent masquer un épisode bref.
+
+</details>
+
+<details>
+<summary>Approfondissement · Les longs textes ralentissent-ils les autres utilisateurs ?</summary>
+
+Le temps par token après le premier, ou **TPOT**, décrit le rythme auquel le texte continue d’apparaître. Sur le 1,5B, sa médiane passe de [19,7 ms en chat](../../results/2026-11-17-small-fp16-interactive-class/goodput.json) à [203 ms avec de longs textes](../../results/2026-11-17-small-fp16-long-prompt-class/goodput.json). Le deuxième profil simule des questions sur documents, appelées RAG. Ces essais ont eu lieu séparément à 2 et 0,5 req/s.
+
+Le rapport **203 ÷ 19,7 ≈ 10** compare deux usages. Pour mesurer une gêne entre utilisateurs, il faudrait rejouer le même chat seul, puis avec des requêtes RAG en parallèle. Comparez alors le TPOT et le TTFT du **chat uniquement**, en répétant chaque cas.
+
+Le [test de lecture et de génération du 7B](../gpu/07-resultats-seance.md#4-decode-pur-contre-prefill-pur) illustre aussi la différence entre le traitement initial du texte (*prefill*) et la production de la réponse (*décodage*). Le trajet et la cadence des requêtes changent entre ces deux essais.
+
+</details>
+
+## 6. Exercice 3 · À vous de décider, en autonomie
+
+L’équipe propose deux solutions. La première consiste à ajouter un GPU parce que le chat atteint 100 %. La seconde consiste à garder le lot à 7 req/s parce que le client affiche 100 % de réponses conformes. Vous pouvez aussi proposer une troisième voie.
+
+1. Choisissez ce que vous recommandez pour le chat et pour le lot. Appuyez-vous sur au moins un délai et une mesure du serveur pour chacun.
+2. Donnez une hypothèse pour le retard du lot et un essai permettant de la vérifier. Quel résultat vous ferait changer d’avis ?
+3. **Pour aller plus loin**, ouvrez le [lot du modèle 7B](../../results/2026-11-17-baseline-7b-batch-class/server_window.json). Avec `waiting` et `kv_usage`, quelle vérification remonte dans vos priorités ?
+
+<details>
+<summary>Corrigé · Justifier une décision et préciser ce qui la ferait évoluer</summary>
+
+**Chat.** Sur cet essai, le premier token arrive en 0,121 s en médiane et les 600 réponses respectent les délais. La file moyenne est nulle malgré 100 % d’activité. Je conserverais la configuration au débit testé. Avant une hausse de trafic, je mesurerais à quel palier la file et les délais augmentent.
+
+**Lot.** Je ne promettrais pas 2 100 résultats en cinq minutes. Le palier dure 578,63 s, avec environ 89 requêtes en attente sur la fenêtre serveur. À 83 % d’activité, la file est déjà importante. La conformité individuelle des 1 112 envois retenus ne garantit aucune heure de livraison pour le groupe entier.
+
+**Essai proposé.** Si le moteur ne suit plus le rythme, réduire le débit demandé devrait faire baisser la file et les délais. Je garderais le même modèle, les mêmes longueurs de texte et le même chemin. À chaque palier, je comparerais la cadence demandée, les envois réels, la file et les réponses terminées. Si les envois restent très en retard alors que la file est vide, j’examinerais d’abord le banc et le trajet des requêtes. La baisse de charge sert ici à comprendre le retard. Pour valider la livraison, il faudra ensuite chronométrer de nouveau les 2 100 résultats.
+
+**Variante 7B.** La file atteint 92,8 requêtes en moyenne avec un maximum de 99,9 % du cache, contre 51,75 % sur le 1,5B. Vérifiez si le cache reste plein et si vLLM doit interrompre des requêtes pour libérer de l’espace. Le [résultat du client](../../results/2026-11-17-baseline-7b-batch-class/goodput.json) donne 238 échecs sur 431 envois. Il faut relier les erreurs à la chronologie du cache avant de lui attribuer ces échecs.
+
+</details>
+
+## Dans votre carnet
+
+Complétez la fiche du [module 5](CARNET.md#module-5). Pour le chat et le lot 1,5B, indiquez **l’activité GPU, la file moyenne et un délai client**. Ajoutez votre réponse sur les cinq minutes, une hypothèse et la prochaine mesure à relever. Votre collègue doit pouvoir retrouver le calcul à partir du fichier que vous citez.
+
+<details>
+<summary>Vérifier votre note avant de la transmettre</summary>
+
+- Avez-vous indiqué que la file est une moyenne sur 270 s et que le délai client concerne les envois des 300 dernières secondes ?
+- Avez-vous utilisé la durée du palier complet pour juger les cinq minutes ?
+- Pourrait-on obtenir un résultat qui contredise votre hypothèse au prochain essai ? Si oui, écrivez lequel.
+
+</details>
+
+[Réviser ce module dans l’atelier](atelier.html#module-5) · [Suivant · Combien de temps avant de pouvoir servir une requête ?](06-demarrage-a-froid.md)
