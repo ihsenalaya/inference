@@ -1,0 +1,30 @@
+{
+  "clusterrolebindings": {
+    "ajouts": [],
+    "retraits": []
+  },
+  "clusterroles": {
+    "ajouts": [],
+    "retraits": []
+  },
+  "customresourcedefinitions": {
+    "ajouts": [],
+    "retraits": []
+  },
+  "mutatingwebhookconfigurations": {
+    "ajouts": [],
+    "retraits": []
+  },
+  "namespaces": {
+    "ajouts": [],
+    "retraits": []
+  },
+  "priorityclasses": {
+    "ajouts": [],
+    "retraits": []
+  },
+  "validatingwebhookconfigurations": {
+    "ajouts": [],
+    "retraits": []
+  }
+}

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="302" viewBox="0 0 1080 302" role="img" aria-labelledby="titre description" lang="fr">
+  <title id="titre">Deux calculs CUDA partagent une T4 à tour de rôle</title>
+  <desc id="description">La tâche A est créée à la seconde zéro, démarre à la seconde 2 et termine à 53. Créée à la seconde 7, B attend 49 secondes. Elle démarre à la seconde 56 et termine à 63. Trois secondes séparent la fin du conteneur A du démarrage du conteneur B.</desc>
+  <defs>
+    <style>
+      text { font-family: Arial, "Liberation Sans", sans-serif; fill: #112f46; font-size: 19px; }
+      .title { font-size: 24px; font-weight: 700; }
+      .label { font-size: 22px; font-weight: 700; }
+      .time { font-size: 18px; font-weight: 700; text-anchor: middle; fill: #40596c; }
+      .light { fill: #fff; font-weight: 700; text-anchor: middle; font-size: 20px; }
+    </style>
+    <pattern id="attente" patternUnits="userSpaceOnUse" width="9" height="9">
+      <rect width="9" height="9" fill="#ffebc6"/>
+      <path d="M-1 1L1 -1M0 9L9 0M8 10L10 8" stroke="#eac78d" stroke-width="1.5"/>
+    </pattern>
+  </defs>
+  <rect x="1" y="1" width="1078" height="300" rx="18" fill="#fff" stroke="#cdd9e1" stroke-width="2"/>
+  <text class="title" x="30" y="42">File inflab-batch · une seule T4</text>
+  <rect x="660" y="23" width="26" height="21" rx="4" fill="url(#attente)" stroke="#be7a29"/>
+  <text x="696" y="41">Attente</text>
+  <rect x="806" y="23" width="26" height="21" rx="4" fill="#087c70"/>
+  <text x="842" y="41">Conteneur actif</text>
+  <path d="M30 64H1050" stroke="#d3dde6"/>
+
+  <!-- Origine à 16:20:17 UTC. Un intervalle de 1 seconde occupe 13 unités. -->
+  <path d="M215 96V235M306 158V235M943 95V235M1034 160V235" stroke="#97acbc" stroke-dasharray="4 4" stroke-width="1.6"/>
+  <text class="label" x="30" y="138">Calcul A</text>
+  <text class="label" x="30" y="203">Calcul B</text>
+  <rect x="215" y="106" width="26" height="46" rx="4" fill="url(#attente)" stroke="#be7a29"/>
+  <rect x="241" y="106" width="663" height="46" rx="4" fill="#087c70"/>
+  <text x="573" y="136" class="light">51 s</text>
+  <rect x="306" y="171" width="637" height="46" rx="4" fill="url(#attente)" stroke="#be7a29"/>
+  <text x="624" y="201" text-anchor="middle" style="fill:#623c0f;font-size:21px;font-weight:700">49 s d’attente</text>
+  <rect x="943" y="171" width="91" height="46" rx="4" fill="#087c70"/>
+  <text x="988" y="201" class="light">7 s</text>
+  <path d="M904 100V93H943V100" fill="none" stroke="#435989" stroke-width="2"/>
+  <text x="923" y="86" text-anchor="middle" style="fill:#354d7a;font-weight:700">3 s</text>
+  <path d="M215 235H1034M215 235v6M306 235v6M943 235v6M1034 235v6" stroke="#97acbc" stroke-width="1.8"/>
+  <text x="215" y="264" class="time">0 s</text>
+  <text x="306" y="264" class="time">7 s</text>
+  <text x="943" y="264" class="time">56 s</text>
+  <text x="1034" y="264" class="time">63 s</text>
+  <text x="624" y="267" text-anchor="middle" style="fill:#40596c">Temps écoulé depuis la création de A</text>
+</svg>

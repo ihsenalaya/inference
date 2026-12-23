@@ -15,6 +15,8 @@
 
 ## Chemin d'une requête
 
+[![Trajet du chat sur AKS avec deux T4, déploiement et supervision](architecture-aks.svg)](architecture-aks.svg)
+
 `client → LiteLLM → Gateway Istio → pod vLLM → GPU`
 
 La `HTTPRoute` associe le chemin demandé à un `InferencePool`. La Gateway consulte l'EPP, puis envoie elle-même la requête au pod retenu. Les [objets de routage archivés](reference/routing.yaml) montrent cet aiguillage pour le 7B.
@@ -42,6 +44,11 @@ Le [banc de charge](services/bench.md) s'exécute sur le pool système. L'option
 Pour estimer le surcoût d'une couche, gardez le même modèle, le même nombre de réplicas, le même profil, le même échauffement et le même débit. Répétez les essais et vérifiez le débit réellement envoyé. Le champ `target` de `meta.json` indique le chemin de chaque essai.
 
 Avec [baseline-7b](../gitops/scenarios/baseline-7b.yaml), le [chart de serving](../gitops/serving/chart/templates/llmisvc.yaml) plafonne les deux réplicas demandés au nombre de nœuds GPU déclaré sur Azure, soit un par défaut. Avec KEDA, le nombre de pods dépend de la file d'attente. Il faut déjà disposer d'un deuxième T4 pour que le second pod puisse démarrer.
+
+## Deux expériences sur les mêmes machines
+
+- Dans le [TP llm-d](formation/tp-llmd-2t4.md), les deux T4 hébergent chacune un réplica vLLM. Le test compare les chemins `gateway` et `direct` sur 480 requêtes.
+- Dans le [TP KAI Scheduler](formation/tp-kai-2t4.md), un seul réplica Qwen réserve une T4. Deux calculs CUDA partagent l’autre carte à tour de rôle. Les pods du TP sélectionnent explicitement KAI avec `schedulerName`. Qwen garde l’ordonnanceur Kubernetes par défaut. KAI a été installé temporairement avec Helm, en dehors des applications Argo CD.
 
 ## Infrastructure (Terraform)
 

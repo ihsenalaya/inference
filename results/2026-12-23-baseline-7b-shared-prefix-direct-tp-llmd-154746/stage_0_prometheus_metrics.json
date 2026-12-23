@@ -1,0 +1,155 @@
+{
+  "benchmark_time_seconds": 0.0,
+  "load_summary": {},
+  "successes": {
+    "count": 284.0,
+    "rate": 2.0,
+    "prompt_len": {
+      "mean": 187.733333,
+      "rate": 2217.6
+    },
+    "output_len": {
+      "mean": 17.896296,
+      "rate": 251.308333
+    },
+    "queue_len": {
+      "mean": 0.0
+    },
+    "request_latency": {
+      "mean": 5.135374,
+      "median": 4.435484,
+      "p90": 8.588235,
+      "p99": 9.858824
+    },
+    "time_to_first_token": {
+      "mean": 0.217401,
+      "median": 0.200168,
+      "p90": 0.42875,
+      "p99": 1.807
+    },
+    "time_per_output_token": {
+      "mean": 0.038431,
+      "median": 0.039851,
+      "p90": 0.059211,
+      "p99": 0.073421
+    },
+    "kv_cache_usage_percentage": {
+      "mean": 0.031541,
+      "median": 0.034041,
+      "p90": 0.047883,
+      "p99": 0.054669
+    },
+    "num_requests_swapped": {
+      "mean": 0.0
+    },
+    "num_preemptions_total": {
+      "mean": 0.0
+    },
+    "prefix_cache_hit_percent": {
+      "mean": 93.68025230481324
+    },
+    "inter_token_latency": {
+      "mean": 0.038411,
+      "median": 0.038103,
+      "p90": 0.048979,
+      "p99": 0.202357
+    },
+    "num_requests_running": {
+      "mean": 4.888889
+    },
+    "request_queue_time": {
+      "mean": 9e-06,
+      "median": 0.15,
+      "p90": 0.27,
+      "p99": 0.297
+    },
+    "request_inference_time": {
+      "mean": 5.08365,
+      "median": 4.435484,
+      "p90": 8.588235,
+      "p99": 9.858824
+    },
+    "request_prefill_time": {
+      "mean": 0.20287,
+      "median": 0.160714,
+      "p90": 0.289286,
+      "p99": 1.366667
+    },
+    "request_decode_time": {
+      "mean": 4.88078,
+      "median": 4.285714,
+      "p90": 8.333333,
+      "p99": 9.833333
+    },
+    "request_prompt_tokens": {
+      "mean": 1152.0,
+      "median": 1500.0,
+      "p90": 1900.0,
+      "p99": 1990.0
+    },
+    "request_generation_tokens": {
+      "mean": 128.0,
+      "median": 150.0,
+      "p90": 190.0,
+      "p99": 199.0
+    },
+    "request_max_num_generation_tokens": {
+      "mean": 128.0,
+      "median": 150.0,
+      "p90": 190.0,
+      "p99": 199.0
+    },
+    "request_params_n": {
+      "mean": 1.0,
+      "median": 0.5,
+      "p90": 0.9,
+      "p99": 0.99
+    },
+    "request_params_max_tokens": {
+      "mean": 128.0,
+      "median": 150.0,
+      "p90": 190.0,
+      "p99": 199.0
+    },
+    "request_success_count": 284.0,
+    "iteration_tokens": {
+      "mean": 7.510394,
+      "median": 4.628758,
+      "p90": 8.646154,
+      "p99": 179.672233
+    },
+    "prompt_tokens_cached": 292444.266667,
+    "external_prefix_cache_hit_percent": {
+      "mean": 0.0
+    },
+    "mm_cache_hit_percent": {
+      "mean": 0.0
+    },
+    "corrupted_requests": 0.0,
+    "request_prefill_kv_computed_tokens": {
+      "mean": 105.2,
+      "median": 19.836066,
+      "p90": 185.454545,
+      "p99": 1700.0
+    },
+    "kv_block_idle_before_evict": {
+      "mean": 0.0,
+      "median": 0.0,
+      "p90": 0.0,
+      "p99": 0.0
+    },
+    "kv_block_lifetime": {
+      "mean": 0.0,
+      "median": 0.0,
+      "p90": 0.0,
+      "p99": 0.0
+    },
+    "kv_block_reuse_gap": {
+      "mean": 0.0,
+      "median": 0.0,
+      "p90": 0.0,
+      "p99": 0.0
+    }
+  },
+  "failures": {}
+}

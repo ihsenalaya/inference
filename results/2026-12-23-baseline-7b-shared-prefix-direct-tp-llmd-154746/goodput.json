@@ -1,0 +1,27 @@
+{
+ "run": "2026-12-23-baseline-7b-shared-prefix-direct-tp-llmd-154746",
+ "class": "interactive",
+ "window_s": 120,
+ "requests": 240,
+ "errors": 0,
+ "good": 240,
+ "good_ratio": 1.0,
+ "bad_ttft": 0,
+ "bad_e2e": 0,
+ "goodput_req_s": 2.0,
+ "goodput_tok_s": 255.6,
+ "raw_tok_s": 255.6,
+ "ttft_p50": 0.23430518500003927,
+ "ttft_p95": 0.8136176329999216,
+ "tpot_p50": 0.03532925962992064,
+ "tpot_p95": 0.05566448422834626,
+ "e2e_p50": 4.658056363000014,
+ "e2e_p95": 7.557114328999887,
+ "slo": {
+  "ttft_le": 5.0,
+  "e2e_le": 30.0,
+  "ttft_objective": 0.95,
+  "e2e_objective": 0.95,
+  "availability": 0.99
+ }
+}

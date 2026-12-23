@@ -1,0 +1,57 @@
+{
+  "global": {
+    "warnings": [],
+    "errors": []
+  },
+  "reports": {
+    "summary_lifecycle_metrics.json": {
+      "warnings": [
+        {
+          "check": "summary.distributions",
+          "severity": "warning",
+          "message": "load_summary.schedule_delay: negative minimum -0.0010139642431568063",
+          "report": "summary_lifecycle_metrics.json"
+        },
+        {
+          "check": "summary.token_mismatches",
+          "severity": "warning",
+          "message": "12 request(s) where the client-side token count disagrees with the server-reported completion_tokens",
+          "report": "summary_lifecycle_metrics.json"
+        }
+      ],
+      "errors": []
+    },
+    "stage_0_lifecycle_metrics.json": {
+      "warnings": [
+        {
+          "check": "per_stage.distributions",
+          "severity": "warning",
+          "message": "load_summary.schedule_delay: negative minimum -0.0010139642431568063",
+          "report": "stage_0_lifecycle_metrics.json"
+        },
+        {
+          "check": "per_stage.token_mismatches",
+          "severity": "warning",
+          "message": "12 request(s) where the client-side token count disagrees with the server-reported completion_tokens",
+          "report": "stage_0_lifecycle_metrics.json"
+        }
+      ],
+      "errors": []
+    },
+    "per_request_lifecycle_metrics.json": {
+      "warnings": [
+        {
+          "check": "per_request.token_agreement",
+          "severity": "warning",
+          "message": "7 record(s) have client output_tokens diverging from server completion_tokens by more than 25% (reasoning-channel tokens can account for some divergence) (record indices: 16, 18, 74, 106, 140, \u2026)",
+          "report": "per_request_lifecycle_metrics.json"
+        }
+      ],
+      "errors": []
+    },
+    "inference-perf.partial.stage_0.yaml": {
+      "warnings": [],
+      "errors": []
+    }
+  }
+}

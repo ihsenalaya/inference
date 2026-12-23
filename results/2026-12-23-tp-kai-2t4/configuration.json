@@ -1,0 +1,92 @@
+{
+  "utc": "2026-12-23T16:20:05+00:00",
+  "nodes": [
+    {
+      "node": "aks-gpu-76018897-vmss000002",
+      "capacity": "1",
+      "sku": "Standard_NC4as_T4_v3"
+    },
+    {
+      "node": "aks-gpu-76018897-vmss000003",
+      "capacity": "1",
+      "sku": "Standard_NC4as_T4_v3"
+    }
+  ],
+  "kai": [
+    {
+      "pod": "admission-75ddd6786b-pc2qw",
+      "node": "aks-gpu-76018897-vmss000002",
+      "scheduler": "default-scheduler",
+      "gpu_requested": 0,
+      "ready": true,
+      "phase": "Running"
+    },
+    {
+      "pod": "binder-5f85b94dbc-2kjxq",
+      "node": "aks-gpu-76018897-vmss000003",
+      "scheduler": "default-scheduler",
+      "gpu_requested": 0,
+      "ready": true,
+      "phase": "Running"
+    },
+    {
+      "pod": "kai-operator-fc67d65cb-svtzv",
+      "node": "aks-gpu-76018897-vmss000003",
+      "scheduler": "default-scheduler",
+      "gpu_requested": 0,
+      "ready": true,
+      "phase": "Running"
+    },
+    {
+      "pod": "kai-scheduler-default-55d88fdbc9-rs5tr",
+      "node": "aks-gpu-76018897-vmss000003",
+      "scheduler": "default-scheduler",
+      "gpu_requested": 0,
+      "ready": true,
+      "phase": "Running"
+    },
+    {
+      "pod": "pod-grouper-b999f5d8-9r7b8",
+      "node": "aks-gpu-76018897-vmss000002",
+      "scheduler": "default-scheduler",
+      "gpu_requested": 0,
+      "ready": true,
+      "phase": "Running"
+    },
+    {
+      "pod": "podgroup-controller-5ff4ddd7df-tm9nb",
+      "node": "aks-gpu-76018897-vmss000002",
+      "scheduler": "default-scheduler",
+      "gpu_requested": 0,
+      "ready": true,
+      "phase": "Running"
+    },
+    {
+      "pod": "queue-controller-6dc7976667-vn2vh",
+      "node": "aks-gpu-76018897-vmss000003",
+      "scheduler": "default-scheduler",
+      "gpu_requested": 0,
+      "ready": true,
+      "phase": "Running"
+    }
+  ],
+  "qwen": [
+    {
+      "pod": "qwen-7b-awq-kserve-bc9df86bd-lc7m9",
+      "node": "aks-gpu-76018897-vmss000002",
+      "scheduler": "default-scheduler",
+      "gpu_requested": 1,
+      "ready": false,
+      "phase": "Pending"
+    }
+  ],
+  "gpuSharingMode": "Disabled",
+  "namespaceLabelSelector": {
+    "inflab-kai": "exercice"
+  },
+  "file": {
+    "limit": 1,
+    "overQuotaWeight": 1,
+    "quota": 1
+  }
+}

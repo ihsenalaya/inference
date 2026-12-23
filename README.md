@@ -1,95 +1,141 @@
-# Lab d'inférence LLM sur AKS (T4)
+# SRE de l’inférence sur AKS avec une ou deux NVIDIA T4
 
-vLLM · llm-d · KServe · Istio · LiteLLM · KEDA · Prometheus / Grafana / Alertmanager · Loki — **100 % Terraform + GitOps (Argo CD)**.
+**Le chat répond, mais certains utilisateurs attendent trop longtemps. Faut-il ajouter un GPU, changer le routage ou regarder la file d’attente ?** Ce lab vous apprend à prendre cette décision à partir de requêtes réelles, de métriques GPU et d’événements Kubernetes.
 
-Lab d'apprentissage de l'optimisation d'inférence (GPU, modèles, cluster) : reproductible, bon marché, mesurable.
-Ce n'est pas une production.
+L’**inférence** consiste à faire répondre un modèle déjà entraîné. Le rôle du **SRE** (*Site Reliability Engineering*) est ici de vérifier que le service répond à temps, d’expliquer les ralentissements et de mesurer l’effet d’un changement.
 
-**En une phrase.** Un petit cluster Azure (1 GPU T4) sur lequel on fait tourner un modèle de langage, qu'on crée et détruit par des commandes, et dont on mesure tout (vitesse, mémoire, coût) pour apprendre à l'optimiser.
+**[Commencer en 15 minutes](docs/formation/00-premiers-pas.md)** · [Formation complète](docs/formation/README.md) · [Parcours guidé](docs/PARCOURS.md) · [Glossaire](docs/sre/GLOSSAIRE.md)
 
-**Si vous débutez**, suivez le **[parcours de lecture](docs/PARCOURS.md)** (≈ 8 heures en 6 étapes : comprendre, mesurer, optimiser, raconter). En résumé : le [glossaire](docs/sre/GLOSSAIRE.md) (les 12 premiers mots), le [guide](docs/guide/README.md), puis la [formation](docs/formation/README.md).
+La formation et les TP [llm-d](docs/formation/tp-llmd-2t4.md) et [KAI Scheduler](docs/formation/tp-kai-2t4.md) se font **hors ligne**, avec les fichiers du dépôt. Azure sert à rejouer les expériences sur de vraies machines.
 
-<!-- mots: inférence, llm, token, vram, vllm, gitops -->
+## Architecture
+
+Le scénario [`baseline-7b`](gitops/scenarios/baseline-7b.yaml) exécute Qwen 2.5 7B AWQ avec vLLM sur Azure Kubernetes Service (AKS). Chaque copie du modèle, ou **réplica**, tourne dans un **pod** Kubernetes et utilise une T4 entière. Le lab démarre avec une T4 par défaut. Le schéma montre la configuration à deux cartes.
+
+[![Architecture AKS. LiteLLM transmet la requête à Istio, qui consulte llm-d et envoie la question au pod A. Le pod B reste disponible. Terraform, Argo CD et KServe déploient le service. Prometheus et Loki alimentent Grafana.](docs/architecture-aks.svg)](docs/architecture-aks.svg)
+
+**Suivez la flèche verte.** LiteLLM contrôle l’accès. La passerelle Istio demande à l’*Endpoint Picker* (EPP) de llm-d de choisir un pod en tenant compte de la charge et du texte déjà en cache. Istio envoie ensuite la question au pod A. La réponse revient par les mêmes passerelles, morceau par morceau en mode streaming.
+
+| Décision | Qui la prend ? | Quand ? |
+|---|---|---|
+| Quel pod va répondre à cette question ? | [llm-d / EPP](docs/services/llm-d-epp.md) | À chaque requête passant par Istio. |
+| Combien de copies du modèle faut-il ? | Le scénario fixe ce nombre ou confie son ajustement à [KEDA](gitops/scenarios/baseline-7b-keda.yaml). | Au déploiement, puis selon la file vLLM si KEDA est activé. Chaque copie supplémentaire a besoin d’une T4 disponible. |
+| Sur quelle machine un travail peut-il réserver un GPU ? | L’ordonnanceur Kubernetes par défaut, ou [KAI Scheduler](docs/formation/tp-kai-2t4.md) pour les deux calculs du TP. | Avant le démarrage du pod. KAI a été installé temporairement pour cet exercice. |
+
+Le **nœud système** héberge notamment le banc de charge. Sur les **nœuds GPU**, le [GPU Operator](gitops/platform/gpu-operator/values.yaml) installe le pilote NVIDIA. DCGM Exporter fournit à Prometheus les mesures des cartes, visibles dans Grafana.
+
+[Architecture détaillée](docs/ARCHITECTURE.md) · [Trajet d’une requête, ports et protocoles](docs/guide/02-architecture.md) · [Fiches des services](docs/services/00-index.md)
+
+<details>
+<summary>Quatre termes pour lire le schéma</summary>
+
+<!-- mots: llm, token, gpu, vllm -->
 > **Mots à connaître**
-> - **Inférence** : Faire répondre un modèle déjà entraîné (par opposition à l'entraîner). Ce cluster ne fait que ça.
 > - **LLM** : *Large Language Model* : un modèle qui produit du texte, un morceau (token) à la fois.
 > - **Token** : Le morceau de texte que le modèle lit et écrit (un mot courant fait environ 1 à 2 tokens). C'est l'unité de tous les calculs.
 > - **GPU / VRAM** : Le processeur de calcul (ici un NVIDIA T4) et sa mémoire (16 Go). Le modèle et le cache KV doivent y tenir.
 > - **vLLM** : Le programme qui charge le modèle sur le GPU et répond aux requêtes. Le « moteur ».
-> - **GitOps** : L'état voulu du cluster est écrit dans Git ; Argo CD le fait appliquer. On ne modifie pas le cluster à la main.
 > - Tous les mots : [glossaire](docs/sre/GLOSSAIRE.md).
 <!-- /mots -->
 
-## Architecture
+</details>
 
-```mermaid
-flowchart LR
-  C[client / banc de charge] --> L[LiteLLM<br/>clés virtuelles, budgets, quotas]
-  L --> G[Gateway Istio<br/>Gateway API, classe istio]
-  G -.->|choix du pod via ext_proc TLS| E[EPP llm-d<br/>cache de préfixes, file, charge]
-  G --> V1[pod vLLM<br/>1 x T4]
-  G --> V2[pod vLLM<br/>2e T4 optionnel]
-  subgraph GitOps
-    A[Argo CD] -.-> L
-    A -.-> G
-    A -.-> K[KServe LLMInferenceService]
-  end
-  K -.-> E
-  K -.->|si autoscaling activé| KEDA
-  KEDA -.->|lit la file vLLM| P
-  P[(Prometheus)] --- V1 & E & G & L
-  P --> GR[Grafana] --- LK[(Loki + Alloy)]
-  P --> AM[Alertmanager]
-  T[Terraform] --> AKS[AKS Free<br/>pool système D4as_v7 + pool T4]
-  T --> A
-```
+## Deux TP sur les mesures du 23 décembre 2026
 
-Détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). **Documentation technique complète (inférence, architecture, sécurité, observabilité, GPU, une fiche par service) : [docs/guide/](docs/guide/README.md) et [docs/services/](docs/services/00-index.md).** **Santé et efficacité du GPU (signaux, KPI, dashboards, arbres de décision, séance de mesures) : [docs/gpu/](docs/gpu/README.md).** **Formation avec les vrais chiffres du cluster (mesure, classes de charge, SLO, burn rate, lire un GPU, démarrage à froid) : [docs/formation/](docs/formation/README.md) ; campagne SRE : [docs/sre/](docs/sre/SEANCES.md).** Décisions et écarts avec le prompt d'origine : [docs/DECISIONS.md](docs/DECISIONS.md).
+### 1. Le chat commence-t-il plus vite avec llm-d ? · 20 min
 
-## Démarrage en cinq commandes
+Le [banc de charge](gitops/bench/profiles/shared-prefix.yaml) a envoyé 240 requêtes en 120 secondes par trajet, avec quatre consignes communes. Le **TTFT** mesure le délai avant le premier morceau de réponse. Le **p95** indique le délai sous lequel se situent environ 95 % des observations.
 
-Pour rejouer les essais sur AKS, consultez la [préparation sous Bash](docs/RUNBOOK.md#préparation). `up` crée des ressources facturées et `down` détruit le lab. Pour étudier les [mesures archivées](docs/reference/README.md), il suffit de lire les fichiers du dépôt.
+| Mesure | Istio et llm-d · `gateway` | Service vLLM · `direct` |
+|---|---:|---:|
+| Réponses réussies | 240 / 240 | 240 / 240 |
+| TTFT médian | 126 ms | 233 ms |
+| TTFT p95 | 1 929 ms | 816 ms |
+| Réponses servies par les pods A et B | 118 et 122 | 123 et 117 |
+| Part des tokens retrouvés en cache | 94,54 % | 90,87 % |
+
+**Avec la passerelle, le premier token arrive 107 ms plus tôt à la médiane et 1 113 ms plus tard au p95.** Les 19 réponses de plus de 10 secondes correspondent toutes à des requêtes envoyées dans les 20 premières secondes de cet essai.
+
+Chaque trajet a été testé une fois, la passerelle en premier. Les deux essais contournent LiteLLM. Le passage en accès direct retire à la fois Istio et llm-d. On ne peut donc pas attribuer l’écart à llm-d seul.
+
+[Faire le TP llm-d](docs/formation/tp-llmd-2t4.md) · [Vérifier les compteurs](results/2026-12-23-tp-llmd-2t4/) · [Comparer les trois chemins de test](docs/ARCHITECTURE.md#trois-chemins-de-test)
+
+### 2. Pourquoi un calcul attend-il alors que le cluster a deux T4 ? · 10 min
+
+Pendant cet exercice, Qwen réservait la première T4. Sur la seconde, deux calculs CUDA demandaient chacun un GPU entier. La file `inflab-batch` de **KAI Scheduler 0.19.3** autorisait un seul GPU. KAI a signalé `OverLimit` pour le calcul B.
+
+[![Chronologie du TP KAI. Le calcul A se termine à 53 secondes. Le calcul B, créé à 7 secondes, attend 49 secondes puis s’exécute de 56 à 63 secondes.](docs/formation/kai-chronologie.svg)](docs/formation/kai-chronologie.svg)
+
+B a passé **49 secondes à attendre une machine** et **7 secondes à exécuter son conteneur**. Il a démarré automatiquement trois secondes après la fin de A. Les deux calculs ont réussi sur la même T4.
+
+Le test portait sur KAI Scheduler autonome. La plateforme complète NVIDIA Run:ai n’a pas été installée. Après le TP, KAI a été retiré et les deux copies de Qwen rétablies. Les [21 applications Argo CD et les 9 contrôles du lab](results/2026-12-23-tp-kai-2t4/restauration.json) ont été vérifiés avant [l’arrêt du cluster](results/2026-12-23-tp-kai-2t4/arret-azure.json).
+
+[Faire le TP KAI](docs/formation/tp-kai-2t4.md) · [Lire les événements Kubernetes](results/2026-12-23-tp-kai-2t4/evenements.json) · [Voir la configuration et le test CUDA](tests/kai/)
+
+## Utiliser le lab
+
+### Refaire les calculs sans Azure
+
+Depuis la racine du dépôt, avec Python 3.10 ou plus récent, cette commande recalcule les délais, la répartition des requêtes et la réutilisation du cache. Elle signale aussi les écarts entre les décomptes de tokens du client et du serveur.
 
 ```bash
-test -f .env || cp .env.example .env  # renseigner AZ_SUBSCRIPTION_ID avant de continuer
-./lab.sh preflight              # outils, session az, quota T4, SKU, providers
-./lab.sh up                     # terraform apply + Argo CD + attente de convergence + smoke
-./lab.sh bench smoke            # puis sweep, steady, shared-prefix, multi-turn, long-prompt, burst
-./lab.sh down                   # après collecte des résultats, confirmer la destruction
+python3 results/2026-12-23-tp-llmd-2t4/verifier.py
 ```
 
-Autres commandes : `status`, `ui` (port-forwards Grafana/Prometheus/Alertmanager/Argo CD/LiteLLM), `scenario <nom>`,
-`gpu-scale <0-2>`, `stop` / `start`, `cost`, `versions`, `idle` et `snapshot-metrics` (ces deux dernières commandes restent à tester sur cluster).
-Pour [kind sans GPU](docs/RUNBOOK.md#tests), définissez `KIND_DISABLE` même si sa valeur est vide.
-Pour [mesurer par classe](docs/RUNBOOK.md#mesurer), ouvrez le tunnel Prometheus sur le port local 19090 avant de lancer `tests/classes.sh`.
+### Démarrer une séance sur Azure
 
-## Coûts (eastus, Linux, pay-as-you-go, Azure Retail Prices du 16/11/2026)
+Utilisez Bash sous Linux ou WSL. Suivez la [préparation](docs/RUNBOOK.md#préparation) et vérifiez l’abonnement actif. **La création et la reprise lancent des machines facturées.**
 
-| Poste | Prix |
+Pour une première création, copiez [`.env.example`](.env.example) dans `.env` s’il est absent. Renseignez `AZ_SUBSCRIPTION_ID` et vérifiez le dépôt Git distant et la branche. La commande `up` applique la configuration Terraform sans demander de confirmation.
+
+| Situation | Commande |
 |---|---|
-| `Standard_NC4as_T4_v3` (1 GPU T4, 4 vCPU, 28 Gio) | 0,526 $/h |
-| `Standard_D4as_v7` (pool système, 4 vCPU, 16 Gio) | 0,182 $/h |
-| AKS tier Free, disque OS T4 éphémère, ~1 IP publique | ~0 |
-| **1 T4 + système** | **0,708 $/h (≈ 17 $/jour)** |
-| 2 T4 + système | 1,234 $/h (≈ 29,6 $/jour) |
+| Le cluster existe et il est arrêté | `bash lab.sh start` ou `GPU_NODES=2 bash lab.sh start` pour attendre les deux T4 d’un cluster déjà configuré ainsi. |
+| Première création avec une T4 | Lancez `bash lab.sh preflight` puis `bash lab.sh up`. |
+| Première création avec deux T4 | Utilisez `GPU_NODES=2 bash lab.sh preflight` puis `GPU_NODES=2 bash lab.sh up`. Le quota requis est de 8 vCPU de la famille T4. |
 
-Lors des essais, l'abonnement disposait de 8 vCPU T4 (2 nœuds) en `eastus` uniquement et de 3 vCPU Spot, insuffisants pour un T4.
-Pour réduire le coût, utilisez `./lab.sh stop`, `./lab.sh gpu-scale 0` ou `./lab.sh down`.
-Par défaut, [LabGPUIdleCost](docs/runbooks/LabGPUIdleCost.md) se déclenche si l'utilisation moyenne du GPU sur 30 min reste inférieure à 1 % pendant 30 min. Après une charge soutenue, l'attente peut donc approcher une heure. L'alerte ne commande aucun arrêt.
+Une fois les pods prêts, vérifiez l’état du service et lancez une courte charge via LiteLLM.
 
-## Structure
-
-```
-lab.sh                  pilotage (kind et AKS)
-infra/terraform/        AKS, pool GPU, Argo CD, secrets, application racine
-gitops/root/            une Application par composant et versions des charts amont dans versions.yaml
-gitops/platform|observability|gateway|serving|bench   composants
-gitops/scenarios/       un fichier par scénario ; gitops/active-<env>.yaml = scénario actif (Git)
-tests/                  static.sh (validations gratuites), promtool, scripts de mesure (classes, goodput, bruit, démarrage à froid), générateurs de docs
-results/                mesures des bancs de charge et captures GPU (les fichiers .log restent locaux)
-docs/                   guide/ (comprendre), formation/ (apprendre avec les chiffres), services/ (une fiche par composant), sre/ (SLO, séances, glossaire),
-                        ARCHITECTURE, DECISIONS, RUNBOOK, METRIQUES, BASELINE, reference/, runbooks/
+```bash
+bash lab.sh status
+bash lab.sh bench smoke
 ```
 
-Terraform génère les secrets AKS du lab et conserve son état local hors de Git. Les exceptions historiques du scan sont décrites dans [D-47](docs/DECISIONS.md).
-Par défaut, le cluster appartient à `inflab-rg` et ses nœuds à `inflab-aks-nodes`. Le budget Terraform cible le premier groupe. Le lab n'utilise aucun snapshot Azure.
+**En fin de séance**, y compris après un échec du test, arrêtez le cluster. La commande affiche `Stopped` une fois l’arrêt terminé.
+
+```bash
+bash lab.sh stop
+```
+
+- `bash lab.sh ui` ouvre les tunnels locaux pour Grafana, Prometheus, Alertmanager, Argo CD et LiteLLM. [Accès aux interfaces](docs/RUNBOOK.md#accès)
+- `bash lab.sh gpu-scale 2` modifie la capacité via Terraform. `gpu-scale 0` laisse le nœud système en marche.
+- `bash lab.sh scenario <nom>` modifie le scénario actif, puis tente un commit et un push. [Changer de scénario](docs/RUNBOOK.md#changer-de-scénario)
+- `bash lab.sh down` **détruit le lab** après confirmation. Réservez cette commande à la suppression définitive des ressources.
+
+[Tests locaux avec kind](docs/RUNBOOK.md#tests) · [Mesures par classe de charge](docs/RUNBOOK.md#mesurer) · [Diagnostic rapide](docs/RUNBOOK.md#diagnostic-rapide)
+
+### Coûts de calcul
+
+Estimations reprises des valeurs par défaut de [`lab.sh`](lab.sh) pour Linux en `eastus`, hors disques, IP et réseau. Utilisez `bash lab.sh cost` ou `GPU_NODES=2 bash lab.sh cost` pour vérifier le calcul avant la séance.
+
+| Configuration | Calcul par heure |
+|---|---:|
+| Nœud système `Standard_D4as_v7` | 0,182 USD |
+| Une T4 `Standard_NC4as_T4_v3` | 0,526 USD |
+| Système et une T4 | **0,708 USD** |
+| Système et deux T4 | **1,234 USD** |
+
+L’[arrêt AKS](https://learn.microsoft.com/fr-fr/azure/aks/start-stop-cluster) libère le calcul. Les [disques persistants](https://azure.microsoft.com/fr-fr/pricing/details/managed-disks/) et l’[IP publique statique](https://azure.microsoft.com/fr-fr/pricing/details/ip-addresses/) peuvent rester facturés. L’alerte [LabGPUIdleCost](docs/runbooks/LabGPUIdleCost.md) signale l’inactivité. Elle ne déclenche aucun arrêt automatique.
+
+## Se repérer dans le dépôt
+
+| Pour… | Ouvrir |
+|---|---|
+| Apprendre à diagnostiquer un incident | [Formation](docs/formation/README.md) · [Guide SRE](docs/sre/README.md) · [Procédures d’alerte](docs/runbooks/) |
+| Comprendre le modèle et les GPU | [Guide d’inférence](docs/guide/README.md) · [Santé et efficacité des GPU](docs/gpu/README.md) |
+| Déployer AKS et initialiser Argo CD | [Terraform](infra/terraform/) · [Script de pilotage](lab.sh) · [Guide d’exploitation](docs/RUNBOOK.md) |
+| Voir ce qu’Argo CD applique | [Applications et versions](gitops/root/) · [Scénarios](gitops/scenarios/) · [Scénario Azure actif](gitops/active-azure.yaml) |
+| Reproduire et interpréter une mesure | [Profils de charge](gitops/bench/profiles/) · [Scripts](tests/) · [Résultats](results/) · [Mode d’emploi des archives](docs/reference/README.md) |
+| Comprendre les choix techniques | [Décisions](docs/DECISIONS.md) · [Mesures de référence](docs/BASELINE.md) · [Catalogue des métriques](docs/METRIQUES.md) |
+
+Terraform conserve son état local hors de Git. Les secrets générés pour le lab y figurent. Par défaut, le budget Terraform surveille `inflab-rg`, tandis que les machines résident dans `inflab-aks-nodes`. Gardez cette différence de périmètre en tête pour le suivi des coûts.

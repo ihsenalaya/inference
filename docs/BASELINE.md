@@ -202,12 +202,12 @@ Argo CD déploie [KEDA](services/keda.md). KServe crée le `ScaledObject` et KED
 
 | EPP | TTFT p50 | TTFT p95 | hit cache de préfixes (pod A / pod B) | requêtes servies A / B |
 |---|---|---|---|---|
-| profil par défaut (affinité de préfixes + `token-load-scorer`) | 0,137 s | 0,311 s | 97,9 % / 98,1 % | 277 / 299 |
+| profil par défaut de novembre | 0,137 s | 0,311 s | 97,9 % / 98,1 % | 277 / 299 |
 | charge seule (`token-load-scorer`) | 0,142 s | 0,322 s | 96,4 % / 95,4 % | 304 / 311 |
 
 Avec quatre préfixes qui tiennent en cache sur les deux pods, la médiane de TTFT diffère de 5 ms. Le taux de succès du cache augmente de 1,5 point sur le pod A et de 2,7 points sur le pod B. Une seule paire d'essais ne permet pas de confirmer un gain de latence.
-Les scorers `prefix-cache-scorer` / `load-aware-scorer` du prompt n'existent plus dans llm-d router v0.10 (D-09, D-26). Pour que l'écart devienne visible :
-beaucoup plus de groupes de préfixes (> capacité du cache KV d'un pod) et/ou des préfixes plus longs.
+
+Le [relevé du 23 décembre](../results/2026-12-23-tp-llmd-2t4/configuration.json) montre que llm-d v0.10.0 a utilisé `prefix-cache-scorer` alors que le modèle de configuration KServe ne le mentionnait pas. Les arguments du routeur de novembre restent à confirmer. Pour tester l’effet du cache, on pourrait augmenter le nombre de préfixes jusqu’à dépasser la capacité d’un pod, en conservant les mêmes autres critères de routage.
 
 ## 9. Anomalies et pistes d'optimisation observées (classées par gain potentiel ; état du 16/11, les points appliqués depuis sont signalés)
 

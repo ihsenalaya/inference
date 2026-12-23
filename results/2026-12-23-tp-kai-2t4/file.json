@@ -1,0 +1,82 @@
+{
+  "plafond_gpu": 1,
+  "observation": {
+    "calcul-a": {
+      "phase": "Running",
+      "noeud": "aks-gpu-76018897-vmss000003",
+      "ordonnanceur": "kai-scheduler",
+      "file": "inflab-batch",
+      "motif": null,
+      "cree": "2026-12-23T16:20:17Z",
+      "place": "2026-12-23T16:20:19Z"
+    },
+    "calcul-b": {
+      "phase": "Pending",
+      "noeud": null,
+      "ordonnanceur": "kai-scheduler",
+      "file": "inflab-batch",
+      "motif": "Unschedulable",
+      "cree": "2026-12-23T16:20:24Z",
+      "place": null
+    },
+    "utc": "2026-12-23T16:20:33+00:00",
+    "groupes": [
+      {
+        "nom": "pg-calcul-a-0a3e399a-7c30-4bb4-96fd-e69c4d7115c9",
+        "file": "inflab-batch",
+        "conditions": []
+      },
+      {
+        "nom": "pg-calcul-b-7d659627-fea5-49df-9f19-2cb00063b20c",
+        "file": "inflab-batch",
+        "conditions": []
+      }
+    ],
+    "ressources": {
+      "requested": {
+        "cpu": "500m",
+        "memory": "2Gi",
+        "nvidia.com/gpu": "2"
+      },
+      "allocated": {
+        "cpu": "250m",
+        "memory": "1Gi",
+        "nvidia.com/gpu": "1"
+      }
+    }
+  },
+  "calcul-a": {
+    "phase": "Succeeded",
+    "noeud": "aks-gpu-76018897-vmss000003",
+    "ordonnanceur": "kai-scheduler",
+    "file": "inflab-batch",
+    "motif": null,
+    "cree": "2026-12-23T16:20:17Z",
+    "place": "2026-12-23T16:20:19Z",
+    "debut": "2026-12-23T16:20:19Z",
+    "fin": "2026-12-23T16:21:10Z",
+    "code": 0,
+    "cuda": {
+      "gpu": "Tesla T4",
+      "produits": 164,
+      "valeur": 1024.0
+    }
+  },
+  "calcul-b": {
+    "phase": "Succeeded",
+    "noeud": "aks-gpu-76018897-vmss000003",
+    "ordonnanceur": "kai-scheduler",
+    "file": "inflab-batch",
+    "motif": null,
+    "cree": "2026-12-23T16:20:24Z",
+    "place": "2026-12-23T16:21:13Z",
+    "debut": "2026-12-23T16:21:13Z",
+    "fin": "2026-12-23T16:21:20Z",
+    "code": 0,
+    "cuda": {
+      "gpu": "Tesla T4",
+      "produits": 20,
+      "valeur": 1024.0
+    }
+  }
+}

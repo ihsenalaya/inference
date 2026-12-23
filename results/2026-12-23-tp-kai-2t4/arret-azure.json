@@ -1,0 +1,36 @@
+{
+  "utc": "2026-12-23T16:27:44Z",
+  "aks": {
+    "pools": [
+      {
+        "desired": 1,
+        "name": "system",
+        "phase": "Succeeded",
+        "sku": "Standard_D4as_v7"
+      },
+      {
+        "desired": 0,
+        "name": "gpu",
+        "phase": "Succeeded",
+        "sku": "Standard_NC4as_T4_v3"
+      }
+    ],
+    "power": "Stopped",
+    "region": "eastus",
+    "status": "Succeeded"
+  },
+  "vmss": [
+    {
+      "sku": "Standard_NC4as_T4_v3",
+      "capacity": 0,
+      "phase": "Succeeded",
+      "instances": 0
+    },
+    {
+      "sku": "Standard_D4as_v7",
+      "capacity": 0,
+      "phase": "Succeeded",
+      "instances": 0
+    }
+  ]
+}

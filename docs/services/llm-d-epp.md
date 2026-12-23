@@ -33,10 +33,22 @@ Envoy (Gateway) l'appelle en **ext_proc** (le mécanisme qui lui délègue la d�
 Ports (observé) : `9002` gRPC ext_proc, `9003` santé gRPC, `9090` métriques, `5557` zmq (ZeroMQ, une bibliothèque de messagerie interne ; usage exact non vérifié). Arguments : `--pool-name <nom>-inference-pool --pool-namespace inference --grpc-port 9002 --grpc-health-port 9003 --zap-encoder json`.
 Ressources : le preset demandait 1 CPU / 2 Gi (limite 6 CPU / 16 Gi) ; nous les surchargeons à **100 m / 256 Mi (limite 1 Gio)** (`scheduler.resources`) pour tenir sur le nœud système.
 
-Configuration de routage = `EndpointPickerConfig` (preset `kserve-config-llm-scheduler-eppconfig-default`, observé) :
-- plugins : `approx-prefix-cache-producer`, `inflight-load-producer`, `prefix-cache-affinity-filter`, `token-load-scorer` ;
-- profil `default` : `prefix-cache-affinity-filter` (filtre : privilégie les pods qui ont déjà le préfixe) puis `token-load-scorer` (score : évite les pods chargés en tokens).
-- Variante d'expérience `epp.loadOnly` (`gitops/serving/chart`) : profil sans filtre d'affinité (charge seule), utilisée pour mesurer l'apport du cache de préfixes.
+### Comment savoir ce que le routeur utilise ?
+
+Le 23 décembre 2026, sur AKS, **le modèle de configuration fourni par KServe et le profil reçu par le routeur étaient différents**. Les deux portent le nom `default`. Dans [le relevé du lab](../../results/2026-12-23-tp-llmd-2t4/configuration.json), comparez `kserve_preset.plugins` et les lignes `profile_lines` du pod `router-scheduler`.
+
+Le modèle KServe `kserve-config-llm-scheduler-eppconfig-default` déclare un filtre d’affinité de préfixes et `token-load-scorer`. Le pod llm-d v0.10.0, lui, a reçu les quatre critères suivants dans son argument `--config-text`. Leurs noms figurent aussi dans son journal de démarrage.
+
+| Critère | Ce que le routeur prend en compte | Poids |
+|---|---|---:|
+| `queue-scorer` | La file d’attente | 2 |
+| `kv-cache-utilization-scorer` | La part du cache KV déjà utilisée | 2 |
+| `prefix-cache-scorer` | La possibilité de réutiliser le début de la requête | 3 |
+| `no-hit-lru-scorer` | L’ancienneté de la dernière utilisation si le préfixe est inconnu | 2 |
+
+`max-score-picker` sélectionne un pod ayant la meilleure note. Un poids de 3 donne plus d’importance à un critère à score égal. Il ne fixe aucun pourcentage de trafic.
+
+Le [TP sur deux T4](../formation/tp-llmd-2t4.md) compare ce trajet à un accès direct qui contourne le routeur. La variante [`epp.loadOnly`](../../gitops/serving/chart/templates/llmisvc.yaml) garde le routeur et lui demande de choisir selon la charge en tokens. C’est une autre expérience.
 
 Le pool observé déclare `failureMode: FailOpen`. Ce mode prévoit que la Gateway puisse continuer à acheminer des requêtes en cas d'indisponibilité de l'EPP. Le comportement effectif reste à tester sur ce lab.
 

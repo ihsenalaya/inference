@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="812" viewBox="0 0 1080 812" role="img" aria-labelledby="titre description" lang="fr">
+  <title id="titre">Architecture du lab d’inférence sur AKS avec deux T4</title>
+  <desc id="description">Le client passe par LiteLLM puis la passerelle Istio. LiteLLM utilise PostgreSQL. Istio consulte llm-d et envoie la requête à une seule des deux copies de Qwen. Terraform initialise AKS et Argo CD. Argo CD applique les déclarations de Git, KServe gère le service et KEDA peut adapter le nombre de copies. Prometheus reçoit les métriques et transmet les alertes à Alertmanager. Alloy collecte les journaux pour Loki. Grafana affiche les mesures et journaux.</desc>
+  <defs>
+    <style>
+      text { font-family: Arial, "Liberation Sans", sans-serif; fill: #102c43; }
+      .section { font-size: 25px; font-weight: 700; }
+      .num { font-size: 17px; font-weight: 700; text-anchor: middle; fill: #fff; }
+      .label { font-size: 22px; font-weight: 700; }
+      .body { font-size: 18px; fill: #3c5267; }
+      .key { font-size: 17px; fill: #344f63; }
+      .tag { font-size: 16px; font-weight: 700; letter-spacing: 1.4px; }
+      .center { text-anchor: middle; }
+      .flow { fill: none; stroke: #087c70; stroke-width: 4; marker-end: url(#teal); }
+      .ask { fill: none; stroke: #5a55a0; stroke-width: 2.8; stroke-dasharray: 6 5; marker-start: url(#purple); marker-end: url(#purple); }
+      .deploy { fill: none; stroke: #415f9d; stroke-width: 3; marker-end: url(#blue); }
+      .data { fill: none; stroke: #a55918; stroke-width: 3; stroke-linejoin: round; marker-end: url(#gold); }
+      .main { fill: #fff; stroke: #81bdb5; stroke-width: 1.8; }
+      .aux { fill: #f4f3fc; stroke: #c9c4e7; stroke-width: 1.5; }
+      .control { fill: #fff; stroke: #b7c8e0; stroke-width: 1.5; }
+      .monitor { fill: #fff; stroke: #e2c6a9; stroke-width: 1.5; }
+    </style>
+    <marker id="teal" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="10" refY="6" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 12 6 0 12Z" fill="#087c70"/></marker>
+    <marker id="purple" viewBox="0 0 10 10" markerWidth="10" markerHeight="10" refX="9" refY="5" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#5a55a0"/></marker>
+    <marker id="blue" viewBox="0 0 11 11" markerWidth="11" markerHeight="11" refX="9" refY="5.5" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 11 5.5 0 11Z" fill="#415f9d"/></marker>
+    <marker id="gold" viewBox="0 0 11 11" markerWidth="11" markerHeight="11" refX="9" refY="5.5" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 11 5.5 0 11Z" fill="#a55918"/></marker>
+    <marker id="gray" viewBox="0 0 11 11" markerWidth="11" markerHeight="11" refX="9" refY="5.5" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 11 5.5 0 11Z" fill="#8397a7"/></marker>
+    <g id="puce" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <rect x="5" y="5" width="32" height="32" rx="5"/>
+      <rect x="13" y="13" width="16" height="16" rx="2"/>
+      <path d="M13 1v4m8-4v4m8-4v4M13 37v4m8-4v4m8-4v4M1 13h4m-4 8h4m-4 8h4m32-16h4m-4 8h4m-4 8h4"/>
+    </g>
+  </defs>
+  <rect x="1" y="1" width="1078" height="810" rx="20" fill="#fff" stroke="#cdd9e1" stroke-width="2"/>
+
+  <!-- Le trait vert suit une seule requête, ici vers le réplica A. -->
+  <g>
+    <rect x="28" y="25" width="42" height="32" rx="8" fill="#087c70"/>
+    <text class="num" x="49" y="47">01</text>
+    <text class="section" x="85" y="49">Trajet d’une requête</text>
+    <path d="M568 41h43" class="flow"/>
+    <text x="624" y="47" class="key">Requête de l’exemple</text>
+    <path d="M825 41h44" class="ask"/>
+    <text x="883" y="47" class="key">Consultation</text>
+
+    <path class="flow" d="M199 162H240"/>
+    <path class="flow" d="M446 162H487"/>
+    <path d="M755 162V264Q755 274 765 274H790" stroke="#8397a7" stroke-width="2.5" fill="none" marker-end="url(#gray)"/>
+    <path class="flow" d="M718 162H745Q755 162 755 152V143Q755 133 765 133H790"/>
+    <circle cx="755" cy="162" r="5" fill="#087c70"/>
+    <path d="M345 219V260" class="ask"/>
+    <path d="M604 219V260" class="ask"/>
+
+    <rect x="28" y="108" width="171" height="108" rx="13" fill="#112f46"/>
+    <g fill="none" stroke="#82e2d4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M102 123h23q5 0 5 5v11q0 5-5 5h-10l-8 6v-6h-5q-5 0-5-5v-11q0-5 5-5Z"/>
+      <path d="M105 131h17m-17 6h11"/>
+    </g>
+    <text class="label center" x="113.5" y="175" style="fill:#fff">Client</text>
+    <text class="body center" x="113.5" y="199" style="fill:#c4e8ec">ou banc de test</text>
+
+    <rect class="main" x="244" y="108" width="202" height="108" rx="13"/>
+    <text class="label center" x="345" y="147">LiteLLM</text>
+    <text class="body center" x="345" y="173">Vérifie les clés</text>
+    <text class="body center" x="345" y="195">et les quotas</text>
+    <rect class="aux" x="244" y="264" width="202" height="74" rx="12"/>
+    <text class="label center" x="345" y="294">PostgreSQL</text>
+    <text class="body center" x="345" y="320">Clés et dépenses</text>
+
+    <rect class="main" x="491" y="108" width="227" height="108" rx="13"/>
+    <text class="label center" x="604.5" y="147">Gateway Istio</text>
+    <text class="body center" x="604.5" y="173">Envoy envoie la</text>
+    <text class="body center" x="604.5" y="195">requête au pod choisi</text>
+    <rect class="aux" x="491" y="264" width="227" height="74" rx="12"/>
+    <text class="label center" x="604.5" y="294">llm-d · EPP</text>
+    <text class="body center" x="604.5" y="320">Choisit le pod</text>
+
+    <rect x="794" y="82" width="258" height="107" rx="13" fill="#e1f6ef" stroke="#087c70" stroke-width="2"/>
+    <use href="#puce" x="812" y="115" color="#087c70"/>
+    <text x="872" y="110" class="tag" style="fill:#076a60">POD A · T4</text>
+    <text x="872" y="139" class="label">vLLM</text>
+    <text x="872" y="164" class="body">Qwen 7B AWQ</text>
+    <rect x="794" y="221" width="258" height="107" rx="13" fill="#f3f6f9" stroke="#bdcbd6" stroke-width="1.5"/>
+    <use href="#puce" x="812" y="254" color="#60798b"/>
+    <text x="872" y="249" class="tag" style="fill:#48657c">POD B · T4</text>
+    <text x="872" y="278" class="label">vLLM</text>
+    <text x="872" y="303" class="body">Qwen 7B AWQ</text>
+  </g>
+
+  <!-- La boucle de capacité est optionnelle et ne fait pas partie du trajet HTTP. -->
+  <g>
+    <path d="M2 362H1078V564H2Z" fill="#f0f5fc"/>
+    <rect x="28" y="384" width="42" height="32" rx="8" fill="#415f9d"/>
+    <text class="num" x="49" y="406">02</text>
+    <text class="section" x="85" y="408">Déploiement et capacité</text>
+    <path class="deploy" d="M238 487H269"/>
+    <path class="deploy" d="M484 487H515"/>
+    <rect class="control" x="28" y="435" width="210" height="105" rx="12"/>
+    <text x="133" y="466" class="label center">Terraform</text>
+    <text x="133" y="493" class="body center">Crée AKS et installe</text>
+    <text x="133" y="516" class="body center">Argo CD</text>
+    <rect class="control" x="274" y="435" width="210" height="105" rx="12"/>
+    <text x="379" y="466" class="label center">Argo CD</text>
+    <text x="379" y="493" class="body center">Applique le scénario</text>
+    <text x="379" y="516" class="body center">décrit dans Git</text>
+    <rect class="control" x="520" y="435" width="220" height="105" rx="12"/>
+    <text x="630" y="466" class="label center">KServe</text>
+    <text x="630" y="493" class="body center">Gère les pods vLLM,</text>
+    <text x="630" y="516" class="body center">les routes et l’EPP</text>
+    <rect x="776" y="435" width="276" height="105" rx="12" fill="#f9fbff" stroke="#788fbb" stroke-dasharray="6 4" stroke-width="1.8"/>
+    <text x="914" y="466" class="label center" style="fill:#35548c">KEDA · en option</text>
+    <text x="914" y="493" class="body center">Adapte le nombre de pods</text>
+    <text x="914" y="516" class="body center">selon la file vLLM</text>
+  </g>
+
+  <!-- Les flèches indiquent la circulation des données observées. -->
+  <g>
+    <rect x="28" y="586" width="42" height="32" rx="8" fill="#a55918"/>
+    <text class="num" x="49" y="608">03</text>
+    <text class="section" x="85" y="610">Mesures, journaux et alertes</text>
+    <path class="data" d="M304 664H364"/>
+    <path class="data" d="M304 753H364"/>
+    <path class="data" d="M622 664H742"/>
+    <path class="data" d="M622 753H742"/>
+    <path class="data" d="M679 664V726Q679 736 689 736H742"/>
+    <circle cx="679" cy="664" r="4.5" fill="#a55918"/>
+    <rect class="monitor" x="28" y="631" width="276" height="67" rx="11"/>
+    <text class="label center" x="166" y="658">Services et GPU</text>
+    <text class="body center" x="166" y="683">vLLM, llm-d, DCGM…</text>
+    <rect class="monitor" x="28" y="720" width="276" height="67" rx="11"/>
+    <text class="label center" x="166" y="747">Alloy</text>
+    <text class="body center" x="166" y="772">Journaux et événements</text>
+    <rect x="368" y="631" width="254" height="67" rx="11" fill="#fff3e3" stroke="#e2c6a9" stroke-width="1.5"/>
+    <text class="label center" x="495" y="658">Prometheus</text>
+    <text class="body center" x="495" y="683">Métriques et règles</text>
+    <rect x="368" y="720" width="254" height="67" rx="11" fill="#fff3e3" stroke="#e2c6a9" stroke-width="1.5"/>
+    <text class="label center" x="495" y="747">Loki</text>
+    <text class="body center" x="495" y="772">Stockage des journaux</text>
+    <rect class="monitor" x="746" y="631" width="306" height="67" rx="11"/>
+    <text class="label center" x="899" y="658">Alertmanager</text>
+    <text class="body center" x="899" y="683">Envoie les notifications</text>
+    <rect class="monitor" x="746" y="720" width="306" height="67" rx="11"/>
+    <text class="label center" x="899" y="747">Grafana</text>
+    <text class="body center" x="899" y="772">Affiche mesures et journaux</text>
+  </g>
+</svg>

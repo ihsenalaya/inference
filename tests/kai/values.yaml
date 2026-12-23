@@ -1,0 +1,36 @@
+# KAI Scheduler 0.19.3. Les composants peuvent utiliser le pool système
+# ou les ressources CPU libres d'un nœud GPU. Aucune fraction de GPU.
+global:
+  gpuSharingMode: Disabled
+  namespaceLabelSelector:
+    inflab-kai: exercice
+  tolerations:
+    - {key: sku, operator: Equal, value: gpu, effect: NoSchedule}
+
+# Les files sont globales. Ces noms sont propres au TP.
+defaultQueue:
+  parentName: inflab-formation
+  childName: inflab-batch
+  parentResources:
+    gpu: {quota: 1, limit: 1, overQuotaWeight: 1}
+  childResources:
+    gpu: {quota: 1, limit: 1, overQuotaWeight: 1}
+
+# Ne pas ajouter de classes de priorité génériques à tout le cluster.
+defaultPriorityClasses:
+  enabled: false
+
+# Ressources adaptées à ce test de deux tâches.
+operator: &petit
+  resources:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {memory: 512Mi}
+podgrouper: *petit
+podgroupcontroller: *petit
+queuecontroller: *petit
+admission: *petit
+binder: *petit
+scheduler:
+  resources:
+    requests: {cpu: 100m, memory: 192Mi}
+    limits: {memory: 1Gi}

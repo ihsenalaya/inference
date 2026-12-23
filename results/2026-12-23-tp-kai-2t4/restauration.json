@@ -1,0 +1,28 @@
+{
+  "utc": "2026-12-23T16:25:42+00:00",
+  "qwen": [
+    {
+      "pod": "qwen-7b-awq-kserve-bc9df86bd-87695",
+      "node": "aks-gpu-76018897-vmss000003",
+      "scheduler": "default-scheduler"
+    },
+    {
+      "pod": "qwen-7b-awq-kserve-bc9df86bd-lc7m9",
+      "node": "aks-gpu-76018897-vmss000002",
+      "scheduler": "default-scheduler"
+    }
+  ],
+  "gpuNodes": 2,
+  "argo_synced_healthy": 21,
+  "smoke": [
+    "Argo CD : toutes les applications Synced/Healthy",
+    "Gateway programmée",
+    "LLMInferenceService prêts",
+    "chaque nœud GPU annonce nvidia.com/gpu: 1",
+    "chat qwen-7b-awq (T=0)",
+    "chat qwen-7b-awq (T=0.7)",
+    "chat qwen-7b-awq (streaming)",
+    "Prometheus : aucune cible lab en échec",
+    "Prometheus : règles lab chargées et saines"
+  ]
+}

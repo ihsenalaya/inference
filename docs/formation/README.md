@@ -41,6 +41,10 @@ Comptez environ **3 h 10** avec les exercices, hors approfondissements et atelie
 | [6 · Démarrage à froid](06-demarrage-a-froid.md) | Une copie supplémentaire sera-t-elle prête pour un pic de quatre minutes ? | 20 min |
 | [7 · Santé et efficacité du GPU](07-sante-et-efficacite-du-gpu.md) | Comment interpréter un test échoué et choisir un réglage pour le chat ? | 20 min |
 
+**TP facultatif · 20 min** — [Deux T4, 480 requêtes et un routeur llm-d](tp-llmd-2t4.md). À partir des mesures Azure, vérifiez qui a reçu le trafic et si le chat a répondu à temps. L’exercice se fait hors ligne.
+
+**TP facultatif · 10 min** — [Pourquoi KAI Scheduler a-t-il fait attendre le second calcul ?](tp-kai-2t4.md) Lisez les événements du cluster et retrouvez les 49 secondes d’attente d’un calcul CUDA.
+
 ### Séance 4 · Assurer l’astreinte · 35 min
 
 Dans [le module 8 · Le chat ralentit au fil de la conversation](08-mise-en-situation.md), partez d’un signalement, classez quatre requêtes, mesurez l’impact sur 150 envois, examinez les erreurs et proposez une action réversible. Rédigez la relève avant de lire les corrections. Huit critères vous indiquent les notions à retravailler.

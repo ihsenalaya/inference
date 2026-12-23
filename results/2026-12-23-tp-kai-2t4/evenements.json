@@ -1,0 +1,44 @@
+[
+  {
+    "utc": "2026-12-23T16:20:18Z",
+    "pod": "calcul-a",
+    "reason": "Scheduled",
+    "message": "Successfully assigned pod inflab-kai/calcul-a to node aks-gpu-76018897-vmss000003 at node-pool default"
+  },
+  {
+    "utc": "2026-12-23T16:20:19Z",
+    "pod": "calcul-a",
+    "reason": "Bound",
+    "message": "Pod bound successfully to node aks-gpu-76018897-vmss000003"
+  },
+  {
+    "utc": "2026-12-23T16:20:19Z",
+    "pod": "calcul-a",
+    "reason": "Started",
+    "message": "Started container calcul"
+  },
+  {
+    "utc": "2026-12-23T16:20:49Z",
+    "pod": "calcul-b",
+    "reason": "Unschedulable",
+    "message": "OverLimit: inflab-batch quota has reached the allowable limit of GPUs. Limit is 1 GPUs, currently 1 GPUs allocated and workload requested 1 GPUs."
+  },
+  {
+    "utc": "2026-12-23T16:21:13Z",
+    "pod": "calcul-b",
+    "reason": "Scheduled",
+    "message": "Successfully assigned pod inflab-kai/calcul-b to node aks-gpu-76018897-vmss000003 at node-pool default"
+  },
+  {
+    "utc": "2026-12-23T16:21:13Z",
+    "pod": "calcul-b",
+    "reason": "Bound",
+    "message": "Pod bound successfully to node aks-gpu-76018897-vmss000003"
+  },
+  {
+    "utc": "2026-12-23T16:21:13Z",
+    "pod": "calcul-b",
+    "reason": "Started",
+    "message": "Started container calcul"
+  }
+]
