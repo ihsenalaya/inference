@@ -87,3 +87,7 @@ Cluster détruit en fin de séance ; les snapshots Azure n'ont pas été touché
 
 Séance 3 (goulot, lecture du GPU, CPU), 4 (attention, mémoire KV, concurrence, batching), 5 (quantization, taille, contexte, qualité), 6 (routage, passerelles), 7 (autoscaling, démarrage), 8 (opérations GPU), 9 (game days), 10 (capacité, coût, rapport final).
 Chacune annonce son budget d'heures GPU avant de démarrer ; l'ordre suit le plan de campagne ([ETAT-DES-LIEUX.md](ETAT-DES-LIEUX.md), section 5).
+
+## Prochaine séance : expérience V1 (préparée le 23/12/2026, non exécutée)
+
+Protocole, coût (~1,5 $) et règle de décision : [EXPERIENCE-V1.md](EXPERIENCE-V1.md). Scénario : `gitops/scenarios/attn-v0-23.yaml`.

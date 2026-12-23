@@ -1,0 +1,13 @@
+# Expérience V1 (docs/sre/EXPERIENCE-V1.md) : même modèle et mêmes réglages que baseline-7b, mais l'image vLLM v0.23.0,
+# la dernière version avant la régression « FlashInfer n'est plus disponible sur SM75 (Turing) » apparue en v0.24.0 (vllm-project/vllm#47549).
+# Une SEULE chose change par rapport à baseline-7b : la version de vLLM (donc le backend d'attention du prefill). Un seul réplica : le but est de comparer, pas de répartir.
+# Cette image n'est pas pré-tirée (le DaemonSet image-prepull ne tire que celle de la version par défaut) : compter ~3-4 min de plus au premier démarrage.
+scenario: attn-v0-23
+models:
+  - alias: qwen-7b-awq
+    name: Qwen/Qwen2.5-7B-Instruct-AWQ
+    resourceName: qwen-7b-awq
+    uri: hf://Qwen/Qwen2.5-7B-Instruct-AWQ
+    replicas: 1
+    vllm:
+      image: vllm/vllm-openai@sha256:6d8429e38e3747723ca07ee1b17972e09bb9c51c4032b266f24fb1cc3b22ed8f   # v0.23.0 (liste de manifestes, relevée le 23/12/2026)

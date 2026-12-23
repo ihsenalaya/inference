@@ -1,0 +1,17 @@
+# Alertes gitleaks connues et acceptées (une empreinte par ligne).
+# Ce sont des clés virtuelles LiteLLM de bancs d'essai, présentes dans l'historique des anciens commits
+# (avant le commit 22ab059 qui les masque). Elles ont été générées par Terraform pour des clusters
+# détruits depuis : elles ne donnent accès à rien. L'historique n'est pas réécrit.
+# Les fichiers actuels contiennent `api_key: REDACTED`. Toute AUTRE alerte doit faire échouer tests/static.sh.
+3313d384cff89f6c288fe7105dfa3d5d14f19915:results/2026-11-17-baseline-7b-long-prompt/config.yaml:generic-api-key:115
+3313d384cff89f6c288fe7105dfa3d5d14f19915:results/2026-11-17-baseline-7b-shared-prefix/config.yaml:generic-api-key:109
+3313d384cff89f6c288fe7105dfa3d5d14f19915:results/2026-11-17-baseline-7b-steady/config.yaml:generic-api-key:115
+7335fc10fbd120516dbe63c3bf14498afa41735b:results/2026-11-17-baseline-7b-sweep/config.yaml:generic-api-key:135
+9f771ac06cb8048474e88022d2e6b75fc0520e13:results/2026-11-17-small-fp16-long-prompt/config.yaml:generic-api-key:115
+9f771ac06cb8048474e88022d2e6b75fc0520e13:results/2026-11-17-small-fp16-shared-prefix/config.yaml:generic-api-key:109
+b001415208c01ccc4d987686748bcc8526d54959:results/2026-11-17-baseline-7b-smoke/config.yaml:generic-api-key:115
+c73231912df1bbfc445292289e9a9272bddadbba:results/2026-11-17-small-fp16-steady/config.yaml:generic-api-key:115
+cc075910c418a2ad1bcafa9844147cf25c94b1c4:results/2026-11-17-baseline-7b-load-only-shared-prefix-2replicas-load-only/config.yaml:generic-api-key:109
+cc075910c418a2ad1bcafa9844147cf25c94b1c4:results/2026-11-17-baseline-7b-shared-prefix-2replicas-default/config.yaml:generic-api-key:109
+d91c049ba926442f4d18d203cb060babd7c3fe51:results/2026-11-17-small-fp16-sweep/config.yaml:generic-api-key:135
+d9ef61dbcbd29eeccc6aabb6353514382c7b1388:results/2026-11-17-baseline-7b-keda-burst/config.yaml:generic-api-key:123
