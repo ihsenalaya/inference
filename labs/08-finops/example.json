@@ -1,0 +1,14 @@
+{
+  "vms": 2, "gpu_per_vm": 1, "hours": 2,
+  "on_demand_usd_h": null, "spot_usd_h": null, "lost_vm_hours": 0.25,
+  "reservation_usd_for_period": null,
+  "managed_usd_million_input": null, "managed_usd_million_output": null,
+  "prewarm_vm_minutes": 8, "avoided_late_responses": 16,
+  "target_good_rps": 3, "validated_good_rps_per_gpu": 2, "headroom_fraction": 0.2,
+  "concurrent_gpu_groups": [1, 1, 1],
+  "namespaces": {
+    "chat": {"type": "inference", "allocated_gpu_h": 2, "active_gpu_h": 1.5,
+             "successes": 600, "good": 540, "output_tokens": 48000, "input_tokens": 96000},
+    "training": {"type": "training", "allocated_gpu_h": 1, "active_gpu_h": 0.75, "completed_jobs": 2}
+  }
+}

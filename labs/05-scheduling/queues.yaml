@@ -1,0 +1,78 @@
+# Cluster d'exercice isolé, sans Argo CD. API de Kueue 0.20.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gpu05-alpha
+  labels: {gpu05: equipe}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gpu05-beta
+  labels: {gpu05: equipe}
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata: {name: gpu05-batch}
+value: 20
+globalDefault: false
+preemptionPolicy: Never
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata: {name: gpu05-urgent}
+value: 80
+globalDefault: false
+preemptionPolicy: Never
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: plafond, namespace: gpu05-alpha}
+spec:
+  hard:
+    requests.nvidia.com/gpu: "1"
+    pods: "2"
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: plafond, namespace: gpu05-beta}
+spec:
+  hard:
+    requests.nvidia.com/gpu: "1"
+    pods: "2"
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: ResourceFlavor
+metadata: {name: gpu05-t4}
+spec:
+  nodeLabels:
+    workload: inference
+    nvidia.com/gpu.product: Tesla-T4
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: ClusterQueue
+metadata: {name: gpu05}
+spec:
+  namespaceSelector:
+    matchLabels: {gpu05: equipe}
+  queueingStrategy: BestEffortFIFO
+  preemption:
+    withinClusterQueue: Never
+  resourceGroups:
+    - coveredResources: ["cpu", "memory", "nvidia.com/gpu"]
+      flavors:
+        - name: gpu05-t4
+          resources:
+            - {name: cpu, nominalQuota: "2"}
+            - {name: memory, nominalQuota: 8Gi}
+            - {name: nvidia.com/gpu, nominalQuota: "1"}
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: LocalQueue
+metadata: {name: calcul, namespace: gpu05-alpha}
+spec: {clusterQueue: gpu05}
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: LocalQueue
+metadata: {name: calcul, namespace: gpu05-beta}
+spec: {clusterQueue: gpu05}

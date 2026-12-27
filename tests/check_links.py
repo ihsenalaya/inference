@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Vérifie que tous les liens relatifs des documents Markdown (README.md et docs/) pointent vers un fichier existant."""
+"""Vérifie les liens relatifs des guides Markdown et de l’index des résultats."""
 import pathlib, re, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 bad = []
-for f in list(root.glob("docs/**/*.md")) + [root / "README.md"]:
+for f in list(root.glob("docs/**/*.md")) + list(root.glob("labs/**/*.md")) + [root / "README.md", root / "results/README.md"]:
     for m in re.finditer(r"\]\(([^)\s]+)\)", f.read_text()):
         link = m.group(1)
         if link.startswith(("http", "mailto:", "#")):

@@ -1,12 +1,18 @@
 # SRE de l’inférence sur AKS avec une ou deux NVIDIA T4
 
+**[Préparer mon entretien NVIDIA](labs/README.md)** · [Entretien blanc, 14 cas en 90 s chacun](labs/07-interview/entretien.html#q7) · [Audit et compatibilité](labs/AUDIT.md)
+
+**[Suivre la remise en service sur deux T4](docs/formation/aks-t4/README.md)** · [Atelier interactif hors ligne](docs/formation/aks-t4/atelier.html) · [Les cinq réponses mesurées](results/2026-12-27-aks-t4/README.md)
+
+Pour une première séance sans GPU, lancez `make preflight`, `make interview Q=7` puis `make answer Q=7`. Les dix laboratoires relient les mesures T4 à l’entraînement distribué, au stockage HPC et aux choix de capacité. La H100 confidentielle suit un parcours indépendant.
+
 **Le chat répond, mais certains utilisateurs attendent trop longtemps. Faut-il ajouter un GPU, changer le routage ou regarder la file d’attente ?** Ce lab vous apprend à prendre cette décision à partir de requêtes réelles, de métriques GPU et d’événements Kubernetes.
 
 L’**inférence** consiste à faire répondre un modèle déjà entraîné. Le rôle du **SRE** (*Site Reliability Engineering*) est ici de vérifier que le service répond à temps, d’expliquer les ralentissements et de mesurer l’effet d’un changement.
 
 **[Commencer en 15 minutes](docs/formation/00-premiers-pas.md)** · [Formation complète](docs/formation/README.md) · [Parcours guidé](docs/PARCOURS.md) · [Glossaire](docs/sre/GLOSSAIRE.md)
 
-La formation et les TP [llm-d](docs/formation/tp-llmd-2t4.md) et [KAI Scheduler](docs/formation/tp-kai-2t4.md) se font **hors ligne**, avec les fichiers du dépôt. Azure sert à rejouer les expériences sur de vraies machines.
+**Pour pratiquer hors ligne**, ouvrez [`docs/formation/atelier.html`](docs/formation/atelier.html) dans votre navigateur depuis votre copie du dépôt. Après les huit exercices, deux TP facultatifs permettent de comparer les délais avec [llm-d](docs/formation/tp-llmd-2t4.md) et de suivre seconde par seconde l’attribution d’un GPU avec [KAI Scheduler](docs/formation/tp-kai-2t4.md). Azure sert à rejouer les expériences sur de vraies machines.
 
 ## Architecture
 
@@ -40,6 +46,22 @@ Le **nœud système** héberge notamment le banc de charge. Sur les **nœuds GPU
 
 </details>
 
+## Interpréter les résultats existants
+
+**180 réponses sur 180, et pourtant un chat trop lent.** À 2 requêtes par seconde demandées sur le 7B, le p95 atteint 4,21 s avant le premier morceau de texte et 94,54 s avant la fin. Le premier chiffre seul masque l’attente pour lire la réponse complète.
+
+Ouvrez le [lecteur interactif](docs/formation/resultats.html) dans votre copie du dépôt pour explorer **42 essais et 80 paliers**. Sur le premier graphique, passez de 3 à 4 req/s. Le délai des succès semble s’améliorer. Regardez combien de demandes ont échoué avant de conclure.
+
+[Lire les résultats sur GitHub](results/README.md) · [Comparer les paliers des deux modèles](docs/BASELINE.md#sweep-paliers-de-charge) · [Retrouver les délais par type de requête](docs/sre/SLO.md)
+
+## S’entraîner à l’astreinte GPU
+
+**Une T4 affiche 100 % d’activité. La courbe de l’autre disparaît.** Que vérifiez-vous avant de toucher au cluster ?
+
+Le [simulateur d’astreinte GPU](docs/gpu/astreinte.html) propose quatre incidents hors ligne, avec des choix commentés et un message de relève à la fin de chaque cas. Ouvrez le fichier local dans votre navigateur. Les exercices distinguent les mesures du lab et les incidents simulés.
+
+[Guide des cinq premières minutes](docs/gpu/ASTREINTE.md) · [Lire les alertes et leurs seuils](docs/gpu/02-kpi.md) · [Parcours GPU pour débuter](docs/gpu/README.md)
+
 ## Deux TP sur les mesures du 23 décembre 2026
 
 ### 1. Le chat commence-t-il plus vite avec llm-d ? · 20 min
@@ -54,7 +76,7 @@ Le [banc de charge](gitops/bench/profiles/shared-prefix.yaml) a envoyé 240 requ
 | Réponses servies par les pods A et B | 118 et 122 | 123 et 117 |
 | Part des tokens retrouvés en cache | 94,54 % | 90,87 % |
 
-**Avec la passerelle, le premier token arrive 107 ms plus tôt à la médiane et 1 113 ms plus tard au p95.** Les 19 réponses de plus de 10 secondes correspondent toutes à des requêtes envoyées dans les 20 premières secondes de cet essai.
+**Avec la passerelle, le premier token arrive 107 ms plus tôt à la médiane et 1 113 ms plus tard au p95.** Les 19 réponses de plus de 10 secondes correspondent toutes à des requêtes envoyées dans les 20 premières secondes de cet essai. Pour les envois à partir de 20 s, le classement du p95 s’inverse, avec 250 ms via la passerelle et 414 ms en direct.
 
 Chaque trajet a été testé une fois, la passerelle en premier. Les deux essais contournent LiteLLM. Le passage en accès direct retire à la fois Istio et llm-d. On ne peut donc pas attribuer l’écart à llm-d seul.
 
@@ -90,15 +112,27 @@ Pour une première création, copiez [`.env.example`](.env.example) dans `.env` 
 
 | Situation | Commande |
 |---|---|
-| Le cluster existe et il est arrêté | `bash lab.sh start` ou `GPU_NODES=2 bash lab.sh start` pour attendre les deux T4 d’un cluster déjà configuré ainsi. |
+| Le cluster existe et il est arrêté | `bash lab.sh start` attend le nombre de nœuds GPU déclaré dans Argo CD. |
 | Première création avec une T4 | Lancez `bash lab.sh preflight` puis `bash lab.sh up`. |
 | Première création avec deux T4 | Utilisez `GPU_NODES=2 bash lab.sh preflight` puis `GPU_NODES=2 bash lab.sh up`. Le quota requis est de 8 vCPU de la famille T4. |
 
-Une fois les pods prêts, vérifiez l’état du service et lancez une courte charge via LiteLLM.
+### Comment savoir si le lab fonctionne ?
+
+`up` et `start` exécutent déjà les contrôles de `smoke`. Pour vérifier à nouveau une partie du lab, choisissez la commande qui répond à votre question.
+
+| Question | Commande | Ce que vous apprenez |
+|---|---|---|
+| Qu’est-ce qui tourne ? | `bash lab.sh status` | L’état des nœuds, des applications et des pods de chaque modèle. |
+| Toutes les copies attendues sont-elles prêtes ? | `bash lab.sh ready` | Le nombre de réplicas prêts par modèle, sans envoyer de message au chat. |
+| Un utilisateur peut-il obtenir une réponse ? | `bash lab.sh smoke` | Le résultat de `ready`, du chat via LiteLLM et des contrôles de supervision. |
+| Que se passe-t-il sous une courte charge ? | `bash lab.sh bench smoke` | Les succès, erreurs et délais pour une cible de 10 requêtes. |
+
+Si `ready` indique **1/2 réplicas prêts**, une copie manque encore. Vérifiez son état dans `status` avant de comparer vos chiffres au TP sur deux T4. Le [guide de diagnostic](docs/RUNBOOK.md#diagnostic-rapide) explique quoi chercher.
+
+Pour refaire une mesure le même jour, donnez-lui un nom distinct. Le banc refuse d’écraser un dossier existant.
 
 ```bash
-bash lab.sh status
-bash lab.sh bench smoke
+RESULT_TAG="essai-$(date +%H%M%S)" bash lab.sh bench smoke
 ```
 
 **En fin de séance**, y compris après un échec du test, arrêtez le cluster. La commande affiche `Stopped` une fois l’arrêt terminé.

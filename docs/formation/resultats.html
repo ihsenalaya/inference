@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lire les résultats · Lab SRE de l’inférence</title>
+<style>
+:root{--ink:#112f35;--muted:#486068;--paper:#f4f6f2;--line:#d4dfda;--soft:#e6eeea;--green:#006456;--blue:#416b9c;--orange:#b05716;--red:#a33b44}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:1rem/1.53 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1080px,94%);margin:0 auto 50px}
+a{color:var(--green);text-underline-offset:.2em}
+a:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #337dc8;outline-offset:3px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(1.9rem,4vw,2.95rem);line-height:1.13;letter-spacing:-.04em;margin:.4rem 0}
+h2{font-size:1.28rem;line-height:1.25}
+h3{font-size:1rem}
+header{padding:30px 0 18px}
+header p,.note,footer{color:var(--muted)}
+.top,.links,.row,.stages,.examples,.choices,.pair{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.top,.row{justify-content:space-between}
+.small,label,summary,.tag{font-weight:700;font-size:.88rem}
+.kicker,.tag{color:var(--green);font-size:.77rem;letter-spacing:.1em;text-transform:uppercase;font-weight:780}
+.examples{margin:0 0 18px;gap:6px 16px;font-size:.94rem}
+.examples a[aria-current]{color:var(--ink);text-decoration-thickness:3px}
+.panel,details{background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2.6vw,27px);margin-bottom:15px}
+.choices{align-items:flex-start;gap:18px 26px}
+.choices>div{flex:1 1 270px;min-width:0}
+.choices>div+div{flex:1.2 1 330px}
+select,button{font:inherit;font-weight:620;font-size:.93rem;color:var(--ink);background:white;border-radius:8px;border:1px solid #aebeb8;min-height:44px;padding:8px 12px;cursor:pointer}
+select{max-width:100%;width:100%;text-overflow:ellipsis}
+button:hover{background:var(--soft)}
+button[aria-pressed=true]{color:white;background:var(--green);border-color:var(--green)}
+label,.small{display:block;margin-bottom:6px}
+.stages{gap:6px}
+.stages button{flex:1 1 auto;padding-inline:8px}
+.note,footer{font-size:.9rem}
+#context{margin-top:12px}
+#diagnostic{background:#11393c;color:#fff;padding:22px clamp(16px,2.6vw,27px);border-radius:15px;margin-bottom:15px}
+#diagnostic p{max-width:88ch;color:#ebf6f4;margin-top:8px}
+#diagnostic .tag{color:#a1e2ca;display:block;margin-bottom:6px}
+#diagnostic h2{font-size:clamp(1.28rem,2.7vw,1.63rem)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:15px;align-items:stretch}
+.pair>section{min-width:0}
+.num{color:var(--green);font-size:.83em;margin-right:.55rem}
+.metric{display:flex;justify-content:space-between;align-items:baseline;gap:7px;margin:12px 0 4px;line-height:1.32}
+strong{font-weight:740}
+.metric strong{white-space:nowrap;font-size:1.12rem}
+.track,.stack{height:11px;background:var(--soft);border-radius:4px;overflow:hidden;display:flex}
+.track b,.stack b{height:100%;background:var(--green)}
+.track .ref{background:#8da39d}
+.track .second{background:var(--blue)}
+.panel .note{margin-top:13px}
+#errors{display:block;font-weight:720}
+.echec{color:var(--red)}
+#client[hidden]{display:none}
+#client .note{max-width:84ch}
+#scope{display:block;margin:.65rem 0}
+.stack{height:18px}
+.stack .late,.legend .late{background:var(--orange)}
+.stack .bad,.legend .bad{background:var(--red)}
+.legend{display:flex;gap:6px 20px;flex-wrap:wrap;margin:15px 0 6px;font-size:.9rem}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;background:var(--green)}
+.slice{display:grid;grid-template-columns:100px minmax(0,1fr) 120px;gap:13px;align-items:center;padding-top:12px}
+.slice>strong{text-align:right}
+.slice .note{grid-column:2/4;margin:0}
+#decision{border-left:4px solid var(--green);padding-left:15px;margin:18px 0 4px}
+details{padding-block:16px}
+summary{cursor:pointer}
+details p{margin-top:.7rem;max-width:90ch}
+.links{margin-top:12px;overflow-wrap:anywhere}
+code{font-size:.94em;overflow-wrap:anywhere}
+footer{padding:2px 6px 4px}
+@media(max-width:720px){
+  .pair{display:block}
+  header{padding-top:18px}
+  .slice{grid-template-columns:1fr auto;gap:5px}
+  .slice .stack,.slice .note{grid-column:1/3}
+  .slice .stack{grid-row:2}
+  .metric strong{font-size:1rem}
+  .metric{font-size:.94rem}
+  .top{gap:5px}
+}
+@media print{body{background:white}.examples,.top a{display:none}.panel,details,#diagnostic{break-inside:avoid}*{print-color-adjust:exact}}
+</style>
+<script src="archives.js"></script>
+</head>
+<body>
+<main>
+<header>
+  <div class="top"><span class="kicker">SRE de l’inférence · Analyse hors ligne</span><a href="atelier.html">Aller aux exercices →</a></div>
+  <h1>Que disent les mesures ?</h1>
+  <p>Un palier est une période où le banc vise un nombre précis de requêtes par seconde (req/s). Changez de palier pour suivre l’attente.</p>
+</header>
+<noscript>Activez JavaScript pour explorer les données ou consultez le <a href="../../results/README.md">guide de lecture</a>.</noscript>
+<nav class="examples" aria-label="Cas conseillés">
+  <strong>Commencer par</strong>
+  <a href="#paliers">La saturation</a><a href="#rag">Un p95 trompeur</a><a href="#lot">Les erreurs du lot</a>
+  <a href="#conversation">La conversation</a><a href="#keda">Le pic de charge</a><a href="#llmd">Le routage</a>
+</nav>
+<section class="panel" aria-label="Sélection des mesures">
+  <div class="choices">
+    <div><label for="run" id="runLabel">Essai archivé</label><select id="run"></select></div>
+    <div><span class="small" id="stageLabel">Débit demandé, en requêtes par seconde</span>
+      <div id="stages" class="stages" role="group" aria-labelledby="stageLabel"></div></div>
+  </div>
+  <p class="note" id="context"></p>
+</section>
+<section id="diagnostic" aria-live="polite" aria-atomic="true">
+  <span class="tag">Interprétation</span><h2 id="title"></h2><p id="insight"></p>
+</section>
+<div class="pair">
+  <section class="panel">
+    <h2><span class="num">01</span>Quel débit a-t-on obtenu ?</h2>
+    <div id="rates"></div>
+    <p class="note" id="calculation"></p>
+  </section>
+  <section class="panel">
+    <h2><span class="num">02</span>Combien de temps attend-on ?</h2>
+    <p class="note" id="errors"></p>
+    <div id="latency"></div>
+    <p class="note" id="percentile"></p>
+  </section>
+</div>
+<section class="panel" id="client" hidden>
+  <h2><span class="num">03</span>Qui reçoit une réponse à temps ?</h2>
+  <p class="note" id="window"></p>
+  <strong id="scope"></strong>
+  <p id="limits"></p>
+  <div class="legend"><span><i></i>À temps</span><span><i class="late"></i>Réponse tardive</span><span><i class="bad"></i>Erreur</span></div>
+  <div id="timeline"></div>
+  <p class="note">Chaque barre représente 100 % des envois d’un tiers de la fenêtre. Une réponse est rattachée à l’instant de sa demande, même si elle se termine plus tard.</p>
+  <p id="decision"></p>
+</section>
+<details open>
+  <summary>Vérifier dans les fichiers de l’essai</summary>
+  <p><code id="folder"></code></p>
+  <div class="links" id="sources"></div>
+  <p class="note">Le palier regroupe les requêtes d’une phase du test. Le résumé global réunit tous les paliers, échauffement compris. Pour relire les calculs, ouvrez le <a href="../../results/README.md">guide des résultats</a> dans votre éditeur Markdown.</p>
+</details>
+<footer id="footer"></footer>
+</main>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const fmt = (n,dec=2) => n.toLocaleString("fr-FR",{maximumFractionDigits:dec});
+const sec = n => fmt(n,3) + " s";
+const pct = (a,b) => fmt(100*a/b,1) + " %";
+const route = {litellm:"LiteLLM → Istio → vLLM",gateway:"Istio → vLLM",direct:"Service vLLM en direct"};
+const menu = el("run");
+const entries = new Map(archives.map(a => [a.id,a]));
+for (const name of new Set(archives.map(a=>a.groupe))) {
+  const section = document.createElement("optgroup");
+  section.label = name;
+  for (const a of archives.filter(a=>a.groupe===name)) section.append(new Option(a.titre,a.id));
+  menu.append(section);
+}
+el("runLabel").textContent = "Essai archivé · " + archives.length + " au choix";
+el("footer").textContent = archives.length + " essais sur AKS · " + archives.reduce((n,a)=>n+a.paliers.length,0) +
+  " paliers · Novembre et décembre 2026. Les chiffres décrivent ces charges synthétiques. Ils ne mesurent ni la qualité du texte ni la fiabilité sur 30 jours.";
+const conseils = {
+  rag:["Le p95 frôle 30 s. Comptez les réponses.","142 réponses sur 150 se terminent en 30 s. Pour atteindre 95 %, il en fallait 143. Le p95 interpolé du palier vaut 29,9985 s et le calcul par rang du bilan client donne 30,0367 s. Le décompte tranche la question."],
+  "rag-7b":["Le premier morceau de texte arrive trop tard pour 5 envois.","55 débuts sur 60 respectent 10 s. Deux autres réponses dépassent 30 s au total. Examinez les premières minutes et la file d’attente avant d’incriminer le modèle."],
+  lot:["Les temps des succès masquent 282 échecs.","Le palier entier compte 282 expirations sur 750 envois. Le bilan ci-dessous porte sur les 431 derniers envois retenus. Commencez par réduire la cadence et suivre la file avant d’allonger le délai d’abandon."],
+  "lot-petit":["Le banc visait 7 req/s. Il n’en a envoyé que 4,16 par seconde.","Les 2 100 demandes ont abouti. Leur envoi s’est étalé sur plus de 500 s au lieu des 300 s prévues. Cherchez où le banc prend du retard avant d’annoncer une capacité de 7 req/s."],
+  conversation:["Les 22 envois non conformes se concentrent à la fin.","Les 97 premiers envois de la fenêtre respectent tous les critères. Dans le dernier tiers, 6 historiques sont refusés et 16 réponses arrivent trop tard. Vérifiez la taille des conversations et le temps de génération séparément."],
+  "conversation-petit":["Les 144 réponses arrivent à temps, six demandes sont rejetées.","Les six erreurs HTTP 400 concernent la fenêtre de contexte. Vérifiez la place disponible pour l’historique et la réponse avant d’ajouter une carte."],
+  contexte:["Un p95 rapide peut cacher 76 % de refus.","Seuls 144 des 600 envois aboutissent. Les 456 refus concernent la longueur du contexte. Dans les deux derniers tiers, aucun envoi ne réussit. Réduisez l’historique puis rejouez la même charge."],
+  llmd:["Le trajet gagnant change selon la mesure.","Le délai médian avant le texte est de 126 ms via la passerelle contre 233 ms en direct. Au p95, il atteint 1 929 ms contre 816 ms. Les 19 réponses de plus de 10 s via la passerelle viennent des 20 premières secondes d’envoi. Répétez en inversant l’ordre."],
+  direct:["Les 240 réponses respectent les deux délais.","En direct, le p95 du premier token est meilleur sur l’essai complet. Sur les envois à partir de 20 s, il vaut 414 ms en direct et 250 ms via la passerelle. L’état initial du cache et l’ordre des essais restent à contrôler."],
+  controle:["Dix réponses confirment que ce trajet fonctionne.","Un petit essai sert à vérifier l’accès. Pour estimer les délais en charge, examinez les répétitions à débit constant."],
+  documents:["Une attente médiane de 102 s parmi 79 succès.","Les 71 autres envois ont expiré. Il s’agit d’une surcharge à 0,5 req/s. Comparez au test sur documents à 0,1 req/s avant de généraliser ce délai au modèle."],
+  "documents-long":["Le nombre de succès reste à 79 malgré 300 envois.","221 requêtes ont expiré. À cette même cadence, l’essai plus court comptait déjà 71 expirations sur 150. Examinez la file au fil du temps et testez une cadence moindre."],
+  "documents-petit":["Le modèle répond aux 150 questions.","Pour savoir combien respectent les deux délais ensemble, consultez l’essai de classe « Questions sur documents ». Deux percentiles isolés ne disent pas si les mêmes personnes cumulent les retards."],
+  prefill:["Le modèle lit beaucoup avant de répondre.","Ce profil favorise la lecture du texte d’entrée. L’attente inclut aussi le trajet et la file. Le test de génération longue utilise un chemin différent, ce qui empêche d’isoler le coût d’une phase par soustraction."],
+  decode:["Le texte commence vite, puis la génération se poursuit.","Ce profil demande une longue sortie en accès direct. Surveillez aussi la durée totale et le temps par token avant de conclure sur la fluidité."],
+};
+function lecture(a,i) {
+  const id=a.id, p=a.paliers[i];
+  if(a.paliers.length===2 && i===0) return ["Laissez au service le temps de démarrer.","Ce palier prépare le modèle. Sélectionnez « Mesure » pour juger la charge suivante. Le résumé global inclut les deux phases."];
+  if(conseils[id]) return conseils[id];
+  if(id==="paliers"){
+    if(i===5) return ["Le p95 baisse, mais presque toutes les requêtes échouent.","Seuls 15 envois sur 360 aboutissent. Les 345 autres se répartissent entre 233 réponses interrompues et 112 erreurs de connexion. Revenez au palier précédent pour voir le piège du p95 des seuls succès."];
+    if(i===4) return ["Une très faible hausse de débit coûte beaucoup d’attente.","De 2 à 3 req/s demandées, le débit servi monte de 1,47 à 1,54 succès/s. Le p95 du premier token bondit de 4,21 à 39,19 s. Cherchez une file qui s’allonge et réduisez la cadence pour vérifier la récupération."];
+    if(i===2 || i===3) return ["Le texte commence vite. La fin se fait attendre.","Le p95 du premier token reste sous 5 s. Celui de la réponse complète atteint " + sec(p.fin) + ", au-dessus des 30 s du chat. Ces seuils servent de repères sur cette charge synthétique. Revenez à 1 req/s pour situer le changement."];
+    return ["Les deux p95 restent sous les repères du chat.","Le premier token arrive en moins de 5 s au p95 et la réponse complète en moins de 30 s au p95. Passez à 1,5 req/s pour voir quel délai se dégrade en premier."];
+  }
+  if(id==="paliers-petit"){
+    if(i===0) return ["Aucune réponse à chronométrer.","Les 120 demandes ont reçu une erreur HTTP 503. Le service était indisponible. Rejouez ce palier après rétablissement avant d’estimer une capacité."];
+    if(i===1) return ["Dix échecs et un début de réponse parfois lent.","Neuf erreurs 503 et une erreur de connexion subsistent. Le p95 des 230 succès dépasse 5 s. Reprenez les premiers paliers sur une installation stable."];
+    return ["La consigne augmente, le service reste proche de 5 succès/s.","De 8 à 24 req/s demandées, le rythme réel d’envoi descend de 8,02 à 6,07 req/s. Vérifiez le retard du générateur de charge et la file du serveur. Le dernier palier ne valide pas 24 req/s."];
+  }
+  if(a.profil==="burst"){
+    if(i===0) return ["Mesurez le point de départ avant le pic.","Le premier palier dure environ une minute. Comparez son délai au retour à faible charge après le pic. Le service peut démarrer dans un état différent."];
+    if(i===2) return ["Le service répond plus vite quand la demande retombe.","La phase précédente est terminée. Le retour à une requête par seconde et l’état du modèle ont changé. Ce seul contraste ne mesure pas l’effet d’un nouveau réplica."];
+    return id==="keda" ? ["Les 960 requêtes aboutissent, le p95 total dépasse trois minutes.","Le pic prévu durait 240 s. La seconde copie a mis 411 s à devenir prête après la décision, sur des nœuds déjà présents. Pour un pic prévisible de ce type, testez une seconde copie prête avant les envois."] :
+      ["Les 1 680 messages aboutissent malgré une attente prolongée.","Le p95 du premier token dépasse une minute. Pour savoir si l’alerte a prévenu à temps, il faut aussi son heure de déclenchement et celle de sa réception."];
+  }
+  if(id==="charge" || id==="routage") return ["Cinq millisecondes d’écart entre les médianes.","Les deux essais de novembre comptent chacun 600 succès. Les compteurs par pod donnent des totaux différents. Vérifiez les fenêtres et répétez avant de choisir une politique de routage."];
+  if(id.startsWith("prefixe")) return ["Le début des questions est réutilisable.","Ce test partage des consignes entre utilisateurs. Un cache déjà rempli peut accélérer la lecture. Comparez à des entrées uniques de même taille et au même débit."];
+  if(id.startsWith("bruit")) return ["Le même réglage donne des délais différents.",id.includes("7b") ?
+    "Le p95 du premier token varie de 1,65 à 2,85 s sur trois répétitions. Un seul essai plus rapide ne permet pas de confirmer une optimisation." :
+    "Le p95 du premier token varie de 0,375 à 0,428 s sur trois répétitions à 2 req/s. Pour comparer à l’autre modèle, alignez les débits et les entrées."];
+  if(id.startsWith("gpu-")){
+    if(id.startsWith("gpu-pl")) return ["La limite demandée doit être vérifiée sur la carte.","Cette mesure décrit les délais pour le réglage choisi. Avant d’annoncer une économie, relevez l’énergie et les réponses conformes sur la même période. Un réglage de puissance peut rester sans effet."];
+    if(id.startsWith("gpu-lgc")) return ["Une fréquence plus basse peut prolonger l’attente.","À 1,5 req/s demandée, le p95 total au réglage de départ valait 42,89 s sur le palier de mesure. Comparez les délais et le travail utile par joule avant de retenir cette fréquence."];
+    return ["Le rythme des réponses finit par plafonner.","De 1,5 à 2,5 req/s demandées, le débit servi passe de 1,38 à 1,45 succès/s et le p95 total de 42,89 à 205,22 s. Ce trajet cible directement vLLM. Vérifiez le même profil avant de comparer au chat."];
+  }
+  if(id.startsWith("chat")) return ["Les réponses du test respectent les deux délais.","Augmentez la demande par petits paliers avec les mêmes questions et mesurez les deux délais. Ce premier essai réussi ne fixe pas de capacité maximale."];
+  return ["Comparez chaque trajet sur plusieurs essais.","Le trajet via Istio évite LiteLLM. Les entrées et les longueurs de réponse changent entre les essais. Rejouez exactement les mêmes requêtes avant d’attribuer l’écart à une passerelle."];
+}
+function bar(label,value,max,style,unit){
+  if(value==null) return "";
+  return '<div class="metric"><span>'+label+'</span><strong>'+fmt(value,unit==="s"?4:2)+' '+unit+
+    '</strong></div><div class="track" aria-hidden="true"><b class="'+style+'" style="width:'+100*value/max+'%"></b></div>';
+}
+function client(c) {
+  el("client").hidden=!c;
+  if(!c) return;
+  const n=c.requests, ok=c.good, t=c.duree/3;
+  el("window").textContent="Le bilan client retient les "+fmt(c.duree)+" dernières secondes d’envoi. Le palier complet et cette fenêtre peuvent contenir des nombres de requêtes différents.";
+  el("scope").textContent=fmt(ok)+" réponses conformes sur "+fmt(n)+" envois · "+pct(ok,n)+" · Débit utile de "+fmt(ok/c.duree,3)+" req/s";
+  const reponses=n=>n+(n>1?" réponses":" réponse");
+  el("limits").textContent=(c.seuilDebut===null ? "Aucune limite sur le premier token. " : "Début après "+sec(c.seuilDebut)+" pour "+reponses(c.bad_ttft)+". ")+
+    "Fin après "+sec(c.seuilFin)+" pour "+reponses(c.bad_e2e)+". Envois en erreur · "+c.errors+".";
+  el("timeline").replaceChildren();
+  c.tiers.forEach((v,j)=>{
+    const total=v.ok+v.retard+v.erreur;
+    const line=document.createElement("div");
+    line.className="slice";
+    line.innerHTML='<span>'+j*t+' – '+(j+1)*t+' s</span><div class="stack" aria-hidden="true">'+
+      [[v.ok,""],[v.retard,"late"],[v.erreur,"bad"]].map(([n,k])=>'<b class="'+k+'" style="width:'+100*n/(total||1)+'%"></b>').join("")+
+      '</div><strong>'+v.ok+' / '+total+'</strong><span class="note">'+v.ok+' à temps · '+v.retard+' en retard · '+v.erreur+' en erreur</span>';
+    el("timeline").append(line);
+  });
+  const periode = "Ces chiffres décrivent la fenêtre de l’essai.";
+  el("decision").textContent="Sur "+n+" envois, "+(n-c.errors)+" aboutissent. Parmi ces succès, "+(n-c.errors-ok)+
+    " dépassent au moins une limite. "+(c.seuilDebut===null ? "Pour ce lot, seule la fin de la réponse compte." :
+      c.cumul ? c.cumul+" dépassent les deux limites et sont comptés une seule fois." :
+      c.bad_ttft && c.bad_e2e ? "Ici, les retards de début et de fin touchent des requêtes distinctes." : periode);
+}
+function display(){
+  const [key,stage]=location.hash.slice(1).split("/");
+  const a=entries.get(key)||archives[0], stages=a.paliers;
+  const i=Number.isInteger(Number(stage)) && stages[Number(stage)] ? Number(stage) :
+    a.id==="paliers" ? 3 : stages.length===3 ? 1 : stages.length-1;
+  const p=stages[i], ok=p.n-p.erreurs;
+  menu.value=a.id;
+  document.querySelectorAll(".examples a").forEach(link=>{
+    if(link.hash==="#"+a.id) link.setAttribute("aria-current","location");
+    else link.removeAttribute("aria-current");
+  });
+  const buttons=el("stages");
+  if(buttons.dataset.id!==a.id){
+    buttons.dataset.id=a.id;
+    buttons.replaceChildren();
+    stages.forEach((s,j)=>{
+      const b=document.createElement("button");
+      const phase=stages.length===2?["Échauffement","Mesure"][j]:stages.length===3?["Avant","Pic","Après"][j]:"";
+      b.textContent=(phase?phase+" · ":"")+fmt(s.cible)+(stages.length===1?" req/s":"");
+      b.onclick=()=>{location.hash=a.id+"/"+j;};
+      buttons.append(b);
+    });
+  }
+  Array.from(buttons.children).forEach((b,j)=>b.setAttribute("aria-pressed",j===i?"true":"false"));
+  el("stageLabel").textContent=stages.length===1?"Débit demandé":"Choisir la phase · requêtes demandées par seconde";
+  el("context").textContent=(a.dossier.startsWith("2026-12")?"23 décembre":"17 novembre")+" 2026 · "+
+    (a.dossier.includes("small-fp16")?"Qwen 1,5B FP16":"Qwen 7B AWQ")+" · "+route[a.trajet]+" · Profil "+a.profil+" · Palier "+(i+1)+" sur "+stages.length;
+  const [title,text]=lecture(a,i);
+  el("title").textContent=title;
+  el("insight").textContent=text;
+  const max=Math.max(...stages.map(s=>Math.max(s.cible,s.envoyees,s.servies)));
+  const maxTime=Math.max(...stages.map(s=>s.fin));
+  el("rates").innerHTML=bar("Demande prévue",p.cible,max,"ref","req/s")+bar("Envois réels",p.envoyees,max,"second","req/s")+bar("Réponses réussies",p.servies,max,"","req/s");
+  el("calculation").textContent= fmt(p.n)+" envois sur "+fmt(p.envoi)+" s. Le débit servi compte "+fmt(ok)+" succès sur "+fmt(p.duree)+" s, jusqu’à la fin du palier."+
+    (stages.length>1 ? " Les échelles des deux graphiques restent fixes entre les paliers de cet essai." : "");
+  el("errors").className=p.erreurs?"note echec":"note";
+  el("errors").textContent=fmt(ok)+" succès sur "+fmt(p.n)+" envois · "+fmt(p.erreurs)+" en erreur ("+pct(p.erreurs,p.n)+")";
+  el("latency").innerHTML=bar("Premier token · médiane",p.mediane,maxTime,"ref","s")+bar("Premier token · p95",p.debut,maxTime,"second","s")+bar("Réponse complète · p95",p.fin,maxTime,"","s");
+  el("percentile").textContent=ok?"Parmi les succès, environ 50 % des délais sont inférieurs ou égaux à la médiane et 95 % au p95. Le temps total inclut déjà l’attente du premier morceau de texte.":"Aucun succès. Le p95 des succès est indéfini.";
+  client(i===0 && stages.length>1 ? null : a.client);
+  el("folder").textContent=a.dossier;
+  const files=[["Palier sélectionné","stage_"+i+"_lifecycle_metrics.json"],["Résumé global","summary_lifecycle_metrics.json"]];
+  if(a.client) files.push(["Bilan client","goodput.json"],["Requêtes","requests.csv"]);
+  el("sources").replaceChildren();
+  for(const [name,file] of files){
+    const link=document.createElement("a");
+    link.textContent=name; link.href="../../results/"+a.dossier+"/"+file;
+    el("sources").append(link);
+  }
+}
+menu.onchange=()=>{location.hash=menu.value;};
+window.addEventListener("hashchange",display);
+display();
+</script>
+</body>
+</html>

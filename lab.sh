@@ -68,6 +68,7 @@ argocd_chart_version() {
 
 cmd_kind_up() {
   need helm; need kubectl
+  local disabled="${KIND_DISABLE:-}"
   if ! kind_cmd get clusters 2>/dev/null | grep -qx "$KIND_NAME"; then
     log INFO "création du cluster kind $KIND_NAME"
     local cfg; cfg="$(mktemp --suffix=.yaml)"
@@ -89,7 +90,7 @@ YAML
     -n argocd --create-namespace -f "$ROOT/gitops/bootstrap/argocd-values.yaml" --wait --timeout 10m
   helm upgrade --install root "$ROOT/gitops/bootstrap/root-app" -n argocd \
     --set repoURL="$GIT_REPO_URL" --set revision="$GIT_REVISION" --set env=kind \
-    --set scenario="${SCENARIO:-}" --set-string disable="${KIND_DISABLE//,/\\,}" --wait
+    --set scenario="${SCENARIO:-}" --set-string disable="${disabled//,/\\,}" --wait
   log INFO "application racine créée ; suivre : $0 status"
 }
 
@@ -128,9 +129,10 @@ use_cluster() { # cluster courant : AKS si le RG existe, sinon kind
 
 cmd_preflight() {
   local bad=0 t
-  for t in az kubectl helm terraform git gh; do
+  for t in az kubectl helm terraform git gh curl python3; do
     if command -v "$t" >/dev/null 2>&1; then log OK "$t présent"; else log ERR "$t manquant"; bad=1; fi
   done
+  python3 -c 'import yaml' 2>/dev/null || { log ERR "PyYAML manquant (voir docs/RUNBOOK.md)"; bad=1; }
   [[ -n "$AZ_SUBSCRIPTION_ID" ]] || { log ERR "AZ_SUBSCRIPTION_ID vide (.env)"; bad=1; }
   az_ok
   local cur; cur="$(az account show --query id -o tsv | tr -d '\r')"
@@ -158,7 +160,7 @@ cmd_preflight() {
 cmd_cost() {
   local g="${GPU_NODES:-1}"
   awk -v g="$g" -v gp="$GPU_HOURLY_PRICE" -v sp="$SYSTEM_HOURLY_PRICE" 'BEGIN{
-    h=g*gp+sp; printf "Coût estimé : %d nœud(s) T4 x %.3f + 1 système x %.3f = %.3f $/h (%.2f $/jour) + disques, IP, réseau (négligeables)\n", g, gp, sp, h, h*24 }'
+    h=g*gp+sp; printf "Coût estimé : %d nœud(s) T4 x %.3f + 1 système x %.3f = %.3f $/h (%.2f $/jour) hors disques, IP et réseau\n", g, gp, sp, h, h*24 }'
 }
 
 cmd_up() {
@@ -176,49 +178,17 @@ cmd_up() {
   fi
   log INFO "terraform apply : $(( $(date +%s) - t0 )) s"
   kubeconfig_aks
-  wait_argocd
-  wait_workloads
-  cmd_smoke
+  smoke_checks "$TIMEOUT_SYNC"
 }
 
-apps_not_ready() {
-  kubectl -n argocd get applications.argoproj.io --no-headers 2>/dev/null | awk '$2!="Synced" || $3!="Healthy" {printf "%s:%s/%s ", $1, $2, $3}'
+# Même diagnostic pour une vérification manuelle et après un démarrage AKS.
+readiness() {
+  python3 "$ROOT/scripts/readiness.py" --wait "$1" --gpu-min "${GPU_NODES:-0}"
 }
 
-wait_argocd() {
-  log INFO "attente de convergence Argo CD (max ${TIMEOUT_SYNC}s)"
-  local end=$(( $(date +%s) + TIMEOUT_SYNC )) bad
-  while [[ $(date +%s) -lt $end ]]; do
-    bad="$(apps_not_ready)"
-    if [[ -z "$bad" ]] && [[ "$(kubectl -n argocd get applications.argoproj.io --no-headers 2>/dev/null | wc -l)" -ge 15 ]]; then
-      log OK "toutes les applications Argo CD sont Synced et Healthy"; return 0
-    fi
-    log INFO "en attente : ${bad:-aucune application}"
-    sleep 30
-  done
-  die "Argo CD n'a pas convergé dans le délai : $bad"
-}
-
-# Les statuts Argo CD / KServe sont périmés juste après un `az aks start` : on vérifie l'état réel des pods.
-workloads_ready() {
-  kubectl get nodes --no-headers 2>/dev/null | awk '$2!="Ready"{bad=1} END{exit bad}' || return 1
-  local g; g="$(kubectl get nodes -l workload=inference -o jsonpath='{range .items[*]}{.status.allocatable.nvidia\.com/gpu}{"\n"}{end}' 2>/dev/null | grep -c '^1$')" || true
-  [[ "$g" -ge "${GPU_NODES:-1}" ]] || return 1
-  local ns
-  for ns in inference gateway monitoring; do
-    kubectl -n "$ns" get pods --no-headers 2>/dev/null | awk '$3!="Completed" { split($2, a, "/"); if (a[1] != a[2] || $3 != "Running") bad=1 } END{exit bad}' || return 1
-  done
-  [[ "$(kubectl -n inference get pods -l kserve.io/component=workload --no-headers 2>/dev/null | grep -c ' 1/1 ')" -ge 1 ]]
-}
-
-wait_workloads() {
-  log INFO "attente des pods (nœuds, GPU, vLLM, LiteLLM...) max ${TIMEOUT_SYNC}s"
-  local end=$(( $(date +%s) + TIMEOUT_SYNC ))
-  while [[ $(date +%s) -lt $end ]]; do
-    if workloads_ready; then log OK "tous les pods sont prêts"; return 0; fi
-    sleep 20
-  done
-  die "les pods ne sont pas tous prêts dans le délai"
+cmd_ready() {
+  use_cluster
+  readiness 0
 }
 
 cmd_status() {
@@ -231,6 +201,8 @@ cmd_status() {
   echo
   kubectl get llminferenceservices -A 2>/dev/null || true
   echo
+  kubectl -n inference get pods -l kserve.io/component=workload -o wide || true
+  echo
   kubectl get gateway -A 2>/dev/null || true
   echo
   kubectl -n inference get scaledobject,hpa 2>/dev/null || true
@@ -240,17 +212,28 @@ cmd_status() {
 PASS=0; FAILN=0
 check() { # description, commande...
   local d="$1"; shift
-  if "$@" >/dev/null 2>&1; then log OK "$d"; PASS=$((PASS+1)); else log ERR "$d"; FAILN=$((FAILN+1)); fi
+  if "$@" >/dev/null; then log OK "$d"; PASS=$((PASS+1)); else log ERR "$d"; FAILN=$((FAILN+1)); fi
 }
 
 litellm_key() { kubectl -n gateway get secret litellm-keys -o jsonpath="{.data.${1:-lab-bench}}" | base64 -d; }
 
 with_pf() { # port-forward temporaire : with_pf ns svc local remote -- commande...
   local ns="$1" svc="$2" lp="$3" rp="$4"; shift 5
-  kubectl -n "$ns" port-forward "svc/$svc" "$lp:$rp" >/dev/null 2>&1 &
+  if (echo >"/dev/tcp/127.0.0.1/$lp") 2>/dev/null; then
+    log ERR "port local $lp déjà occupé, fermer le tunnel avant de réessayer"
+    return 1
+  fi
+  kubectl -n "$ns" port-forward --address 127.0.0.1 "svc/$svc" "$lp:$rp" >/dev/null 2>&1 &
   local pid=$!
-  for _ in $(seq 1 20); do (echo >"/dev/tcp/127.0.0.1/$lp") 2>/dev/null && break; sleep 1; done   # attend le port (évite la course au démarrage)
-  local rc=0; "$@" || rc=$?
+  local rc=1
+  for _ in $(seq 1 20); do
+    kill -0 "$pid" 2>/dev/null || break
+    if (echo >"/dev/tcp/127.0.0.1/$lp") 2>/dev/null; then
+      rc=0; "$@" || rc=$?
+      break
+    fi
+    sleep 1
+  done
   kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true
   return $rc
 }
@@ -259,44 +242,63 @@ chat_ok() { # port clé modèle température [stream]
   local out stream="${5:-false}"
   out="$(curl -fsS -m 120 "http://127.0.0.1:$1/v1/chat/completions" -H "Authorization: Bearer $2" -H 'Content-Type: application/json' \
     -d "{\"model\":\"$3\",\"temperature\":$4,\"max_tokens\":48,\"stream\":$stream,\"messages\":[{\"role\":\"user\",\"content\":\"Explique en deux phrases ce qu'est un GPU.\"}]}")" || return 1
-  [[ "$stream" == true ]] && grep -q '\[DONE\]' <<<"$out" && return 0
-  python3 - "$out" <<'PY'
+  python3 - "$out" "$stream" <<'PY'
 import json, os, sys
-d = json.loads(sys.argv[1])
-t = d["choices"][0]["message"]["content"].strip()
+if sys.argv[2] == "true" and os.environ.get("SMOKE_MOCK") != "1":
+    messages = [line[5:].strip() for line in sys.argv[1].splitlines() if line.startswith("data:")]
+    if not messages or messages[-1] != "[DONE]":
+        sys.exit("flux incomplet")
+    t = "".join(choice.get("delta", {}).get("content") or ""
+                for message in messages[:-1] for choice in json.loads(message).get("choices", [])).strip()
+else:
+    t = json.loads(sys.argv[1])["choices"][0]["message"]["content"].strip()
 if os.environ.get("SMOKE_MOCK") == "1":
     sys.exit(0 if t else 1)   # faux vLLM (kind) : la sortie est volontairement répétitive
 # sortie cohérente : non vide, pas dégénérée (un même mot répété plus de 60 % du temps)
 w = t.split()
-assert len(w) >= 3, "sortie trop courte"
-assert max(w.count(x) for x in set(w)) / len(w) < 0.6, "sortie dégénérée"
+if len(w) < 3 or max(w.count(x) for x in set(w)) / len(w) >= 0.6:
+    sys.exit("réponse trop courte ou répétitive")
 PY
 }
 
 cmd_smoke() {
-  use_cluster; PASS=0; FAILN=0
-  local alias
-  case "$(active_scenario)" in kind-*) export SMOKE_MOCK=1 ;; esac
-  check "Argo CD : toutes les applications Synced/Healthy" bash -c "! kubectl -n argocd get applications.argoproj.io --no-headers | awk '\$2!=\"Synced\"||\$3!=\"Healthy\"' | grep -q ."
-  check "Gateway programmée" bash -c "kubectl -n inference get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}' | grep -q True"
-  check "LLMInferenceService prêts" bash -c "! kubectl -n inference get llminferenceservices --no-headers | awk '\$3!=\"True\"' | grep -q ."
-  if kubectl get nodes -o jsonpath='{.items[*].status.allocatable.nvidia\.com/gpu}' | grep -q '[0-9]'; then
-    check "chaque nœud GPU annonce nvidia.com/gpu: 1" bash -c "kubectl get nodes -l workload=inference -o jsonpath='{range .items[*]}{.status.allocatable.nvidia\\.com/gpu}{\"\\n\"}{end}' | grep -vx 1 | grep -q . && exit 1 || exit 0"
-  fi
-  # chemin complet par LiteLLM, en streaming et sans, à deux températures (test de bon sens B5)
-  local key; key="$(litellm_key lab-bench 2>/dev/null || true)"
-  if [[ -n "$key" ]]; then
-    for alias in $(kubectl -n gateway get cm litellm-config -o jsonpath='{.data.config\.yaml}' | awk '/model_name:/{print $3}'); do
-      with_pf gateway litellm 14000 4000 -- chat_ok 14000 "$key" "$alias" 0 && { log OK "chat $alias (T=0)"; PASS=$((PASS+1)); } || { log ERR "chat $alias (T=0)"; FAILN=$((FAILN+1)); }
-      with_pf gateway litellm 14000 4000 -- chat_ok 14000 "$key" "$alias" 0.7 && { log OK "chat $alias (T=0.7)"; PASS=$((PASS+1)); } || { log ERR "chat $alias (T=0.7)"; FAILN=$((FAILN+1)); }
-      with_pf gateway litellm 14000 4000 -- chat_ok 14000 "$key" "$alias" 0 true && { log OK "chat $alias (streaming)"; PASS=$((PASS+1)); } || { log ERR "chat $alias (streaming)"; FAILN=$((FAILN+1)); }
-    done
+  use_cluster
+  smoke_checks 0
+}
+
+smoke_checks() {
+  local controles alias aliases key disabled
+  controles="$(readiness "$1")" || return 1
+  printf '%s\n' "$controles" >&2
+  PASS="$(wc -l <<<"$controles")"; FAILN=0
+  case "$(active_scenario)" in kind-*) export SMOKE_MOCK=1 ;; *) export SMOKE_MOCK=0 ;; esac
+  check "Gateway programmée" bash -o pipefail -c "kubectl -n inference get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}' | grep -qx True"
+
+  # Un accès manquant ne constitue pas un test de chat réussi.
+  key="$(litellm_key lab-bench 2>/dev/null || true)"
+  [[ -n "$key" ]] || die "clé lab-bench absente ou illisible. Vérifier le Job litellm-bootstrap-keys dans gateway."
+  aliases="$(kubectl -n gateway get cm litellm-config -o jsonpath='{.data.config\.yaml}' |
+    awk '$1=="-" && $2=="model_name:" {print $3}')" || die "lecture de la configuration LiteLLM impossible"
+  [[ -n "$aliases" ]] || die "aucun modèle déclaré dans litellm-config"
+  for alias in $aliases; do
+    check "chat $alias (T=0)" with_pf gateway litellm 14000 4000 -- chat_ok 14000 "$key" "$alias" 0
+    check "chat $alias (T=0.7)" with_pf gateway litellm 14000 4000 -- chat_ok 14000 "$key" "$alias" 0.7
+    if [[ "$SMOKE_MOCK" == 0 ]]; then
+      check "chat $alias (streaming)" with_pf gateway litellm 14000 4000 -- chat_ok 14000 "$key" "$alias" 0 true
+    else
+      log INFO "kind utilise des réponses groupées, streaming non testé"
+    fi
+  done
+
+  disabled="$(kubectl -n argocd get application root -o jsonpath='{.spec.source.helm.parameters[?(@.name=="disable")].value}')"
+  if [[ ",$disabled," == *,kube-prometheus-stack,* || ",$disabled," == *,observability-config,* ]]; then
+    log WARN "supervision désactivée dans Argo CD, contrôles Prometheus ignorés"
+  elif kubectl -n monitoring get svc kps-prometheus >/dev/null 2>&1; then
+    check "Prometheus contrôle des cibles lab actives" with_pf monitoring kps-prometheus 19090 9090 -- bash -o pipefail -c "curl -fsS --max-time 20 'http://127.0.0.1:19090/api/v1/targets?state=active' | python3 -c \"import sys,json; t=[x for x in json.load(sys.stdin)['data']['activeTargets'] if 'lab-' in x['scrapePool']]; sys.exit(0 if t and all(x['health']=='up' for x in t) else 1)\""
+    check "Prometheus vérifie les règles lab" with_pf monitoring kps-prometheus 19090 9090 -- bash -o pipefail -c "curl -fsS --max-time 20 http://127.0.0.1:19090/api/v1/rules | python3 -c \"import sys,json; rules=[r for g in json.load(sys.stdin)['data']['groups'] if g['name'].startswith('lab.') for r in g['rules']]; sys.exit(0 if rules and all(r['health']=='ok' for r in rules) else 1)\""
   else
-    log WARN "clé LiteLLM absente : tests de chat ignorés"
-  fi
-  if kubectl -n monitoring get svc kps-prometheus >/dev/null 2>&1; then
-    check "Prometheus : aucune cible lab en échec" with_pf monitoring kps-prometheus 19090 9090 -- bash -c "curl -fsS 'http://127.0.0.1:19090/api/v1/targets?state=active' | python3 -c \"import sys,json; d=json.load(sys.stdin)['data']['activeTargets']; bad=[t['scrapePool'] for t in d if 'lab-' in t['scrapePool'] and t['health']!='up']; print(bad); sys.exit(1 if bad else 0)\""
-    check "Prometheus : règles lab chargées et saines" with_pf monitoring kps-prometheus 19090 9090 -- bash -c "curl -fsS http://127.0.0.1:19090/api/v1/rules | python3 -c \"import sys,json; g=[x for x in json.load(sys.stdin)['data']['groups'] if x['name'].startswith('lab.')]; sys.exit(0 if g and all(r['health']=='ok' for x in g for r in x['rules']) else 1)\""
+    log ERR "service kps-prometheus absent ou inaccessible"
+    FAILN=$((FAILN+1))
   fi
   log INFO "smoke : $PASS ok, $FAILN en échec"
   [[ $FAILN -eq 0 ]]
@@ -328,20 +330,34 @@ grafana_annotation() { # texte tags
 
 cmd_bench() {
   local profile="${1:-}"; shift || true
-  [[ -n "$profile" ]] || die "usage : $0 bench <smoke|sweep|steady|shared-prefix|multi-turn|long-prompt|burst> [--target litellm|gateway|direct] [--model alias]"
-  local target=litellm model=""
-  while [[ $# -gt 0 ]]; do case "$1" in --target) target="$2"; shift 2 ;; --model) model="$2"; shift 2 ;; *) die "option inconnue $1" ;; esac; done
-  [[ -f "$ROOT/gitops/bench/profiles/$profile.yaml" ]] || die "profil inconnu : $profile"
+  [[ -n "$profile" ]] || die "usage : $0 bench <profil> [--target litellm|gateway|direct] [--model alias] [--print-dir]"
+  local target=litellm model="" timeout="${BENCH_TIMEOUT:-3600}" summary_fd=1
+  while [[ $# -gt 0 ]]; do
+    # Les scripts de mesure récupèrent le dossier réellement créé sur stdout.
+    if [[ "$1" == --print-dir ]]; then summary_fd=2; shift; continue; fi
+    [[ -n "${2:-}" ]] || die "valeur manquante pour $1"
+    case "$1" in --target) target="$2" ;; --model) model="$2" ;; *) die "option inconnue $1" ;; esac
+    shift 2
+  done
+  case "$target" in litellm|gateway|direct) ;; *) die "cible inconnue : $target" ;; esac
+  [[ "$profile" =~ ^[a-z0-9-]+$ && -f "$ROOT/gitops/bench/profiles/$profile.yaml" ]] || die "profil inconnu : $profile"
+  [[ "${RESULT_TAG:-}" =~ ^[a-zA-Z0-9._-]*$ ]] || die "RESULT_TAG invalide (lettres, chiffres, point, tiret ou soulignement)"
+  [[ "$timeout" =~ ^[0-9]+$ ]] || die "BENCH_TIMEOUT doit être un nombre entier de secondes"
   use_cluster
   local scen sha ts name key base apipath
   scen="$(active_scenario)"; sha="$(git -C "$ROOT" rev-parse --short HEAD)"; ts="$(date +%Y%m%d-%H%M%S)"
-  name="bench-${profile}-${ts}"; name="${name,,}"
-  local alias_name hf_name res_name
+  [[ -n "$scen" && "$scen" != unknown ]] || die "scénario actif introuvable"
+  name="bench-${profile}-${ts}-$$"
+  local alias_name hf_name res_name route
   alias_name="${model:-$(kubectl -n gateway get cm litellm-config -o jsonpath='{.data.config\.yaml}' | awk '/model_name:/{print $3; exit}')}"
-  hf_name="$(kubectl -n inference get llminferenceservices -o jsonpath='{range .items[*]}{.metadata.labels.lab/alias}{" "}{.spec.model.name}{" "}{.metadata.name}{"\n"}{end}' | awk -v a="$alias_name" '$1==a{print $2}')"
-  res_name="$(kubectl -n inference get llminferenceservices -o jsonpath='{range .items[*]}{.metadata.labels.lab/alias}{" "}{.spec.model.name}{" "}{.metadata.name}{"\n"}{end}' | awk -v a="$alias_name" '$1==a{print $3}')"
+  [[ -n "$alias_name" ]] || die "aucun modèle par défaut dans LiteLLM"
+  route="$(kubectl -n inference get llminferenceservices -o jsonpath='{range .items[*]}{.metadata.labels.lab/alias}{" "}{.spec.model.name}{" "}{.metadata.name}{"\n"}{end}' | awk -v a="$alias_name" '$1==a{print $2, $3}')"
+  read -r hf_name res_name <<<"$route"
+  [[ -n "$hf_name" && -n "$res_name" ]] || die "modèle inconnu : $alias_name (scénario $scen)"
   if [[ "$target" == litellm ]]; then
-    key="$(litellm_key "${BENCH_KEY:-lab-bench}")"; base="http://litellm.gateway.svc:4000"; apipath=""
+    key="$(litellm_key "${BENCH_KEY:-lab-bench}")" || die "lecture de la clé LiteLLM impossible"
+    [[ -n "$key" ]] || die "clé LiteLLM absente"
+    base="http://litellm.gateway.svc:4000"; apipath=""
     model="$alias_name"
   elif [[ "$target" == direct ]]; then
     # directement le Service de vLLM (sans LiteLLM, Gateway ni EPP) : mesures du GPU seul, ou Gateway indisponible
@@ -357,64 +373,61 @@ cmd_bench() {
   [[ -n "${PER_REQUEST:-}" ]] && extra+=(--set "perRequest=$PER_REQUEST")
   [[ -n "${RAG_RATE:-}" ]] && extra+=(--set "ragRate=$RAG_RATE")
   [[ -n "${STAGE_DURATION:-}" ]] && extra+=(--set "stageDuration=$STAGE_DURATION")
-  log INFO "bench $profile sur $scen (cible $target, modèle $model)"
-  grafana_annotation "bench $profile début | scénario $scen | git $sha | cible $target" '"bench","start"'
-  helm template bench "$ROOT/gitops/bench" --set profile="$profile" --set name="$name" --set baseUrl="$base" --set apiPath="$apipath" \
-    --set apiKey="$key" --set model="$model" --set prometheusUrl="${BENCH_PROM_URL-http://kps-prometheus.monitoring.svc:9090}" --set tokenizerModel="${hf_name:-$model}" "${extra[@]}" | kubectl apply -f - >/dev/null
-  local out; out="$ROOT/results/$(date +%Y-%m-%d)-${scen}-${profile}"; [[ "$target" == litellm ]] || out="${out}-${target}"; [[ -z "${RESULT_TAG:-}" ]] || out="${out}-${RESULT_TAG}"; mkdir -p "$out"
-  # attend la fin OU l'échec du job (un job en échec ne doit pas faire attendre tout le délai)
-  local bend=$(( $(date +%s) + ${BENCH_TIMEOUT:-3600} )) bst
-  while [[ $(date +%s) -lt $bend ]]; do
-    bst="$(kubectl -n inference get "job/$name" -o jsonpath='{range .status.conditions[*]}{.type}={.status} {end}' 2>/dev/null || true)"
-    case "$bst" in *Complete=True*) break ;; *Failed=True*) log ERR "le job de bench a échoué"; break ;; esac
-    sleep 10
+  # Réserver le dossier avant de lancer le Job. Un ancien résumé ne doit jamais valider un nouvel essai.
+  local out
+  out="$ROOT/results/$(date +%Y-%m-%d)-${scen}-${profile}"
+  [[ "$target" == litellm ]] || out="${out}-${target}"
+  [[ -z "${RESULT_TAG:-}" ]] || out="${out}-${RESULT_TAG}"
+  mkdir -p "$ROOT/results"
+  mkdir -m 700 "$out" || die "dossier de résultats indisponible : $out (choisir un RESULT_TAG inédit)"
+  log INFO "bench $profile sur $scen (cible $target, modèle $model, Job $name, résultats $out)"
+  grafana_annotation "bench $profile début | scénario $scen | git $sha | cible $target" '"bench","start"' || log WARN "annotation Grafana non posée"
+  # La clé passe par stdin et ne figure pas dans les arguments de Helm.
+  local apply_error
+  if ! apply_error="$({
+    printf '%s' "$key" | helm template bench "$ROOT/gitops/bench" --set profile="$profile" --set name="$name" --set baseUrl="$base" --set apiPath="$apipath" \
+      --set-file apiKey=- --set model="$model" --set prometheusUrl="${BENCH_PROM_URL-http://kps-prometheus.monitoring.svc:9090}" --set tokenizerModel="$hf_name" "${extra[@]}" | kubectl apply -f - >/dev/null
+  } 2>&1)"; then
+    [[ -z "$key" ]] || apply_error="${apply_error//"$key"/REDACTED}"
+    printf '%s\n' "$apply_error" >"$out/run.log"
+    die "création du Job $name impossible, voir $out/run.log"
+  fi
+
+  local end=$((SECONDS + 10#$timeout)) state=timeout bst remaining
+  while (( SECONDS < end )); do
+    bst="$(kubectl -n inference get "job/$name" --request-timeout=10s -o jsonpath='{range .status.conditions[*]}{.type}={.status} {end}' 2>/dev/null || true)"
+    case "$bst" in
+      *Failed=True*) state=failed; break ;;
+      *Complete=True*) state=complete; break ;;
+    esac
+    remaining=$((end - SECONDS))
+    (( remaining <= 0 )) || sleep "$((remaining < 10 ? remaining : 10))"
   done
-  kubectl -n inference logs "job/$name" >"$out/run.log" 2>&1 || true
-  python3 - "$out" <<'PY'
-import pathlib, re, sys
-out = pathlib.Path(sys.argv[1]); log = (out / "run.log").read_text()
-m = re.search(r"===LAB-RESULTS-BEGIN===\n(.*)===LAB-RESULTS-END===", log, re.S)
-if m:
-    files, cur = {}, None
-    for line in m.group(1).splitlines(keepends=True):
-        if line.startswith("=== FILE "):
-            cur = line[9:].strip(); files[cur] = []
-        elif cur is not None:
-            files[cur].append(line)
-    for name, lines in files.items():   # une seule écriture par fichier (sous WSL, ouvrir un fichier par ligne prend des dizaines de minutes)
-        f = out / name; f.parent.mkdir(parents=True, exist_ok=True); f.write_text("".join(lines))
-    if len(log) > 2_000_000:   # les fichiers sont extraits : le journal n'a plus besoin de les contenir
-        (out / "run.log").write_text(log[:m.start()] + "[résultats extraits dans ce dossier]\n")
-PY
-  # la clé virtuelle ne doit jamais atterrir dans Git : masquage dans tous les fichiers du run
-  [[ -z "$key" ]] || grep -rlF -- "$key" "$out" 2>/dev/null | xargs -r sed -i "s/${key//\//\\/}/REDACTED/g"
-  grafana_annotation "bench $profile fin" '"bench","end"'
-  printf '{"profile":"%s","scenario":"%s","git":"%s","target":"%s","model":"%s","date":"%s"}\n' "$profile" "$scen" "$sha" "$target" "$model" "$(date -Is)" >"$out/meta.json"
-  bench_summary "$out"
+
+  # Même un Job échoué peut avoir produit des résultats partiels. Garder les diagnostics avant de sortir.
+  local rc=0
+  case "$state" in
+    failed) log ERR "le Job $name a échoué"; rc=1 ;;
+    timeout) log ERR "délai de ${timeout} s dépassé, vérifier le Job $name qui peut être encore actif"; rc=124 ;;
+  esac
+  if ! kubectl -n inference logs "job/$name" --request-timeout=60s --pod-running-timeout=10s 2>&1 | bench_summary "$out" "$key" >&"$summary_fd"; then
+    log ERR "collecte incomplète pour $name, voir $out/run.log"
+    (( rc != 0 )) || rc=1
+  fi
+  printf '{"profile":"%s","scenario":"%s","git":"%s","target":"%s","model":"%s","date":"%s","job":"%s","job_state":"%s","exit_code":%d}\n' \
+    "$profile" "$scen" "$sha" "$target" "$model" "$(date -Is)" "$name" "$state" "$rc" >"$out/meta.json"
+  # Ne retirer que la copie de configuration de ce Job une fois celui-ci terminé.
+  if [[ "$state" != timeout && -n "$key" ]]; then
+    kubectl -n inference delete secret "$name-config" --ignore-not-found --request-timeout=10s >/dev/null \
+      || log WARN "copie de configuration à vérifier dans inference ($name-config)"
+  fi
+  grafana_annotation "bench $profile fin | $state | code $rc" '"bench","end"' || log WARN "annotation Grafana non posée"
+  if [[ "$summary_fd" == 2 && "$rc" == 0 ]]; then printf '%s\n' "$out"; fi
+  return "$rc"
 }
 
 bench_summary() {
-  python3 - "$1" <<'PY'
-import json, pathlib, sys
-out = pathlib.Path(sys.argv[1])
-f = next(iter(sorted(out.rglob("summary_lifecycle_metrics.json"))), None)
-if not f:
-    print("pas de résumé trouvé : voir", out / "run.log"); sys.exit(0)
-d = json.loads(f.read_text()); s = d.get("successes", d)
-def g(*ks):
-    x = s
-    for k in ks:
-        x = x.get(k, {}) if isinstance(x, dict) else {}
-    return x if not isinstance(x, dict) else x.get("mean")
-print("résumé :", f.relative_to(out))
-for label, key in (("TTFT (s)", "time_to_first_token"), ("TPOT (s)", "time_per_output_token"), ("latence (s)", "request_latency")):
-    v = s.get("latency", {}).get(key, {})
-    if isinstance(v, dict) and v:
-        print(f"  {label:12} moyenne={v.get('mean')} p50={v.get('median')} p99={v.get('p99')}")
-tp = s.get("throughput", {})
-if tp: print("  débit       ", {k: tp[k] for k in list(tp)[:4]})
-print("  erreurs     ", d.get("failures", {}).get("count", 0))
-PY
+  LAB_BENCH_KEY="$2" python3 "$ROOT/scripts/bench_results.py" "$1" "${PER_REQUEST:-false}"
 }
 
 # ----------------------------------------------------------------------------- ui, gpu, stop/start, down
@@ -521,9 +534,7 @@ cmd_start() {
     die "az aks start a échoué : $(cat "${TMPDIR:-/tmp}/aks-start.err")"
   fi
   kubeconfig_aks
-  wait_argocd
-  wait_workloads
-  cmd_smoke
+  smoke_checks "$TIMEOUT_SYNC"
 }
 
 cmd_down() {
@@ -574,10 +585,12 @@ usage() {
 usage : $0 <commande>
   preflight            outils, session az, quota T4, SKU, providers
   up                   terraform apply (AKS + Argo CD + GitOps), attente de convergence, puis smoke
-  status               nœuds, GPU, applications Argo CD, LLMInferenceService
-  smoke                tests sans charge (chaîne complète, B5, Prometheus)
+  status               nœuds, GPU, applications Argo CD, services et pods des modèles
+  ready                vérifie les applications, les nœuds et chaque réplica sans envoyer de chat
+  smoke                vérifie la plateforme, le chat via LiteLLM et la supervision
   scenario <nom>       change le scénario actif par Git (gitops/scenarios/<nom>.yaml)
-  bench <profil>       smoke|sweep|steady|shared-prefix|multi-turn|long-prompt|burst [--target litellm|gateway|direct]
+  bench <profil>       profil de gitops/bench/profiles/ [--target litellm|gateway|direct] [--model alias]
+                       --print-dir écrit uniquement le chemin de l'essai réussi sur la sortie standard
   ui                   port-forwards Grafana, Prometheus, Alertmanager, Argo CD, LiteLLM
   gpu-scale <0-2>      nombre de nœuds GPU (Terraform)
   stop | start         az aks stop / start (avec revérification)
@@ -592,10 +605,16 @@ EOF
 
 main() {
   local c="${1:-help}"; shift || true
+  if [[ "$c" == up || "$c" == start ]]; then
+    need kubectl; need curl; need python3
+    python3 -c 'import yaml' 2>/dev/null || die "PyYAML manquant (voir docs/RUNBOOK.md)"
+    trap 'if [[ $? != 0 ]]; then log WARN "Des ressources peuvent rester facturées. Vérifier avec bash lab.sh status et terminer la séance avec bash lab.sh stop."; fi' EXIT
+  fi
   case "$c" in
     preflight) cmd_preflight "$@" ;;
     up) cmd_up "$@" ;;
     status) cmd_status "$@" ;;
+    ready) cmd_ready "$@" ;;
     smoke) cmd_smoke "$@" ;;
     scenario) cmd_scenario "$@" ;;
     bench) cmd_bench "$@" ;;

@@ -1,0 +1,11 @@
+# Exemple pour un déploiement d'exercice portant ce label. N'agit pas sur le service existant.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: interview-chat
+  namespace: interview
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: interview-chat

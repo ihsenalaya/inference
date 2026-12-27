@@ -99,6 +99,24 @@ Les profils du [banc de charge](../services/bench.md) utilisent de 64 à 512 tok
 
 Si vous utilisez 95 % comme repère sur ces essais, le **début** de réponse mérite l’attention sur le 7B et la **durée totale** sur le 1,5B. Les deux modèles ont répondu à toutes les requêtes RAG. Mesurer uniquement les erreurs aurait masqué les deux problèmes.
 
+### Le cas limite du p95
+
+Sur les documents du **1,5B**, le [rapport du palier](../../results/2026-11-17-small-fp16-long-prompt-class/stage_1_lifecycle_metrics.json) donne un p95 de **29,9985 s** pour la réponse complète. Le [bilan client](../../results/2026-11-17-small-fp16-long-prompt-class/goodput.json) affiche **30,0367 s**. Ces deux chiffres viennent des mêmes 150 réponses. Le premier passe juste sous la limite et le second juste au-dessus.
+
+**Pour trancher**, ouvrez le [CSV](../../results/2026-11-17-small-fp16-long-prompt-class/requests.csv). Sur les 150 envois de la fenêtre étudiée, 142 ont une durée `end − start` inférieure ou égale à 30 s. Il en fallait au moins 143, puisque 95 % de 150 vaut 142,5. Il manque donc **une réponse à temps** pour atteindre ce repère sur l’échantillon.
+
+<details>
+<summary>Pourquoi le calcul du p95 change-t-il le résultat ?</summary>
+
+Triez les 150 durées. La 142ᵉ vaut 29,9518 s et la 143ᵉ vaut 30,0367 s. Le rang calculé est `1 + 0,95 × (150 − 1) = 142,55`.
+
+- Le rapport du palier donne la valeur obtenue en parcourant 55 % de l’écart entre les deux durées. C’est une **interpolation**.
+- Le [script du bilan client](../../tests/goodput.py) arrondit ici au rang 143 et conserve la durée de cette réponse.
+
+Pour répondre à « combien de personnes ont eu leur réponse en 30 s ? », comptez directement les réponses sous la limite, borne incluse. Si on exige aussi un début en 10 s, cinq autres réponses sont exclues et il en reste **137 sur 150**. [Voir le découpage dans le lecteur local](../formation/resultats.html#rag).
+
+</details>
+
 ### Chat, conversation et lot · Que vérifier en premier ?
 
 - **Chat.** Les deux essais n’ont enregistré ni erreur ni retard. Pour rechercher la capacité maximale, il faudrait augmenter le débit progressivement et surveiller la file.

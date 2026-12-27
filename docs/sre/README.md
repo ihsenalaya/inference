@@ -6,6 +6,10 @@ Le **SRE** (*Site Reliability Engineering*) consiste à définir ce que les util
 
 Le parcours ci-dessous se fait **hors ligne**, avec les fichiers du dépôt. Vous n’avez besoin ni d’un compte Azure ni de connaissances en administration de serveurs.
 
+**Pour prendre l’astreinte sur un service GPU**, suivez le [guide de diagnostic sur une ou deux T4](../gpu/ASTREINTE.md). Le [simulateur local](../gpu/astreinte.html) permet de vous entraîner à décider sous quelles conditions un incident peut être clos.
+
+**[Prendre l’astreinte pendant un démarrage AKS](../formation/aks-t4/04-incidents.md)**. Cinq fiches pour examiner les images en attente, les cartes indisponibles, les mesures absentes, la préparation du modèle et la réouverture du service. [Retrouver la chronologie de la séance](../formation/aks-t4/atelier.html).
+
 ## Suivre une réponse
 
 Le modèle produit le texte par petits morceaux appelés **tokens**. Imaginez que vous envoyez une question au chat.

@@ -42,15 +42,19 @@ Les onze profils de `gitops/bench/profiles/` couvrent les vérifications (`smoke
 
 Les profils `steady`, `interactive`, `batch`, `long-prompt`, `multi-turn`, `prefill-only` et `decode-only` acceptent `WARMUP`. La valeur par défaut du chart est 0. Le script `tests/classes.sh` prévoit 60 s d'échauffement puis 300 s de mesure par défaut. Utiliser le dernier palier pour exclure l'échauffement.
 
-Régler le débit avec `RATE` (`RAG_RATE` pour `long-prompt`), la durée avec `DURATION`, la collecte par requête avec `PER_REQUEST=true` et la clé de classe avec `BENCH_KEY=lab-<classe>`. Utiliser un `RESULT_TAG` différent par répétition pour éviter qu'un nouvel essai réutilise le même dossier. `BENCH_TIMEOUT` fixe le délai d'attente du script.
+Régler le débit avec `RATE` (`RAG_RATE` pour `long-prompt`), la durée avec `DURATION`, la collecte par requête avec `PER_REQUEST=true` et la clé de classe avec `BENCH_KEY=lab-<classe>`. Le banc refuse de réutiliser un dossier existant. Donnez à chaque répétition un `RESULT_TAG` différent, par exemple `essai-2`. `BENCH_TIMEOUT` fixe le délai d’attente en secondes. Au-delà, le script sort avec le code 124 et le Job peut rester actif.
 
 Le Job réserve 500 m de CPU et 1 Gio de mémoire avec une limite de 3 Gio. Il télécharge le tokenizer depuis Hugging Face à chaque essai.
 
 ## Authentification
 Avec `--target litellm`, le banc utilise la clé virtuelle `lab-bench` par défaut ou celle choisie via `BENCH_KEY`. Les autres cibles ne passent pas par LiteLLM et n'alimentent donc pas ses indicateurs par classe.
 
+Le Job LiteLLM monte sa configuration depuis un **Secret** Kubernetes dans `inference`. Le script supprime cette copie après la fin confirmée du Job. Si le délai est dépassé ou si vous interrompez la commande, la copie `<nom-du-job>-config` peut subsister. Vérifiez l’état du Job avant tout nettoyage. La clé d’origine reste dans `gateway`. Les trajets sans clé utilisent une ConfigMap.
+
 ## Données traitées
 Les prompts sont synthétiques. Le dossier `results/<date>-<scénario>-<profil>[-cible][-tag]/` contient les résultats par palier et, avec `PER_REQUEST=true`, un fichier `requests.csv`. La cible figure dans le nom pour `gateway` et `direct`. Vérifier la cible, le modèle et la révision Git locale dans `meta.json`.
+
+**Comment juger un essai ?** Pour les nouveaux essais, commencez par `exit_code` dans `meta.json`. Le code 0 exige un Job terminé et des décomptes cohérents entre résumé, paliers et CSV demandé. Vérifiez ensuite combien de requêtes ont réussi et dans quel délai. Un essai complet peut révéler un service en surcharge. En cas de collecte incomplète, consultez `run.log` et le [guide de mesure](../RUNBOOK.md#mesurer).
 
 **Prérequis de collecte.** Pour `tests/classes.sh`, `tests/run_window.py` et `tests/slo_alert_test.sh`, garder ouvert dans un autre terminal le tunnel `kubectl -n monitoring port-forward svc/kps-prometheus 19090:9090` sur le cluster mesuré. `./lab.sh ui` utilise le port local 9090. Pour les métriques LiteLLM par classe, définir aussi `ALIAS` lors de l'analyse, par exemple `ALIAS=lab-rag python3 tests/run_window.py results/<dossier>`.
 

@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Entretien blanc · Plateforme GPU et SRE</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#112b36;--muted:#4e666a;--sea:#006c5b;--paper:#fbfaf4;--line:#cbd9d5;--light:#e4f2e8;--mark:#c8f675}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.53 system-ui,sans-serif}
+header{background:#112b36;color:white}
+header div,main{max-width:1180px;margin:auto;padding:21px clamp(18px,4vw,48px)}
+header div,.bar,.timer,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header div,.bar{justify-content:space-between}
+header b{font-size:1.04rem}header span{font-size:.92rem;color:var(--mark)}
+button,select,textarea{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:7px;min-width:0;padding:10px 14px}
+button,select,summary{cursor:pointer}button,summary{font-weight:650}button:hover,select:hover{background:var(--light)}
+button:focus-visible,select:focus-visible,summary:focus-visible,textarea:focus-visible{outline:3px solid #e87533;outline-offset:3px}
+button.main{background:var(--sea);color:white;border-color:var(--sea)}
+button.main:hover{background:#094b44}button:disabled{opacity:.55;cursor:default}
+.bar{margin:4px 0 29px;padding-bottom:22px;border-bottom:1px solid var(--line)}
+.bar select{flex:1;max-width:100%;font-size:1rem}
+.layout{display:grid;grid-template-columns:1.65fr 1fr;gap:clamp(20px,4vw,54px)}
+.layout>*{min-width:0}
+small,.small{color:var(--muted);font-size:.92rem}
+.tag{color:var(--sea);font-weight:720;letter-spacing:.065em;text-transform:uppercase;font-size:.81rem}
+h1,h2,h3{line-height:1.15;letter-spacing:-.03em}h1{font-size:clamp(1.95rem,3.8vw,3rem);margin:.35em 0;max-width:23ch}h2{font-size:1.6rem;margin-top:1.4em}
+h3{font-size:1.1rem;margin:1.6em 0 .45em}
+p{margin:.5em 0 1em}#prompt{font-size:1.19rem}
+aside{background:#112b36;color:#f6faf8;padding:22px 24px;border-radius:9px;align-self:start}
+aside .tag,aside dt{color:#a7e7d4}
+aside small{color:#c3d6d5}
+dl{margin:.6em 0 1em}dt,dd,code,pre{font: .97rem/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
+dt{border-top:1px solid #36505b;padding-top:10px}
+dd{font-size:1.15rem;margin:3px 0 12px;color:var(--mark);font-weight:650}
+details{margin:14px 0}summary{color:var(--sea)}
+.timer{margin:17px 0 5px}#clock{font-variant-numeric:tabular-nums;font-weight:770;font-size:2.05rem;margin-right:8px}
+textarea{width:100%;display:block;margin:11px 0;font-size:1rem;resize:vertical;background:#fff;min-height:110px}
+.actions{margin:18px 0}
+#answer{margin-top:24px;padding-top:13px;border-top:2px solid var(--sea)}
+#answer h2{margin-top:.7em}
+pre,blockquote{background:var(--light);padding:17px 22px;margin:12px 0;border-radius:4px}
+blockquote{border-left:4px solid var(--sea);font-weight:600}
+#score label{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line);justify-content:space-between}
+#score select{font-size:1rem;flex-shrink:0}
+#points{font-size:1.3rem;font-weight:bold;color:var(--sea)}
+footer{margin-top:26px;padding:20px 0 50px;border-top:1px solid var(--line);font-size:.94rem;color:var(--muted)}
+a{color:var(--sea)}
+@media(max-width:780px){.layout{grid-template-columns:1fr}.bar select{flex-basis:100%}aside{grid-row:2}.bar button{flex:auto}#score label{flex-wrap:wrap}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+<header><div><b>Entretien blanc · SRE GPU</b><span id="progress"></span></div></header>
+<main>
+<nav class="bar" aria-label="Choisir une situation">
+<select id="choose" aria-label="Question"></select>
+<button id="random">Au hasard</button><button id="next">Suivante</button>
+</nav>
+<div class="layout">
+<article>
+<div class="tag" id="round"></div>
+<h1 tabindex="-1" id="title"></h1>
+<p id="prompt"></p>
+<details id="context"><summary>Architecture et prérequis</summary><p id="ctx"></p></details>
+<p>Quelle mesure regardez-vous en premier ? Proposez deux causes possibles, un test pour les départager et une action réversible.</p>
+<div class="timer"><span id="clock" role="timer">01:30</span><button id="start">Démarrer</button><button id="reset">Réinitialiser</button></div>
+<small id="hint" role="status">Le chronomètre est facultatif. Répondez à voix haute.</small>
+<h3><label for="draft">Vos notes</label></h3>
+<textarea id="draft" rows="3" placeholder="Impact, hypothèses, preuve, décision, retour arrière…"></textarea>
+<div class="actions"><button id="reveal" class="main" aria-controls="answer" aria-expanded="false">Voir le corrigé</button><button id="save">Exporter mes notes</button></div>
+</article>
+<aside aria-label="Données de diagnostic">
+<div class="tag">Observation simulée</div><dl id="readout"></dl>
+<small>Ces données décrivent le scénario. Aucun incident réel n’est déclenché.</small>
+</aside>
+</div>
+<section id="answer" hidden>
+<h2 id="feedback" tabindex="-1">Corrigé et contre-épreuve</h2>
+<div class="layout">
+<article>
+<div id="sections"></div>
+<details><summary>Commandes de diagnostic</summary><p>Vérifiez les prérequis. Les commandes Kubernetes et GPU demandent un environnement autorisé.</p><pre id="commands"></pre></details>
+<h3>Exemple de réponse orale</h3><blockquote id="oral"></blockquote>
+</article>
+<section>
+<h3>Après correction, en simulation</h3><pre id="after"></pre>
+<h3>Évaluez votre réponse</h3><p class="small">0 si le point manque, 1 si vous le citez et 2 si vous l’appliquez avec une preuve.</p>
+<div id="score"></div><p id="points" aria-live="polite"></p>
+<button id="continue" class="main">Passer à la suite</button>
+</section>
+</div>
+</section>
+<footer>Entraînement personnel indépendant de NVIDIA. Tout reste dans cet onglet. Exportez vos notes avant de le fermer ou de le recharger. Aucun son n’est enregistré. <a href="CASES.md">Lire les fiches Markdown</a></footer>
+</main>
+<script src="scenarios.js"></script>
+<script>
+'use strict';
+const by=id=>document.getElementById(id);
+const criteria=['Impact mesurable','Hypothèses concurrentes','Test discriminant','Action et retour arrière','Validation sous charge'];
+const items=bank.map(()=>({draft:'',scores:criteria.map(()=>null),seen:false}));
+const rounds=['Plateforme et cloud','Diagnostic et incidents','Fiabilité et architecture'];
+let index=0, remaining=90, interval=null, deadline=0;
+function stop(){
+  clearInterval(interval);interval=null;
+  by('start').textContent=remaining>0 && remaining<90?'Reprendre':'Démarrer';
+}
+function time(){
+  by('clock').textContent=String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0');
+}
+function reset(){
+  remaining=90;stop();time();by('start').disabled=false;
+  by('hint').textContent='Le chronomètre est facultatif. Répondez à voix haute.';
+}
+by('reset').onclick=reset;
+by('start').onclick=()=>{
+  if(interval!==null){stop();return;}
+  deadline=Date.now()+remaining*1000;
+  by('start').textContent='Pause';
+  interval=setInterval(()=>{
+    remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000));time();
+    if(!remaining){stop();by('start').disabled=true;by('hint').textContent='Temps écoulé. Terminez votre phrase puis vérifiez votre réponse.';}
+  },150);
+};
+function total(item){return item.scores.includes(null)?null:item.scores.reduce((a,b)=>a+b,0);}
+function progress(){
+  const score=total(items[index]);
+  by('points').textContent=score===null?'Évaluation à compléter':score+' / 10';
+  by('progress').textContent=items.filter(x=>total(x)!==null).length+' sur 14 évaluées';
+  bank.forEach((v,i)=>{const t=total(items[i]);by('choose').options[i].text=(t===null?'':'['+t+'/10] ')+'Q'+v.n+' · '+v.title;});
+}
+function show(on){
+  by('answer').hidden=!on;by('reveal').textContent=on?'Masquer le corrigé':'Voir le corrigé';
+  by('reveal').setAttribute('aria-expanded',String(on));
+}
+function value(v){
+  if(v===null)return 'indisponible';
+  if(typeof v==='boolean')return v?'oui':'non';
+  if(Array.isArray(v))return v.map(value).join(' / ');
+  if(typeof v==='object')return Object.entries(v).map(([k,x])=>k+'   '+value(x)).join('\n');
+  return typeof v==='number'?v.toLocaleString('fr-FR',{maximumFractionDigits:6}):v;
+}
+function select(i){
+  index=i;reset();show(false);
+  const c=bank[i],item=items[i];by('choose').value=String(i);
+  by('round').textContent='Tour '+c.tour+' · '+rounds[c.tour-1]+' · Q'+c.n;
+  by('title').textContent=c.title;by('prompt').textContent=c.prompt;
+  by('context').open=false;by('ctx').textContent=c.context;by('draft').value=item.draft;
+  by('readout').replaceChildren();
+  for(const [k,v] of Object.entries(c.before)){
+    const label=document.createElement('dt'),data=document.createElement('dd');
+    label.textContent=k;data.textContent=value(v);by('readout').append(label,data);
+  }
+  by('sections').replaceChildren();
+  for(const [name,text] of c.sections){
+    const h=document.createElement('h3'),p=document.createElement('p');
+    h.textContent=name;p.textContent=text;by('sections').append(h,p);
+  }
+  by('commands').textContent=c.commands;by('oral').textContent='« '+c.answer+' »';
+  by('after').textContent=Object.entries(c.after).map(([k,v])=>k+'\n'+value(v)).join('\n\n');by('score').replaceChildren();
+  by('answer').querySelector('details').open=false;
+  criteria.forEach((name,j)=>{
+    const label=document.createElement('label'),s=document.createElement('select');
+    label.textContent=name;
+    for(const n of ['','0','1','2'])s.add(new Option(n||'Choisir',n));
+    s.value=item.scores[j]??'';s.onchange=()=>{item.scores[j]=s.value===''?null:Number(s.value);progress();};
+    label.append(s);by('score').append(label);
+  });
+  progress();
+}
+function go(i){
+  if(i===index)return;
+  select(i);history.replaceState(null,'','#q'+(i+1));by('title').focus({preventScroll:true});window.scrollTo(0,0);
+}
+bank.forEach((item,i)=>by('choose').add(new Option(item.title,String(i))));
+by('choose').onchange=e=>go(Number(e.target.value));
+by('next').onclick=by('continue').onclick=()=>go((index+1)%bank.length);
+by('random').onclick=()=>{
+  const pool=bank.map((_,i)=>i).filter(i=>i!==index);
+  const missing=pool.filter(i=>total(items[i])===null);
+  const options=missing.length?missing:pool;go(options[Math.floor(Math.random()*options.length)]);
+};
+by('draft').oninput=e=>{items[index].draft=e.target.value;};
+by('reveal').onclick=()=>{
+  stop();const on=by('answer').hidden;show(on);
+  if(on){items[index].seen=true;by('feedback').focus();}
+};
+by('save').onclick=()=>{
+  const lines=items.map((item,i)=>{
+    if(!item.seen&&!item.draft)return '';
+    const scores=criteria.map((c,j)=>c+' : '+(item.scores[j]??'non évalué'));
+    return ['Q'+(i+1)+' · '+bank[i].title,item.draft,...scores,'Total : '+(total(item)??'incomplet')].join('\n');
+  }).filter(Boolean);
+  if(!lines.length){by('hint').textContent='Notez une première idée ou ouvrez le corrigé avant d’exporter.';return;}
+  const a=document.createElement('a');a.download='entretien-gpu.txt';
+  a.href=URL.createObjectURL(new Blob([lines.join('\n\n')],{type:'text/plain;charset=utf-8'}));a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+};
+select(Math.max(0,bank.findIndex(q=>'#q'+q.n===location.hash)));
+</script>
+</html>

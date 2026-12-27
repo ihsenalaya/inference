@@ -41,7 +41,7 @@ Aucune authentification des appelants au niveau de la Gateway ; pas de `PeerAuth
 Le **contenu intégral des requêtes et réponses** (prompts, tokens générés) transite en clair dans Envoy ; l'EPP en reçoit les en-têtes et le corps. Les access logs contiennent chemin, code, durées, upstream (pas le corps).
 
 ## Contribution à l'inférence
-Envoy identifie le modèle à partir du chemin `/inference/<modèle>/...`, réécrit le chemin vers `/v1/...` et délègue le choix du pod à l'EPP. Les écarts de 25 à 50 ms observés entre les cibles `litellm` et `gateway` concernent deux trajets qui passent tous deux par Istio. Pour estimer le coût combiné de la Gateway et du routage, comparer `gateway` et `direct` avec le même profil et un seul réplica ([banc de charge](bench.md)).
+Envoy identifie le modèle à partir du chemin `/inference/<modèle>/...`, réécrit le chemin vers `/v1/...` et délègue le choix du pod à l'EPP. Les écarts d’environ 26 à 49 ms sur les médianes observés entre les cibles `litellm` et `gateway` concernent deux trajets qui passent tous deux par Istio. Pour estimer le coût combiné de la Gateway et du routage, comparer `gateway` et `direct` avec le même profil et un seul réplica ([banc de charge](bench.md)).
 
 ## Métriques à suivre
 `istio_requests_total{response_code}`, `istio_request_duration_milliseconds_bucket`, `envoy_cluster_upstream_rq_time_*`, `envoy_cluster_upstream_rq_timeout`. Logs : `{namespace="inference", container="istio-proxy"}` avec `response_code_details` (cause des erreurs).

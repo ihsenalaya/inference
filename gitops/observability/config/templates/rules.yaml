@@ -1,4 +1,5 @@
 {{- $t := .Values.alertThresholds }}
+{{- $gpuActive := and (eq .Values.env "azure") (gt (int .Values.gpuNodes) 0) }}
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -52,15 +53,17 @@ spec:
         - record: lab:gpu_hourly_price_usd
           expr: vector({{ .Values.gpuHourlyPrice }})
         - record: lab:gpu_count
-          expr: count(DCGM_FI_DEV_GPU_UTIL) or vector(0)
+          expr: count(group by (hostname, gpu, UUID) (DCGM_FI_DEV_GPU_UTIL)) or vector(0)
         - record: lab:gpu_idle_ratio
-          expr: 1 - avg(DCGM_FI_DEV_GPU_UTIL) / 100
+          expr: 1 - avg(max by (hostname, gpu, UUID) (DCGM_FI_DEV_GPU_UTIL)) / 100
         - record: lab:tokens_per_second_per_gpu
-          expr: sum(rate(vllm:generation_tokens_total[5m])) / count(DCGM_FI_DEV_GPU_UTIL)
+          expr: sum(rate(vllm:generation_tokens_total[5m])) / (lab:gpu_count > 0)
         - record: lab:tokens_per_joule
-          expr: sum(rate(vllm:generation_tokens_total[5m])) / (sum(rate(DCGM_FI_DEV_TOTAL_ENERGY_CONSUMPTION[5m])) / 1000)
+          expr: |
+            sum(rate(vllm:generation_tokens_total[5m]))
+            / ((sum(max by (hostname, gpu, UUID) (rate(DCGM_FI_DEV_TOTAL_ENERGY_CONSUMPTION[5m]))) / 1000) > 0)
         - record: lab:cost_per_million_tokens_usd
-          expr: (count(DCGM_FI_DEV_GPU_UTIL) * lab:gpu_hourly_price_usd) / (sum(rate(vllm:generation_tokens_total[5m])) * 3600) * 1e6
+          expr: ((lab:gpu_count > 0) * lab:gpu_hourly_price_usd) / ((sum(rate(vllm:generation_tokens_total[5m])) > 0) * 3600) * 1e6
     - name: lab.cpu_gpu
       interval: 30s
       rules:
@@ -73,13 +76,13 @@ spec:
             / sum by (pod) (rate(container_cpu_cfs_periods_total{namespace="{{ .Values.namespace }}",container="main"}[2m]))
         # GPU : quatre chiffres (capacité, allouable, alloué, réellement utilisé)
         - record: lab:gpu_capacity
-          expr: sum(kube_node_status_capacity{resource="nvidia_com_gpu"})
+          expr: sum(max by (node) (kube_node_status_capacity{resource="nvidia_com_gpu"}))
         - record: lab:gpu_allocatable
-          expr: sum(kube_node_status_allocatable{resource="nvidia_com_gpu"})
+          expr: sum(max by (node) (kube_node_status_allocatable{resource="nvidia_com_gpu"}))
         - record: lab:gpu_allocated
           expr: sum(kube_pod_container_resource_requests{resource="nvidia_com_gpu"} and on (namespace, pod) (kube_pod_status_phase{phase="Running"} == 1)) or vector(0)
         - record: lab:gpu_used
-          expr: count(DCGM_FI_DEV_GPU_UTIL > 5) or vector(0)
+          expr: count(group by (hostname, gpu, UUID) (DCGM_FI_DEV_GPU_UTIL > 5)) or vector(0)
     - name: lab.gpu_health
       interval: 30s
       rules:
@@ -104,14 +107,15 @@ spec:
               + (floor(max by (gpu, hostname) (DCGM_FI_DEV_CLOCK_THROTTLE_REASONS) / 128) % 2), 1)
         # --- présence et allocation
         - record: lab:gpu_visible
-          expr: count(DCGM_FI_DEV_GPU_TEMP) or vector(0)
+          # Le pod et la cible de collecte peuvent changer pour une même carte.
+          expr: count(group by (hostname, gpu, UUID) (DCGM_FI_DEV_GPU_TEMP)) or vector(0)
         - record: lab:gpu_allocated_idle
           expr: clamp_min(lab:gpu_allocated - lab:gpu_used, 0)
         - record: lab:gpu_idle_cost_usd_per_hour
           expr: lab:gpu_allocated_idle * lab:gpu_hourly_price_usd
         # --- énergie
         - record: lab:gpu_energy_per_request_joules
-          expr: sum(DCGM_FI_DEV_POWER_USAGE) / (sum(rate(vllm:request_success_total[5m])) > 0)
+          expr: sum(max by (hostname, gpu, UUID) (DCGM_FI_DEV_POWER_USAGE)) / (sum(rate(vllm:request_success_total[5m])) > 0)
         - record: lab:gpu_kwh_per_million_tokens
           expr: (1e6 / (lab:tokens_per_joule > 0)) / 3.6e6     # sans trafic, tokens_per_joule vaut 0 : le filtre évite +Inf (constaté le 17/11/2026)
         # --- comparaison de plusieurs GPU
@@ -119,9 +123,9 @@ spec:
           expr: max(DCGM_FI_DEV_GPU_TEMP) - min(DCGM_FI_DEV_GPU_TEMP)
         # --- MFU et MBU estimés par vLLM : exigent --enable-mfu-metrics (scénario gpu-health). Pointes : gpuLimits.
         - record: lab:gpu_mfu
-          expr: sum(rate(vllm:estimated_flops_per_gpu_total[5m])) / (count(DCGM_FI_DEV_GPU_TEMP) * {{ .Values.gpuLimits.fp16TensorTFLOPS }} * 1e12)
+          expr: sum(rate(vllm:estimated_flops_per_gpu_total[5m])) / ((lab:gpu_visible > 0) * {{ .Values.gpuLimits.fp16TensorTFLOPS }} * 1e12)
         - record: lab:gpu_mbu
-          expr: (sum(rate(vllm:estimated_read_bytes_per_gpu_total[5m])) + sum(rate(vllm:estimated_write_bytes_per_gpu_total[5m]))) / (count(DCGM_FI_DEV_GPU_TEMP) * {{ .Values.gpuLimits.memoryBandwidthGBs }} * 1e9)
+          expr: (sum(rate(vllm:estimated_read_bytes_per_gpu_total[5m])) + sum(rate(vllm:estimated_write_bytes_per_gpu_total[5m]))) / ((lab:gpu_visible > 0) * {{ .Values.gpuLimits.memoryBandwidthGBs }} * 1e9)
     - name: lab.routing
       interval: 30s
       rules:
@@ -189,7 +193,8 @@ spec:
     - name: lab.gpu
       rules:
         - alert: LabGPUXidError
-          expr: DCGM_FI_DEV_XID_ERRORS > 0
+          # Le départ du pod d'inférence ne doit pas remettre à zéro le délai de maintien.
+          expr: max by (hostname, gpu, UUID, err_code) (DCGM_FI_DEV_XID_ERRORS) > 0
           for: 1m
           labels: { severity: critical, category: gpu, component: dcgm }
           annotations:
@@ -236,13 +241,25 @@ spec:
           annotations:
             summary: "Rejeux PCIe sur le GPU {{ "{{ $labels.gpu }}" }} : lien instable"
             runbook_url: {{ $.Values.runbookBase }}/LabGPUPcieReplays.md
+        {{- if and $gpuActive (ne .Values.scenario "gpu-sharing") }}
+        # Le partage temporel annonce des parts logiques au lieu de cartes physiques.
+        # Le repli à zéro sert à comparer les inventaires, jamais à certifier leur santé.
         - alert: LabGPUMissing
-          expr: sum(kube_node_status_allocatable{resource="nvidia_com_gpu"}) != lab:gpu_visible
+          expr: abs((lab:gpu_allocatable or vector(0)) - (lab:gpu_visible or vector(0))) > 0
           for: 10m
           labels: { severity: warning, category: gpu, component: dcgm }
           annotations:
-            summary: "Kubernetes annonce {{ "{{ $value }}" }} GPU de plus ou de moins que DCGM n'en voit (GPU manquant, plugin ou exporteur en panne)"
+            summary: "Écart de {{ "{{ $value }}" }} GPU entre les inventaires Kubernetes et DCGM"
             runbook_url: {{ $.Values.runbookBase }}/LabGPUMissing.md
+        - alert: LabGPUInventoryIncomplete
+          expr: |
+            ((lab:gpu_allocatable or vector(0)) == (lab:gpu_visible or vector(0))) < {{ int .Values.gpuNodes }}
+          for: 10m
+          labels: { severity: warning, category: gpu, component: dcgm }
+          annotations:
+            summary: "Inventaires GPU incomplets ({{ "{{ $value }}" }}/{{ int .Values.gpuNodes }}). Vérifier les nœuds et la collecte."
+            runbook_url: {{ $.Values.runbookBase }}/LabGPUInventoryIncomplete.md
+        {{- end }}
         - alert: LabGPUMemoryHigh
           expr: DCGM_FI_DEV_FB_USED / (DCGM_FI_DEV_FB_USED + DCGM_FI_DEV_FB_FREE) > {{ $t.gpuMemoryRatio }}
           for: 5m
@@ -258,11 +275,16 @@ spec:
             summary: "GPU inactif depuis plus de {{ $t.gpuIdleMinutes }} min sur un nœud allumé (coût)"
             runbook_url: {{ $.Values.runbookBase }}/LabGPUIdleCost.md
         - alert: LabGPULowUtilWithQueue
-          expr: (avg(DCGM_FI_DEV_GPU_UTIL) < {{ $t.gpuLowUtilWithQueue }}) and (sum(vllm:num_requests_waiting) > 0)
+          # Avec honorLabels, DCGM conserve le pod qui utilise la carte.
+          expr: |
+            (max by (namespace, pod, hostname, gpu, UUID) (
+              DCGM_FI_DEV_GPU_UTIL{namespace="{{ .Values.namespace }}",pod!=""}
+            ) < {{ $t.gpuLowUtilWithQueue }})
+            and on (namespace, pod) (vllm:num_requests_waiting{namespace="{{ .Values.namespace }}",pod!=""} > 0)
           for: 10m
           labels: { severity: warning, category: gpu, component: vllm }
           annotations:
-            summary: "GPU peu utilisé alors que la file n'est pas vide : le goulot est ailleurs (CPU, tokenisation, réseau)"
+            summary: "File non vide et faible activité GPU pour {{ "{{ $labels.pod }}" }} sur {{ "{{ $labels.hostname }}" }}. Vérifier le moteur et l’alimentation en requêtes."
             runbook_url: {{ $.Values.runbookBase }}/LabGPULowUtilWithQueue.md
     - name: lab.platform
       rules:
@@ -279,12 +301,19 @@ spec:
             summary: "Pod {{ "{{ $labels.pod }}" }} tué par OOM"
             runbook_url: {{ $.Values.runbookBase }}/LabVLLMOOMKilled.md
         - alert: LabScrapeTargetMissing
+          # Chaque famille garde son propre délai de maintien même si une autre tombe à son tour.
           expr: |
-            (absent(up{job=~".*vllm.*|.*qwen.*"}) or absent(up{job=~".*dcgm.*"}) or absent(up{job=~".*litellm.*"}))
+            label_replace(absent(up{job=~".*litellm.*"}), "source", "litellm", "job", ".*")
+            {{- if $gpuActive }}
+            or label_replace(absent(up{job=~".*dcgm.*"}), "source", "dcgm", "job", ".*")
+            {{- end }}
+            {{- if or (eq .Values.env "kind") (and $gpuActive (ne .Values.scenario "gpu-health-diag")) }}
+            or label_replace(absent(up{namespace="{{ .Values.namespace }}",service=~".+-kserve-workload-svc"}), "source", "vllm", "job", ".*")
+            {{- end }}
           for: 10m
           labels: { severity: warning, category: platform, component: scrape }
           annotations:
-            summary: "Cible de scrape absente (vLLM, DCGM ou LiteLLM)"
+            summary: "Aucune cible de collecte pour {{ "{{ $labels.source }}" }} depuis 10 minutes"
             runbook_url: {{ $.Values.runbookBase }}/LabScrapeTargetMissing.md
         - alert: LabLiteLLMDown
           expr: kube_deployment_status_replicas_available{namespace="gateway",deployment="litellm"} < 1

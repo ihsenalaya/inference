@@ -1,5 +1,6 @@
 scenario: baseline-7b
 env: azure
+gpuNodes: 1  # Le parent Argo CD transmet la capacité choisie. Une T4 par nœud GPU sur AKS.
 namespace: inference
 gpuHourlyPrice: "0.526"
 runbookBase: https://github.com/ihsenalaya/inference/blob/main/docs/runbooks

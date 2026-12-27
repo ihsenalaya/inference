@@ -211,4 +211,4 @@ La médiane vaut environ **0,970 s**, soit une marge de seulement 30 ms. Le déb
 
 Dans le [carnet de pratique](CARNET.md#module-7), résumez le cas de santé en une phrase en distinguant l’échec du test et le XID simulé. Pour le chat, notez **la cible de p50, les deux médianes et le réglage choisi**. Ajoutez vos deux rapports en tokens/J, les durées comparées et la mesure qui manque pour confirmer le gain.
 
-[Réviser ce module dans l’atelier](atelier.html#module-7) · [Suivant · Prendre l’astreinte sur un chat qui ralentit](08-mise-en-situation.md)
+[Réviser ce module dans l’atelier](atelier.html#module-7) · [Pratiquer sur quatre incidents GPU](../gpu/astreinte.html) · [Suivant · Prendre l’astreinte sur un chat qui ralentit](08-mise-en-situation.md)

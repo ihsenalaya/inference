@@ -123,7 +123,7 @@ ALIAS=lab-rag RAG_RATE=0.1 DURATION=600 WARMUP=60 \
 | `requests.csv` et `goodput.json` | mesures individuelles et bilan client, dont `window_s=600`, `requests`, `errors`, `good`, `ttft_p50` et `ttft_p95` |
 | `server_window.json` | fenêtre estimée de 570 s. Vérifier `waiting` (file), `tensor` et `sm_active` (activité du GPU), puis les champs `litellm_*`. Une valeur absente ne vaut pas zéro |
 
-Si un fichier manque ou si le débit dérive, conservez l'essai, notez l'écart et cherchez la cause. Les scripts peuvent poursuivre malgré un échec intermédiaire. Pour refaire la collecte serveur, rétablissez le tunnel et suivez le [runbook de mesure](../RUNBOOK.md#mesurer) tant que Prometheus est disponible.
+Si un fichier manque ou si le débit dérive, conservez l'essai, notez l'écart et cherchez la cause. Le script des classes s’arrête si le banc échoue. Il calcule le bilan client avant la collecte serveur. Pour refaire celle-ci, rétablissez le tunnel et suivez le [runbook de mesure](../RUNBOOK.md#mesurer) tant que Prometheus est disponible.
 
 **Étape 4 — Contrôler les réponses et garder les preuves.** Après les trois mesures, soumettez les dix questions à la version encore active. Utilisez le même client, le même modèle, la température 0 et la même limite de sortie. Comparez au résultat attendu, en distinguant erreur de fond et différence de formulation. Le test `smoke` seul ne fait pas cette comparaison.
 

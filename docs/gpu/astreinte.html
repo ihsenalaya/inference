@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Astreinte GPU · Simulateur hors ligne</title>
+<style>
+:root {
+  color-scheme:light dark;
+  --paper:#f5f6f2; --card:#fff; --ink:#142e36; --muted:#52666b; --line:#d5dfdd;
+  --accent:#006658; --soft:#e1f3eb; --plot:#f2f7f6; --warn:#93460c; --warm:#fff1dc;
+  --button:#fff; --ring:#1f61ad;
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    --paper:#101d21; --card:#18292e; --ink:#eff7f7; --muted:#b0c5c6; --line:#385056;
+    --accent:#88e2c7; --soft:#174039; --plot:#142428; --warn:#ffd28a; --warm:#483425;
+    --button:#092a28; --ring:#95c4ff;
+  }
+}
+* {box-sizing:border-box}
+body {margin:0; color:var(--ink); background:var(--paper); font:1rem/1.5 system-ui,sans-serif; overflow-wrap:anywhere}
+main {max-width:1120px; margin:auto; padding:32px}
+header,.brand,footer,.row,.actions {display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap}
+.brand {flex-wrap:nowrap}
+svg {background:var(--accent); color:var(--button); padding:9px; border-radius:12px; flex:none}
+h1,h2,h3,p,dl,dd,ol,figure {margin:0}
+h1 {font-size:clamp(1.34rem,3vw,1.8rem); line-height:1.28; letter-spacing:-.04em}
+h2 {font-size:clamp(1.45rem,3.8vw,2rem); line-height:1.2; letter-spacing:-.035em; margin:7px 0}
+#step {scroll-margin-top:14px}
+h3 {font-size:1.12rem; line-height:1.35}
+h2,h3 {text-wrap:balance}
+small,.quiet,footer,figcaption {font-size:.89rem; color:var(--muted)}
+.eyebrow {color:var(--accent); font-size:.75rem; font-weight:750; letter-spacing:.11em; text-transform:uppercase}
+a {color:var(--accent); text-underline-offset:.2em}
+button,nav a,.primary {font:inherit; font-weight:620; font-size:.94rem; min-height:44px; cursor:pointer;
+  background:var(--card); color:var(--ink); border:1px solid var(--line); padding:10px 14px; border-radius:10px; text-decoration:none}
+button:hover,nav a:hover {border-color:var(--accent)}
+.primary {color:var(--button); background:var(--accent); border-color:var(--accent)}
+button:focus-visible,a:focus-visible,summary:focus-visible,[tabindex="-1"]:focus-visible {outline:3px solid var(--ring); outline-offset:3px}
+#progress {font-weight:680; font-size:.9rem; color:var(--accent)}
+#how {margin-top:14px; max-width:85ch}
+nav,ol {display:grid; grid-template-columns:repeat(4,1fr); gap:8px; padding:0}
+nav {margin:20px 0 16px}
+nav a {color:var(--muted); background:transparent; text-align:center}
+nav a[aria-current] {background:var(--soft); border-color:var(--accent); color:var(--accent)}
+article {background:var(--card); border:1px solid var(--line); border-radius:20px; padding:clamp(20px,3.4vw,36px)}
+.origin {border-radius:8px; background:var(--soft); color:var(--accent); padding:5px 9px; font-size:.84rem; font-weight:670}
+.simulated,#feedback.retry {color:var(--warn); background:var(--warm)}
+#intro {max-width:82ch}
+ol {margin:24px 0; list-style:none; font-size:.87rem; font-weight:640; color:var(--muted)}
+li {padding-top:7px; border-top:5px solid var(--line)}
+li[aria-current],li.past {color:var(--accent); border-color:var(--accent)}
+#work {display:grid; grid-template-columns:1fr 1.07fr; gap:clamp(22px,3.2vw,38px); align-items:start}
+#work>* {min-width:0}
+figure {padding:22px; background:var(--plot); border-radius:14px; font-variant-numeric:tabular-nums}
+dl {margin:12px 0}
+dl>div {display:flex; align-items:baseline; gap:5px 14px; justify-content:space-between; border-bottom:1px solid var(--line); padding:9px 0}
+dt {color:var(--muted); font-size:.93rem}
+dd {text-align:right; font-weight:690}
+details {margin-top:15px; font-size:.91rem}
+summary {cursor:pointer; color:var(--accent); font-weight:650}
+details p {margin-top:10px}
+#choices {display:grid; gap:10px; margin-top:15px}
+#choices button {display:flex; text-align:left; align-items:baseline; gap:10px; font-weight:500; line-height:1.45}
+#choices b {color:var(--accent); font-size:.84rem}
+#choices button.miss {border-color:var(--warn)}
+#choices button.hit,#feedback {color:var(--accent); border-color:var(--accent); background:var(--soft)}
+#choices button:disabled {cursor:default; opacity:1}
+#feedback:not(:empty) {padding:13px 15px; border-radius:10px; font-size:.94rem; margin-top:15px}
+#feedback strong {display:block; margin-bottom:3px}
+#next {margin-top:14px}
+#handover {max-width:77ch}
+#handover p {margin:10px 0 20px}
+#sources {border-top:1px solid var(--line); margin-top:24px; padding-top:14px; font-size:.89rem}
+#links,footer {display:flex; gap:7px 18px; flex-wrap:wrap; margin-top:10px}
+footer {padding:6px 3px}
+[hidden] {display:none!important}
+@media(max-width:800px) {
+  main {padding:22px 16px}
+  #work {grid-template-columns:1fr; gap:20px}
+  nav {grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:540px) {
+  main {padding:17px 10px}
+  article {padding:18px 14px; border-radius:15px}
+  nav {margin:14px 0; gap:6px}
+  nav a {padding:10px 3px; font-size:.87rem}
+  ol {font-size:.8rem; gap:6px; margin:18px 0}
+  li {border-width:4px}
+  figure {padding:14px}
+  dt,dd {font-size:.9rem}
+  #choices button {padding:10px}
+  .row {gap:5px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand">
+    <svg width="48" height="48" viewBox="0 0 30 30" aria-hidden="true">
+      <path d="M2 16h6l4-11 6 20 4-12 2 3h4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div><p class="eyebrow">SRE · Inférence</p><h1>Astreinte GPU</h1></div>
+  </div>
+  <p id="progress"></p>
+</header>
+<noscript>Activez JavaScript pour jouer les cas ou ouvrez le <a href="ASTREINTE.md">guide d’astreinte</a>.</noscript>
+<p id="how">Vous recevez une alerte. Lisez les indices et choisissez une réponse à chaque étape. Vous pouvez réessayer et passer d’un cas à l’autre. Tout se joue hors ligne, sans agir sur les machines.</p>
+<nav id="cases" aria-label="Cas d’astreinte"></nav>
+<article>
+  <div class="row"><p class="eyebrow" id="step"></p><span class="origin" id="origin"></span></div>
+  <h2 tabindex="-1" id="heading" aria-describedby="step"></h2>
+  <p id="intro"></p>
+  <ol id="phases" aria-label="Étapes du diagnostic"></ol>
+  <div id="work">
+    <section aria-label="Indices">
+      <figure>
+        <h3 id="measure"></h3>
+        <dl id="values"></dl>
+        <figcaption id="note"></figcaption>
+      </figure>
+      <details id="history"><summary>Relire les indices précédents</summary><div id="earlier"></div></details>
+    </section>
+    <section aria-labelledby="question">
+      <h3 id="question"></h3>
+      <div id="choices"></div>
+      <div id="feedback" role="status" aria-atomic="true"></div>
+      <button class="primary" id="next" hidden></button>
+    </section>
+  </div>
+  <section id="handover" hidden>
+    <h3>Message pour la relève</h3>
+    <p id="report"></p>
+    <div class="actions">
+      <button id="restart">Rejouer ce cas</button>
+      <a id="follow" class="primary"></a>
+    </div>
+  </section>
+  <div id="sources"><strong id="reference"></strong><div id="links"></div></div>
+</article>
+<footer>
+  <a href="ASTREINTE.md">Guide d’astreinte</a>
+  <a href="../formation/resultats.html">Explorer les mesures</a>
+  <a href="README.md">Parcours GPU</a>
+  <span>Progression conservée jusqu’au rechargement.</span>
+</footer>
+</main>
+<script>
+"use strict";
+const phases = ["Impact", "Preuves", "Action", "Retour à la normale"];
+const session = "../../results/session-gpu-2026-11-17/";
+const chat = "../../results/2026-11-17-small-fp16-interactive-class/";
+const lot = "../../results/2026-11-17-small-fp16-batch-class/";
+const t4 = "../../results/2026-12-23-tp-llmd-2t4/";
+function step(title, rows, note, question, correct, options) {
+  return {title, rows, note, question, correct, options};
+}
+const cases = [
+{
+  id:"activite", label:"Activité à 100 %", title:"Le chat doit-il ralentir pour ménager la T4 ?",
+  intro:"Un collègue veut limiter le chat dès que la carte atteint 100 % d’activité. Comparez deux essais du même modèle. Le premier simule un chat court, le second traite un lot de demandes en arrière-plan.",
+  origin:"Mesures du 17 novembre 2026",
+  steps:[
+    step("Chat · fenêtre client de 300 s",[
+      ["Réponses réussies", "600 sur 600"],["Début de réponse en 5 s au plus", "600"],["Réponse finie en 30 s au plus", "600"]
+    ],"Les deux délais comptent pour chaque message. L’activité du GPU indique la part du temps où il effectue un calcul.",
+    "Quel impact pouvez-vous annoncer ?",1,[
+      ["Le GPU est saturé, des messages sont en retard.", "Comptez les retards dans le bilan du chat. L’activité de la carte ne mesure aucun délai utilisateur."],
+      ["Les 600 réponses respectent les deux délais sur cette période.", "Chaque message est arrivé à temps. Cette observation ne garantit pas que la carte absorbera une hausse de trafic."],
+      ["Le service tiendra deux fois plus de conversations.", "On connaît les résultats au débit testé. La marge de capacité reste à mesurer."]
+    ]),
+    step("Deux relevés du serveur",[
+      ["Chat · activité moyenne", "100 %"],["Chat · file moyenne", "0"],["Lot · activité moyenne", "83,3 %"],["Lot · file moyenne", "89,4"]
+    ],"Chaque relevé couvre 270 s. La file compte les requêtes que vLLM, le moteur du modèle, n’a pas encore prises en charge. La moyenne peut être décimale.",
+    "Quel essai mérite une vérification de capacité en premier ?",0,[
+      ["Le lot, car des requêtes attendent malgré une activité plus basse.", "Une file moyenne de 89,4 signale une attente à examiner. Elle ne dit pas si la file grossit ni quel composant limite le débit."],
+      ["Le chat, car son GPU a été le plus occupé.", "Sur le chat, la file moyenne est nulle et les 600 demandes respectent les délais."],
+      ["Aucun, car une charge sous 100 % exclut la saturation.", "L’attente peut se former avant le GPU. Regardez la file du lot et le rythme des envois."]
+    ]),
+    step("Lot · palier de 2 100 demandes",[
+      ["Cadence demandée", "7 req/s"],["Durée des envois", "504,6 s"],["Cadence réelle", "4,16 req/s"],["Réponses réussies", "2 100"]
+    ],"La cadence réelle se calcule en divisant 2 100 par 504,6. À 7 requêtes par seconde, les envois auraient dû durer environ 300 s.",
+    "Quelle mesure prenez-vous en premier ?",2,[
+      ["Limiter le chat pour que son GPU descende sous 90 %.", "Les deux charges ont été testées séparément. Brider le chat n’explique pas le retard des envois du lot."],
+      ["Valider une capacité de 7 req/s puisque tout le lot a réussi.", "La cadence demandée n’a pas été atteinte. Vérifiez le temps nécessaire pour envoyer le lot."],
+      ["Garder le chat tel quel et vérifier le rythme du générateur de charge du lot.", "Le générateur simule les clients. Comparez ses envois à la consigne et suivez la file pour distinguer un retard d’envoi d’un retard du service."]
+    ]),
+    step("Lot · dernières 300 s d’envoi",[
+      ["Envois retenus", "1 112"],["Erreurs", "0"],["Réponses finies en 300 s au plus", "1 112"]
+    ],"Le lot n’impose aucune limite au délai de début de réponse. Le bilan ne retient que la fin de la période d’envoi.",
+    "Que manque-t-il pour valider la cadence visée ?",1,[
+      ["Une activité moyenne sous 80 %.", "Un pourcentage d’activité isolé ne démontre ni le nombre d’envois ni le respect des délais."],
+      ["Un nouvel essai à 7 req/s réellement envoyées, avec file stable et délais respectés.", "Les délais du lot sont tenus sur la fenêtre observée. La capacité à 7 req/s reste une question ouverte."],
+      ["Rien, les 1 112 réponses représentent tout le palier.", "Le palier contient 2 100 envois. Le bilan de 300 s n’en couvre qu’une partie."]
+    ])
+  ],
+  report:"Le chat tient les deux délais sur 600 envois malgré 100 % d’activité. Je garde son réglage. Sur le lot, la file moyenne atteint 89,4 et le banc envoie 4,16 req/s pour 7 demandées. Vérifier la cadence réelle, puis la file et les délais à la charge visée.",
+  sources:[["Chat · client",chat+"goodput.json"],["Chat · serveur",chat+"server_window.json"],["Lot · serveur",lot+"server_window.json"],["Lot · palier",lot+"stage_1_lifecycle_metrics.json"],["Lot · client",lot+"goodput.json"],["Explorer le lot","../formation/resultats.html#lot-petit"]]
+},
+{
+  id:"collecte", label:"Courbe disparue", title:"La température de la T4 a disparu",
+  intro:"Le graphique de température est vide depuis dix minutes. Kubernetes, qui répartit les applications sur les machines, annonce toujours une carte. Découvrez où la mesure se perd.",
+  origin:"Incident simulé", simulated:true,
+  steps:[
+    step("Même machine · dix dernières minutes",[
+      ["T4 déclarée par Kubernetes", "1"],["Température récente", "Aucune valeur"],["Messages de contrôle à temps", "10 sur 10"]
+    ],"Un message de contrôle reproduit une demande de chat. Cet échantillon ne couvre pas tout le trafic.",
+    "Que signalez-vous à l’équipe ?",2,[
+      ["Le GPU est déconnecté de la machine.", "Une courbe vide ne localise pas la panne. La collecte ou l’affichage peuvent être en cause."],
+      ["La carte est froide et le service en bonne santé.", "Une mesure manquante n’est pas une température de zéro. Dix messages ne suffisent pas à juger tout le service."],
+      ["La température est inconnue. Les dix contrôles du chat passent.", "Vous avez perdu une partie de la surveillance. L’impact sur le reste des demandes reste à vérifier."]
+    ]),
+    step("Chemin de la mesure",[
+      ["Pilote sur la machine", "T4 visible"],["Température publiée localement", "62 °C"],["Dernière collecte · up", "0"]
+    ],"DCGM mesure la carte. Un programme appelé exporteur publie la valeur. Prometheus vient la lire. Pour cette cible, up vaut 0 si cette lecture échoue.",
+    "Où poursuivez-vous l’enquête ?",0,[
+      ["Entre Prometheus et l’exporteur de cette machine.", "La valeur existe sur place. Vérifiez l’adresse et le port utilisés par Prometheus, puis son dernier message d’erreur."],
+      ["Dans le modèle, pour comprendre pourquoi il a cessé de générer.", "Le modèle répond aux contrôles. L’échec observé concerne la lecture des mesures."],
+      ["Dans la couleur de la courbe du tableau de bord.", "La collecte échoue déjà avant l’affichage. Une modification visuelle ne recréera pas les points manquants."]
+    ]),
+    step("Changement récent de configuration",[
+      ["Port écouté par l’exporteur", "9400"],["Port demandé par Prometheus", "9401"],["Dernière erreur", "Connexion refusée"]
+    ],"Le port désigne l’entrée réseau du programme. Sur cette machine, la dernière configuration validée utilisait 9400 pour les deux côtés.",
+    "Quelle action limite le risque pour le chat ?",1,[
+      ["Redémarrer la machine GPU pour relancer le pilote.", "Le pilote voit la carte et l’exporteur publie déjà une valeur. Un redémarrage interromprait des demandes."],
+      ["Rétablir le port validé dans la cible de collecte, puis observer les lectures.", "Le changement porte sur la surveillance. Vous pouvez vérifier son effet sans arrêter le modèle."],
+      ["Remplacer toute valeur absente par zéro dans le graphique.", "Un zéro inventé masquerait la panne de collecte et pourrait donner une fausse impression de sécurité."]
+    ]),
+    step("Après correction · trois lectures",[
+      ["Collectes réussies", "3 sur 3"],["T4 attendue · nouveaux points", "62, 63, 62 °C"],["Messages de contrôle à temps", "10 sur 10"]
+    ],"Les trois valeurs concernent bien la carte ciblée et leurs horodatages sont postérieurs à la correction.",
+    "Quelle preuve de rétablissement retenez-vous ?",2,[
+      ["Le graphique historique affiche encore une valeur.", "Une ancienne mesure peut rester à l’écran. Vérifiez son heure et l’identité de la carte."],
+      ["Le nombre de GPU déclarés reste à un.", "Ce nombre n’avait pas changé pendant la coupure de collecte."],
+      ["Les lectures réussissent, les points sont récents et le chat répond toujours.", "La surveillance est rétablie pour cette T4. Conservez la trace de l’intervalle pendant lequel sa température était inconnue."]
+    ])
+  ],
+  report:"La T4 restait visible et le chat répondait aux contrôles. La cible de collecte interrogeait le mauvais port. Après correction, trois lectures récentes de la même carte et dix contrôles du chat réussissent. La température pendant la coupure reste inconnue.",
+  sources:[["T4 vue par DCGM",session+"dcgm/discovery-l.txt"],["Température publiée",session+"prometheus/dcgm-exporter-raw.prom"],["Déclaration Kubernetes",session+"cluster/node-gpu-describe.txt"],["Guide GPU manquant","../runbooks/LabGPUMissing.md"]]
+},
+{
+  id:"xid", label:"Alerte XID 79", title:"Le pilote a-t-il perdu le contact avec la carte ?",
+  intro:"Un XID est un code d’erreur NVIDIA. Le code 79 signale normalement une perte de contact avec la carte. Relisez une séance de test pour distinguer l’alerte, sa cause et l’état du service.",
+  origin:"Essai du 17 novembre 2026 · signal simulé",
+  steps:[
+    step("Signal reçu par la surveillance",[
+      ["Carte", "GPU 0"],["Code affiché par DCGM", "79"],["État de santé", "Failure"],["Bilan du chat sur cet instant", "Non fourni"]
+    ],"DCGM surveille la carte. Le champ XID contient le dernier code enregistré. Failure désigne un échec signalé par la surveillance.",
+    "Que peut-on déduire du signal seul ?",0,[
+      ["Le GPU 0 est signalé en défaut. Il faut vérifier l’origine et tester le chat.", "Une alerte de matériel mérite une vérification rapide. À elle seule, elle ne mesure ni les erreurs ni le délai des demandes."],
+      ["79 messages du chat ont échoué.", "79 désigne le type d’erreur. Le nombre de requêtes en échec doit venir du service ou du client."],
+      ["Le chat s’est arrêté exactement à l’heure de l’alerte.", "La surveillance reçoit et évalue un signal avec un délai. Il manque le résultat des demandes au même moment."]
+    ]),
+    step("Journal du test et relevé de mesures",[
+      ["Injection réussie · heure de Paris", "18 h 20 min 12 s"],["Valeur injectée sur GPU 0", "79"],["Premier 79 dans le CSV · UTC", "17 h 20 min 30 s"]
+    ],"Le 17 novembre, Paris avait une heure d’avance sur le temps universel (UTC). L’injection inscrit une valeur de test dans DCGM. Le fichier CSV conserve un point toutes les 15 secondes.",
+    "Quel délai pouvez-vous calculer ?",2,[
+      ["18 secondes jusqu’à la réception du message d’alerte.", "Le CSV conserve des mesures. Il ne contient pas l’heure à laquelle une personne a reçu le message."],
+      ["Près d’une heure entre l’erreur et le test.", "Convertissez d’abord les deux horaires dans le même fuseau. L’injection a eu lieu à 17 h 20 min 12 s UTC."],
+      ["18 secondes jusqu’au premier point 79 conservé dans le CSV.", "À 17 h 20 min 30 s UTC, 18 s ont passé depuis l’injection. Une lecture plus précoce a pu se produire entre deux points."]
+    ]),
+    step("La simulation est confirmée",[
+      ["Carte ciblée par le test", "GPU 0"],["Code injecté et observé", "79"],["Alerte vue active · UTC", "17 h 21 min 21 s"]
+    ],"Le compte rendu situe l’alerte active 69 secondes après l’injection. Le test vise à suivre la propagation du signal.",
+    "Quelle suite donnez-vous à l’alerte ?",1,[
+      ["Désactiver les prochaines alertes XID 79 du lab.", "Un prochain 79 peut venir du pilote. Limitez l’explication à la carte, à l’heure et au test documentés."],
+      ["Documenter le test, vérifier la notification et contrôler séparément le GPU et le chat.", "L’injection explique ce signal. Face à un XID inattendu, conservez les journaux et suivez le guide d’intervention matériel."],
+      ["Demander le remplacement de la T4 sur cette seule preuve.", "Le journal confirme une valeur simulée. La séance ne reproduit pas une perte physique de connexion."]
+    ]),
+    step("Les contrôles après injection",[
+      ["Diagnostic logiciel ponctuel", "Pass"],["Surveillance de santé", "Failure · XID 79"],["Requête de chat après le test", "Non documentée ici"]
+    ],"Pass signifie que les vérifications exécutées à cet instant ont réussi. L’historique de santé peut conserver la trace du signal injecté.",
+    "Quelle conclusion transmettez-vous ?",0,[
+      ["Le signal du test a été détecté. Vérifier les événements récents et une requête avant de confirmer l’état du chat.", "Le test de surveillance est documenté. La preuve de service demande un contrôle côté utilisateur et la recherche d’un éventuel défaut nouveau."],
+      ["Tout est rétabli puisque le diagnostic logiciel passe.", "Ce test ne couvre ni le trajet du chat ni toutes les pannes matérielles."],
+      ["Failure prouve qu’une nouvelle panne vient de se produire.", "Le même code injecté peut rester visible. Recherchez un nouvel événement horodaté avant de compter une seconde erreur."]
+    ])
+  ],
+  report:"Le code 79 a été injecté dans DCGM pour tester la surveillance. Le premier point 79 du CSV apparaît 18 s plus tard. Le diagnostic logiciel passe et le rapport de santé conserve le code. Vérifier les nouveaux événements et le chat séparément avant de confirmer la disponibilité.",
+  sources:[["Injection",session+"dcgm/s9-injection.txt"],["Relevé DCGM",session+"dcgm/s9-dmon-apres.txt"],["Chronologie CSV",session+"prometheus/series-gpu.csv"],["Diagnostic",session+"dcgm/s9-diag-r1-apres.txt"],["Santé",session+"dcgm/s9-health-apres.txt"],["Compte rendu · § 9","07-resultats-seance.md"],["Guide XID","../runbooks/LabGPUXidError.md"]]
+},
+{
+  id:"deux-t4", label:"Deux T4", title:"Deux copies prêtes, une seule répond",
+  intro:"Une copie du modèle tourne sur chaque T4. Le routeur choisit une copie pour chaque message. Après une modification de configuration, des utilisateurs signalent une attente inhabituelle.",
+  origin:"Incident simulé", simulated:true,
+  steps:[
+    step("Chat · deux minutes après le changement",[
+      ["Réponses complètes", "200 sur 200"],["Débuts de réponse après 5 s", "35"],["Réponses finies après 30 s", "0"],["Erreurs", "0"]
+    ],"Pour cet exercice, au moins 95 % des réponses doivent commencer en 5 s et finir en 30 s. On exige aussi zéro erreur.",
+    "Combien de demandes respectent les deux délais ?",1,[
+      ["200, puisque toutes les réponses se terminent en 30 s.", "Le début du texte compte aussi. Trente-cinq messages ont dépassé le premier délai."],
+      ["165, soit 82,5 %. Le chat fonctionne mais l’objectif est manqué.", "200 − 35 = 165. Pour atteindre 95 %, il fallait au moins 190 messages à temps."],
+      ["35, soit 17,5 %.", "Vous avez compté les retards. Retirez-les des 200 succès pour compter les réponses à temps."]
+    ]),
+    step("Sur les mêmes deux minutes",[
+      ["Copie A · réponses et activité", "200 · 100 %"],["Copie B · réponses et activité", "0 · 0 %"],["Copies déclarées prêtes", "2 sur 2"],["Redémarrages", "0"]
+    ],"Les réponses sont comptées sur la période. Une copie prête peut rester sans demande si le routeur ne la voit pas.",
+    "Quel contrôle distingue un défaut de routage d’un problème sur B ?",2,[
+      ["Regarder l’activité moyenne des deux cartes.", "La moyenne de 50 % masque une carte occupée et une autre inactive. Elle ne dit pas si B reçoit du trafic."],
+      ["Lire seulement le nombre de copies prêtes.", "Les deux sont déjà déclarées prêtes. Le routeur peut disposer d’une liste plus courte."],
+      ["Comparer la liste des destinations du routeur et un test direct sur B.", "Un test direct contourne le routeur. Si B répond seule, vérifiez pourquoi les requêtes habituelles ne lui parviennent pas."]
+    ]),
+    step("Vérifications après les deux minutes",[
+      ["Destinations du routeur", "A uniquement"],["Message de contrôle direct sur B", "Réussi"],["Dernière modification", "Filtre de sélection"]
+    ],"Le filtre choisit les copies d’après leurs étiquettes. La nouvelle règle écarte B. La configuration précédente incluait A et B pour ce même modèle.",
+    "Quelle action réversible choisissez-vous ?",0,[
+      ["Rétablir le filtre précédent et vérifier que les deux copies réapparaissent.", "Le changement cible la cause observée. Surveillez aussi A pendant le retour du trafic sur B."],
+      ["Ajouter une troisième T4 avec les mêmes étiquettes que B.", "Le filtre exclurait aussi la nouvelle copie. On augmenterait le coût sans rétablir les destinations."],
+      ["Retirer A du service pour obliger le routeur à choisir B.", "A est la seule destination connue. La retirer avant de rétablir B pourrait interrompre le chat."]
+    ]),
+    step("À charge identique après correction",[
+      ["Destinations", "A et B"],["Premières 2 min · réponses A / B", "112 / 88"],["Messages à temps · premières 2 min", "198 sur 200"],["Messages à temps · 2 min suivantes", "196 sur 200"],["Erreurs sur les deux fenêtres", "0"]
+    ],"Dans cet exercice, la clôture exige deux fenêtres consécutives au-dessus de l’objectif et du trafic observé sur les deux copies.",
+    "Peut-on clore cet incident simulé ?",2,[
+      ["Attendre une répartition exacte de 100 messages par copie.", "Le routeur peut choisir en fonction de la charge et du texte déjà traité. Une répartition égale n’est pas l’objectif du chat."],
+      ["Oui, dès que B apparaît dans la liste des destinations.", "Une destination visible peut rester inutilisée. Vérifiez les compteurs et les délais sur les deux fenêtres."],
+      ["Oui. Les deux copies répondent, 99 % puis 98 % des messages sont à temps, sans erreur.", "Les deux fenêtres dépassent 95 % à charge comparable. Conservez les résultats et le changement qui a rétabli le trafic."]
+    ])
+  ],
+  report:"Les 200 demandes ont abouti mais 35 ont démarré trop tard. Le filtre du routeur excluait B, qui répondait en direct. Après retour au filtre précédent, les deux copies servent du trafic. À charge identique, 99 % puis 98 % des messages respectent les délais, sans erreur.",
+  sources:[["Deux T4 · configuration",t4+"configuration.json"],["Essai réel · A 118 et B 122",t4+"gateway.json"],["Relevés par copie",t4+"gateway-gpu.csv"],["Explorer le routage réel","../formation/resultats.html#llmd"]]
+}
+];
+const el = id => document.getElementById(id);
+function make(tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+const state = cases.map(() => ({index:0, choice:null}));
+const nav = cases.map((c,i) => {
+  const link = make("a", "");
+  link.href = "#"+c.id;
+  el("cases").append(link);
+  return link;
+});
+let active = 0;
+
+function showFeedback(step, index) {
+  const right = index === step.correct;
+  const feedback = el("feedback");
+  feedback.className = right ? "" : "retry";
+  feedback.replaceChildren(make("strong",right ? "Choix justifié" : "À revoir · essayez un autre choix"),
+    document.createTextNode(step.options[index][1]));
+  const buttons = el("choices").children;
+  for (let j=0; j<buttons.length; j++) {
+    buttons[j].disabled = right;
+    buttons[j].className = j === index ? (right ? "hit" : "miss") : "";
+  }
+  el("next").hidden = !right;
+}
+
+function render(focus = true) {
+  const current = cases[active];
+  const {index, choice} = state[active];
+  const finished = index === phases.length;
+  const done = state.filter(s => s.index === phases.length).length;
+  el("progress").textContent = "Cas terminés · " + done + " sur " + cases.length;
+  nav.forEach((link,i) => {
+    link.textContent = (state[i].index === phases.length ? "✓ " : (i+1)+" · ") + cases[i].label;
+    if (i === active) link.setAttribute("aria-current","page");
+    else link.removeAttribute("aria-current");
+  });
+  el("heading").textContent = current.title;
+  el("intro").textContent = current.intro;
+  el("origin").textContent = current.origin;
+  el("origin").classList.toggle("simulated",!!current.simulated);
+  el("step").textContent = "Cas " + (active+1) + " · " + (finished ? "Relève" : "Étape " + (index+1) + " sur 4 · " + phases[index]);
+  el("phases").replaceChildren(...phases.map((p,j) => {
+    const item = make("li", (j < index ? "✓ " : "") + p);
+    if (j === index) item.setAttribute("aria-current","step");
+    item.classList.toggle("past",j < index);
+    return item;
+  }));
+  el("reference").textContent = current.simulated ? "Comparer l’incident fictif aux relevés réels du lab" : "Vérifier dans les archives du lab";
+  el("links").replaceChildren(...current.sources.map(([label,href]) => {
+    const link = make("a",label);
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.setAttribute("aria-label",label+" (nouvel onglet)");
+    return link;
+  }));
+  el("work").hidden = finished;
+  el("handover").hidden = !finished;
+  if (finished) {
+    el("report").textContent = current.report;
+    const pending = state.findIndex(s => s.index < phases.length);
+    el("follow").href = pending < 0 ? "ASTREINTE.md" : "#"+cases[pending].id;
+    el("follow").textContent = pending < 0 ? "Revoir le guide d’astreinte" : "Continuer · "+cases[pending].label+" →";
+  } else {
+    const s = current.steps[index];
+    el("measure").textContent = s.title;
+    el("values").replaceChildren(...s.rows.map(([label,value]) => {
+      const row = document.createElement("div");
+      row.append(make("dt",label),make("dd",value));
+      return row;
+    }));
+    el("note").textContent = s.note;
+    el("history").hidden = index === 0;
+    el("history").open = false;
+    el("earlier").replaceChildren(...current.steps.slice(0,index).map(previous => {
+      const p = document.createElement("p");
+      p.append(make("strong",previous.title));
+      for (const [label,value] of previous.rows) p.append(make("br",""),document.createTextNode(label+" · "+value));
+      return p;
+    }));
+    el("question").textContent = s.question;
+    el("feedback").replaceChildren();
+    el("next").hidden = true;
+    el("next").textContent = index === phases.length-1 ? "Préparer la relève →" : "Étape suivante · "+phases[index+1]+" →";
+    el("choices").replaceChildren(...s.options.map(([answer],j) => {
+      const button = document.createElement("button");
+      button.append(make("b","ABC"[j]),make("span",answer));
+      button.onclick = () => {
+        state[active].choice = j;
+        showFeedback(s,j);
+        if (j === s.correct) el("next").focus({preventScroll:true});
+        (j === s.correct ? el("next") : el("feedback")).scrollIntoView({block:"nearest"});
+      };
+      return button;
+    }));
+    if (choice !== null) showFeedback(s,choice);
+  }
+  if (focus) {
+    el("heading").focus({preventScroll:true});
+    el("step").scrollIntoView({block:"start"});
+  }
+}
+function selectCase(focus) {
+  active = Math.max(0,cases.findIndex(c => "#"+c.id === location.hash));
+  render(focus);
+}
+el("next").onclick = () => {
+  const s = state[active];
+  if (s.choice !== cases[active].steps[s.index]?.correct) return;
+  s.index++;
+  s.choice = null;
+  render();
+};
+el("restart").onclick = () => {
+  state[active] = {index:0,choice:null};
+  render();
+};
+window.addEventListener("hashchange",() => selectCase(true));
+selectCase(false);
+</script>
+</body>
+</html>

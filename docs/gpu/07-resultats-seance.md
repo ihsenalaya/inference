@@ -2,7 +2,7 @@
 
 [Accueil GPU](README.md) · [Premier diagnostic](PREMIER-DIAGNOSTIC.md) · [Préparer une expérience](05-simulations.md)
 
-**Le GPU produit plus de texte par seconde, mais l’attente médiane avant le début de la réponse augmente.** Le [§5](#5-escalier-de-charge) explique comment ces deux phénomènes se produisent ensemble sur le T4 du lab. Le [§6](#6-limite-de-puissance-et-verrouillage-dhorloge) montre ensuite ce qu’on risque de perdre en réduisant la puissance de la carte.
+**Les 450 requêtes du dernier palier ont réussi. Seules 33 réponses ont commencé en 5 secondes ou moins et fini en 30 secondes ou moins.** Au [§5](#5-escalier-de-charge), apprenez à compter les réponses qui arrivent à temps. Au [§6](#6-limite-de-puissance-et-verrouillage-dhorloge), utilisez le même critère pour décider si une baisse de puissance vaut le temps d’attente supplémentaire.
 
 Vous pouvez vérifier les résultats **hors ligne**, sans carte graphique ni abonnement Azure. Les numéros S0, S1… désignent les [expériences du chapitre 05](05-simulations.md#2-les-expériences). Toutes les commandes citées ici décrivent la séance passée. Les [fichiers du dépôt](#12-où-sont-les-données) et les [exercices corrigés](#13-exercices-à-faire-vous-même) suffisent pour travailler.
 
@@ -134,22 +134,49 @@ Le calcul simplifié ignore le cache des requêtes et la réutilisation des poid
 
 Imaginez que de plus en plus de personnes écrivent au même service. Le banc augmente le nombre de requêtes envoyées par seconde (**req/s**) en trois essais séparés. Le modèle, la carte et le profil [steady](../../gitops/bench/profiles/steady.yaml) restent les mêmes. Le banc s’adresse directement à vLLM.
 
-**Commencez par le délai avant le premier token**, c’est-à-dire avant le début visible de la réponse. Le délai médian partage les requêtes en deux moitiés, celles qui ont attendu le moins et celles qui ont attendu le plus. Regardez ensuite combien de requêtes attendent leur tour.
+**Quel débit reste utile pour un chat ?** Prenons les [deux délais du lab pour une conversation](../../gitops/observability/config/values.yaml). Comptez une réponse si elle réussit, si le premier token arrive en **5 s au plus** et si elle se termine en **30 s au plus**. Les deux chronomètres démarrent à l’envoi de la question.
+
+Les chiffres du banc couvrent **l’essai complet**, échauffement inclus. La médiane décrit la requête du milieu une fois les délais triés. Le p95 indique le délai que respectent environ 95 % des requêtes.
 
 | Débit demandé | 0,5 req/s | 1,5 req/s | 2,5 req/s |
 |---|---|---|---|
+| Réponses réussies | 90 / 90 | 270 / 270 | 450 / 450 |
+| **Réponses dans les deux délais** | **90 / 90** | **212 / 270** | **33 / 450** |
+| Réponses dans les délais par seconde | 0,44 | 0,97 | **0,10** |
 | Délai médian avant le premier token | 0,56 s | 0,79 s | **8,65 s** |
+| Délai avant le premier token au p95 | 0,88 s | 2,63 s | **81,96 s** |
 | Requêtes ayant attendu plus d’une minute avant le premier token | 0 / 90 | 0 / 270 | **68 / 450** |
 | Temps médian par token | 31 ms | 120 ms | **654 ms** |
-| Requêtes en attente en moyenne | 0 | 0 | **38,1** |
-| Requêtes en cours en moyenne | 2,25 | 30 | 143,25 |
-| Cache KV occupé au maximum | 3,6 % | 27,3 % | **99,6 %** |
 | Débit de sortie total | 61,7 tokens/s | 177,7 tokens/s | **210,6 tokens/s** |
-| Débit obtenu sur l’essai complet | 0,44 req/s | 1,23 req/s | 1,37 req/s |
+| Réponses terminées par seconde | 0,44 | 1,23 | 1,37 |
 
-Le **cache KV** est la mémoire où le moteur garde des calculs intermédiaires pour poursuivre les réponses. Au dernier palier, ce cache approche de sa limite. Le moteur traite beaucoup de requêtes ensemble et une file apparaît. Il produit plus de tokens au total, mais chaque personne attend davantage pour voir la réponse commencer, puis avancer.
+À **1,5 req/s**, toutes les réponses commencent à temps, mais 58 finissent trop tard. À **2,5 req/s**, le GPU produit davantage de texte par seconde. Pourtant, le débit de réponses dans les délais, appelé **débit utile**, tombe de 0,97 à 0,10 par seconde.
 
-**Que décider ?** À 2,5 req/s demandées, il faut d’abord réduire la charge ou étudier comment répartir le travail. Pour déterminer combien d’utilisateurs le service peut accueillir, fixez des [objectifs de délai et de réussite](../sre/SLO.md) et comptez les requêtes qui les respectent. Une médiane ne dit pas combien de personnes ont eu une très longue attente.
+<details>
+<summary>Vérifier le calcul dans un tableur, sans lancer le lab</summary>
+
+Ouvrez le [CSV à 2,5 req/s](../../results/2026-11-17-gpu-health-steady-direct-escalier-r2.5/requests.csv) avec la virgule comme séparateur de colonnes et le point comme séparateur décimal. Les temps sont en secondes.
+
+1. Ajoutez une colonne de durée totale avec `end − start` (formule `=B2-A2` à recopier vers le bas). Conservez les lignes avec `error = 0`. Il en reste 450.
+2. Filtrez sur `ttft ≤ 5`, le temps avant le premier token. Il reste 145 lignes.
+3. Gardez les durées totales de 30 s au plus. **33 lignes** passent les deux filtres de délai. En appliquant seulement le critère de durée totale, vous en auriez compté 35.
+4. Divisez par la durée du [résumé du banc](../../results/2026-11-17-gpu-health-steady-direct-escalier-r2.5/summary_lifecycle_metrics.json). Vous obtenez `33 ÷ 328,54 ≈ 0,10` réponse dans les délais par seconde.
+
+Refaites le calcul [à 1,5 req/s](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/requests.csv) puis [à 0,5 req/s](../../results/2026-11-17-gpu-health-steady-direct-escalier-r0.5/requests.csv). Les essais durent respectivement 219,20 s et 205,87 s.
+
+</details>
+
+**Que se passe-t-il dans le moteur ?** Les mesures serveur portent sur **120 s** par essai. La file regroupe les requêtes qui attendent leur tour. Le **cache KV** conserve les calculs intermédiaires nécessaires pour poursuivre les réponses en cours.
+
+| Débit demandé | 0,5 req/s | 1,5 req/s | 2,5 req/s |
+|---|---|---|---|
+| Requêtes en attente en moyenne dans le résumé Prometheus | 0 | 0 | **38,1** |
+| Requêtes en cours en moyenne | 2,25 | 30 | 143,25 |
+| Pic d’occupation du cache KV | 3,6 % | 27,3 % | **99,6 %** |
+
+À 1,5 req/s, la file est vide aux instants observés. Le moteur sert déjà 30 requêtes en moyenne et certaines réponses prennent plus de 30 s. À 2,5 req/s, la file et le pic d’occupation du cache suggèrent une saturation. Le pic ne dit pas combien de temps le cache est resté presque plein.
+
+**Décision pour ce chat.** Si vous cherchez à servir davantage de questions dans les deux délais, retenez 1,5 req/s comme point de comparaison. Si vous visez 95 % de réponses terminées en 30 s, même ce palier échoue sur l’échantillon. Testez alors entre 0,5 et 1,5 req/s. Ces essais courts et directs servent à comparer les réglages. Les [objectifs du service](../sre/SLO.md) suivent séparément les deux délais sur 30 jours via LiteLLM.
 
 ![Escalier de charge : tokens par seconde, temps par token, puissance, horloge, activités, part du temps au plafond de puissance](img/escalier-gpu.svg)
 
@@ -159,6 +186,7 @@ Le **cache KV** est la mémoire où le moteur garde des calculs intermédiaires 
 Le [fichier de configuration](../../results/2026-11-17-gpu-health-steady-direct-escalier-r2.5/config.yaml) prévoit 30 s d’échauffement puis 150 s d’envoi à 2,5 req/s. Le banc compte [75 requêtes pendant l’échauffement](../../results/2026-11-17-gpu-health-steady-direct-escalier-r2.5/stage_0_lifecycle_metrics.json) puis [375 pendant la mesure](../../results/2026-11-17-gpu-health-steady-direct-escalier-r2.5/stage_1_lifecycle_metrics.json). Après le dernier envoi, il faut encore attendre les réponses.
 
 - Dans le [résumé global du banc](../../results/2026-11-17-gpu-health-steady-direct-escalier-r2.5/summary_lifecycle_metrics.json), retrouvez `successes.count` et `benchmark_time_seconds`. Les 450 requêtes réussissent en 328,54 s. Le débit global vaut donc **450 ÷ 328,54 ≈ 1,37 req/s**.
+- La différence `328,54 − 180` inclut aussi l’intervalle entre les deux phases. Pour mesurer le temps entre le dernier envoi et la dernière réponse, utilisez les maxima des deux colonnes du CSV, car les lignes ne sont pas triées par heure d’envoi. On trouve `max(end) − max(start) = 5 343,71 − 5 233,95 ≈ 109,76 s`.
 - Pour les délais, cherchez `successes.latency.time_to_first_token.median` et `time_per_output_token.median`. Les valeurs sont en secondes. Multipliez par 1 000 pour lire des millisecondes.
 - Dans la [fenêtre serveur](../../results/2026-11-17-gpu-health-steady-direct-escalier-r2.5/server_window.json), retrouvez `waiting`, `running` et `kv_usage`. Le [script](../../tests/run_window.py) prend 120 s et termine 15 s avant l’heure de `meta.json`, écrit après le travail du banc. Cette fenêtre couvre une partie de la fin de traitement. Elle ne reconstitue pas les seules 150 s d’envoi.
 
@@ -180,31 +208,35 @@ Le [fichier de configuration](../../results/2026-11-17-gpu-health-steady-direct-
 | Énergie estimée par requête (règle lissée) | 220 J | 106 J | 79 J |
 | **Tokens de sortie par joule, indicatifs** | 1,03 | 2,75 | **3,06** |
 
-Le signal de plafond logiciel est actif sur **75 %** des observations dès le premier palier. Il atteint **100 %** au deuxième, alors que la file moyenne est encore nulle. Ce seul indicateur ne permet pas de diagnostiquer une saturation. La fréquence et la puissance augmentent ensemble. Les relevés ne ventilent pas les watts entre mémoire et calcul.
+La règle de plafond logiciel donne **75 %** au premier palier et **100 %** au deuxième, alors que la file moyenne est encore nulle. Ce seul indicateur ne permet pas de diagnostiquer une saturation. Les règles sont évaluées à leur propre rythme. Dans le [CSV Prometheus](../../results/session-gpu-2026-11-17/prometheus/series-gpu.csv), de 16 h 37 min 15 s à 16 h 39 UTC, `lab_sw_power_cap` vaut 1 sur les huit lignes, tandis que le masque brut `throttle_mask` vaut 4 sur sept lignes puis 0 sur la dernière.
 
-Les [figures](../../tests/gen_gpu_session_charts.py) divisent le débit de sortie du banc par la puissance moyenne du GPU. Le rapport passe de 1,03 à 3,06 tokens par joule. Les 31 W consommés même au repos pourraient expliquer une partie de cet écart. **Le débit et les watts couvrent des périodes différentes.** Les rapports restent indicatifs pour cet escalier et pour le §6.
+En divisant le débit de sortie par la puissance moyenne, comme dans la [figure du §6](../../tests/gen_gpu_session_charts.py), on passe de 1,03 à 3,06 tokens par joule. Les 31 W consommés même au repos pourraient expliquer une partie de cet écart. **Le débit et les watts couvrent des périodes différentes.** Les rapports restent indicatifs pour cet escalier et pour le §6.
 
 </details>
 
+**Contre-épreuve pour l’entretien.** Le [rejeu des huit points de file](../../labs/06-inference/README.md) donne 31,875 demandes en moyenne sur la trace CSV du dernier palier. Le résumé Prometheus utilisé dans ce tableau affiche 38,125. Les relevés CSV montrent la file en train de se vider. Avant de conclure sur sa tendance, comparez la cadence, l’agrégation et la période de chaque source.
+
 ## 6. Limite de puissance et verrouillage d'horloge
 
-Peut-on dépenser moins d’énergie sans trop faire attendre les utilisateurs ? Deux réglages sont possibles. On peut abaisser la puissance autorisée, en watts, ou fixer la fréquence de calcul, en MHz. Par défaut, la carte ajuste elle-même cette fréquence.
+Peut-on dépenser moins d’énergie sans trop faire attendre les utilisateurs ? La **puissance** indique à quel rythme la carte consomme de l’énergie. Une carte moins gourmande en watts peut avoir besoin de plus de temps pour finir le travail.
 
-**À 900 MHz**, le GPU consomme en moyenne **49,2 W** sur la fenêtre mesurée, contre **64,6 W** par défaut. En contrepartie, le premier token arrive en **2,4 s** au lieu de **0,8 s** en médiane. Le débit de sortie baisse de 8 %. Avant de retenir ce réglage, vérifiez quel délai vos utilisateurs acceptent.
+Chaque essai demande **1,5 req/s** et compte **270 réponses réussies**. Les trois premières lignes font varier la limite de puissance en watts (W) et la carte ajuste sa fréquence. Les deux dernières fixent la fréquence de calcul en mégahertz (MHz) avec une limite de 70 W. La dernière colonne reprend les deux délais du §5.
 
-| Réglage | Débit de sortie | Puissance moyenne | Tokens/J indicatifs | Premier token, médiane |
-|---|---|---|---|---|
-| 70 W, fréquence automatique | 177,7 tokens/s | 64,6 W | 2,75 | 0,8 s |
-| 65 W | 176,7 tokens/s | 68,2 W | 2,59 | 1,0 s |
-| 60 W | 166,2 tokens/s | 54,9 W | 3,03 | 1,4 s |
-| 900 MHz fixes | 163,4 tokens/s | 49,2 W | **3,32** | **2,4 s** |
-| 750 MHz fixes | 132,6 tokens/s | 47,1 W | 2,81 | 5,0 s |
+| Réglage | Débit de sortie | Puissance moyenne | Tokens/J indicatifs | Premier token, médiane | Dans les deux délais |
+|---|---|---|---|---|---|
+| [70 W, par défaut](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/requests.csv) | 177,7 tokens/s | 64,6 W | 2,75 | 0,8 s | **212 / 270** |
+| [65 W](../../results/2026-11-17-gpu-health-steady-direct-s5-pl65/requests.csv) | 176,7 tokens/s | 68,2 W | 2,59 | 1,0 s | 182 / 270 |
+| [60 W](../../results/2026-11-17-gpu-health-steady-direct-s5-pl60/requests.csv) | 166,2 tokens/s | 54,9 W | 3,03 | 1,4 s | 130 / 270 |
+| [900 MHz fixes](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/requests.csv) | 163,4 tokens/s | 49,2 W | **3,32** | **2,4 s** | **79 / 270** |
+| [750 MHz fixes](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc750/requests.csv) | 132,6 tokens/s | 47,1 W | 2,81 | 5,0 s | 48 / 270 |
+
+**Pour le chat, gardez le réglage par défaut comme référence.** À 900 MHz, 256 réponses commencent en 5 s ou moins, mais seulement 79 respectent aussi la limite de 30 s. La durée médiane d’une réponse complète passe de **15,1 s à 54,6 s**. Pour un travail qui peut attendre, 900 MHz mérite un nouvel essai avec une mesure complète de l’énergie. Le [tarif horaire de la machine](../guide/06-cycle-de-vie-et-couts.md) reste le même.
 
 ![Limite de puissance et horloge verrouillée : débit, puissance, tokens par joule, premier token](img/puissance-horloge-s5.svg)
 
 **Comment lire le gain annoncé de 21 % ?** Un watt vaut un joule par seconde. Diviser des tokens par seconde par des watts donne des tokens par joule. À 900 MHz, `163,4 ÷ 49,2 ≈ 3,32`. Avec la fréquence automatique, `177,7 ÷ 64,6 ≈ 2,75`. Le premier rapport dépasse le second d’environ 21 %.
 
-Cette comparaison reste **indicative**. Les deux essais comptent 270 requêtes à 1,5 req/s demandées, échauffement inclus. Le [résumé par défaut](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/summary_lifecycle_metrics.json) couvre 219,20 s et le [résumé à 900 MHz](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/summary_lifecycle_metrics.json) couvre 250,95 s. Chaque moyenne de puissance porte seulement sur 120 s. Ces essais ne démontrent ni une économie d’énergie de 21 %, ni une fréquence optimale.
+**Ce calcul ne démontre pas une économie d’énergie de 21 %.** Chaque moyenne de puissance porte sur 120 s. Le débit couvre l’essai entier, échauffement inclus. Le banc compte 38 962 tokens de sortie en [219,20 s par défaut](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/summary_lifecycle_metrics.json) et 41 008 en [250,95 s à 900 MHz](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/summary_lifecycle_metrics.json). Le nombre de requêtes est identique, la quantité de texte varie.
 
 <details>
 <summary>Effets sur le moteur et vérification des réglages</summary>
@@ -221,14 +253,16 @@ Les requêtes en cours ont déjà été admises par le moteur. À 900 MHz, le ra
 
 Le pilote de la machine Azure a accepté `nvidia-smi -pl 60`, `-pl 65`, `-lgc 900,900` et `-lgc 750,750`. La mémoire est restée à 5 000 MHz. La séance a rétabli les réglages d’origine avec `-pl 70` et `-rgc`. Sous horloge fixe, le plafond est resté configuré à 70 W et le bit `0x4` était absent sur les deux fenêtres. Pour contrôler le verrouillage, comparez la fréquence réelle `DCGM_FI_DEV_SM_CLOCK` à la consigne.
 
-La puissance relevée peut dépasser la limite configurée. À 65 W, la moyenne de la fenêtre atteint 68,2 W. À 60 W, le [relevé du pilote](../../results/gpu-2026-11-17-charge2/nvidia-driver-daemonset-6vwj6-dmon.txt) contient des points à 74 W. Le compteur `power_violation` passe de 0 à 60 355 136 à 16 h 48 UTC et à 81 011 616 à 17 h 26 min 30 s. L’[hypothèse des nanosecondes](SOURCES.md) donnerait environ 60 ms pour le premier incrément. Ce compteur peut rester stable pendant que le bit `0x4` est actif.
+**Pourquoi lire 68,2 W avec une consigne de 65 W ?** La moyenne porte sur huit relevés ponctuels. Pour vérifier l’ordre de grandeur sur deux minutes, ouvrez le [CSV Prometheus](../../results/session-gpu-2026-11-17/prometheus/series-gpu.csv) et lisez le compteur d’énergie `energy_mj_total` à 16 h 55 puis à 16 h 57 UTC. La consigne `power_limit_w` vaut 65 W. Le calcul donne `(139 927 737 − 132 154 240) ÷ 1 000 ÷ 120 ≈ 64,8 W`. Ces deux minutes sont légèrement décalées par rapport à la fenêtre du tableau. Les relevés ponctuels seuls ne permettent pas de conclure à un mauvais réglage.
+
+À 60 W, le [relevé du pilote](../../results/gpu-2026-11-17-charge2/nvidia-driver-daemonset-6vwj6-dmon.txt) contient des points à 74 W. Le compteur `power_violation` passe de 0 à 60 355 136 à 16 h 48 UTC et à 81 011 616 à 17 h 26 min 30 s. L’[hypothèse des nanosecondes](SOURCES.md) donnerait environ 60 ms pour le premier incrément. Ce compteur peut rester stable pendant que le bit `0x4` est actif.
 
 </details>
 
 <details>
 <summary>Comment confirmer une amélioration du rendement</summary>
 
-Répétez chaque réglage à charge comparable, hors échauffement. Sur **les mêmes bornes de temps**, divisez l’augmentation du nombre de tokens générés par l’énergie consommée en joules. Le compteur d’énergie DCGM est en millijoules, il faut donc diviser sa variation par 1 000.
+Rejouez les mêmes demandes après échauffement, plusieurs fois, en variant l’ordre des réglages. Sur **les mêmes bornes de temps**, divisez l’augmentation du nombre de tokens générés par l’énergie consommée en joules. Le compteur d’énergie DCGM est en millijoules, il faut donc diviser sa variation par 1 000. Écartez une fenêtre où un compteur a redémarré.
 
 La [règle `lab:tokens_per_joule`](../../gitops/observability/config/templates/rules.yaml) emploie deux taux sur cinq minutes. Choisissez un intervalle stable assez long pour exclure le réglage précédent. Contrôlez aussi les erreurs, les délais et le débit des requêtes qui respectent vos objectifs de service. Les économies allant jusqu’à 34 % rapportées par [GreenLLM](SOURCES.md) concernent d’autres conditions de test.
 
@@ -307,6 +341,8 @@ Un **XID** est un code d’erreur NVIDIA. Le code 79 signale normalement que le 
 
 Le [rapport d’injection](../../results/session-gpu-2026-11-17/dcgm/s9-injection.txt) utilise l’heure de Paris, soit 18 h 20 min 12 s ce jour-là. Le [CSV](../../results/session-gpu-2026-11-17/prometheus/series-gpu.csv) est en UTC et contient un point toutes les 15 secondes. La première valeur 79 de `xid_errors` y apparaît à 17 h 20 min 30 s. Les horaires plus précis proviennent des observations en direct.
 
+**L’alerte disparaît-elle quand le défaut disparaît ?** À 17 h 26 UTC, le compteur d’alertes GPU actives revient temporairement à zéro alors que le XID reste à 79. [Menez l’enquête sur ces quatre relevés](ASTREINTE.md#enquête-sur-le-code-79) avant d’annoncer une reprise.
+
 **Ce que le test a permis de corriger.** Dans le message reçu, les parenthèses prévues pour le nom du nœud étaient vides. L’exporteur fournissait `hostname` en minuscules et les règles cherchaient `Hostname`. Les règles et les tableaux ont été corrigés ([D-43](../DECISIONS.md), commit `e60815f`).
 
 <details>
@@ -345,7 +381,7 @@ Le projet Istio avait programmé une coupure de test de ses anciennes sources le
 
 ## 12. Où sont les données
 
-Ouvrez d’abord le dossier de l’essai. `meta.json` identifie le chemin de la requête, `config.yaml` le trafic demandé, `summary_lifecycle_metrics.json` les résultats du client et `server_window.json` les observations du serveur. Pour l’escalier, `requests.csv` permet aussi de lire les requêtes une par une.
+Ouvrez d’abord le dossier de l’essai. `meta.json` identifie le chemin de la requête, `config.yaml` le trafic demandé, `summary_lifecycle_metrics.json` les résultats du client et `server_window.json` les observations du serveur. Pour S2, S4 et S5, `requests.csv` permet de lire les requêtes une par une.
 
 | Question | Fichiers du dépôt |
 |---|---|

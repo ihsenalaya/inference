@@ -64,7 +64,11 @@ if ls tests/promtool/*.yml >/dev/null 2>&1; then
   promtool test rules tests/promtool/*.yml >/tmp/ptt.txt 2>&1 && ok "promtool test rules" || { ko "promtool test"; cat /tmp/ptt.txt; }
 fi
 
+echo "== tests hors ligne du pilotage et du banc"
+python3 -B -m unittest discover -s tests -p 'test_*.py' && ok "pilotage et banc" || ko "pilotage et banc"
+
 echo "== documentation"
+python3 -B tests/gen_resultats.py --check && ok "lecteur des résultats conforme aux archives" || ko "lecteur des résultats"
 python3 tests/gen_doc_boxes.py --check >/tmp/docbox.txt 2>&1 && ok "boîtes « Mots à connaître » à jour (glossaire)" || { ko "boîtes de mots"; cat /tmp/docbox.txt; }
 python3 tests/check_links.py >/tmp/links.txt 2>&1 && ok "liens relatifs des docs" || { ko "liens cassés"; cat /tmp/links.txt; }
 python3 tests/check_dcgm_fields.py >/tmp/dcgmf.txt 2>&1 && ok "champs DCGM valides pour dcgm-exporter 4.8.4" || { ko "champs DCGM"; cat /tmp/dcgmf.txt; }

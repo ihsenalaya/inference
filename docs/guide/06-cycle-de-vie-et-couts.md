@@ -20,7 +20,8 @@ Comment on **allume**, **met en pause** et **détruit** le lab, combien de temps
 |---|---|---|
 | `preflight` | outils, session `az`, quota T4, SKU, providers | ~3 min (appels `az` lents sous WSL) |
 | `up` | `terraform apply` + attente Argo CD + attente des pods + `smoke` | **28 min 46 s** (16/11, modèle 7B) ; **≈ 19 min** (17/11, modèle 1,5B, après les deux améliorations du §2, reconstitué depuis les horodatages) |
-| `smoke` | vérifications de la plateforme, du chat et de Prometheus selon les services disponibles | ~30 s |
+| `ready` | vérifie les applications, les nœuds et le nombre de copies prêtes par modèle, sans envoyer de chat | à mesurer |
+| `smoke` | vérifie la plateforme avec `ready`, envoie des messages au chat et contrôle Prometheus | ~30 s lors des essais historiques |
 | `bench <profil>` | job `inference-perf` sur le pool système, résultats dans `results/` | selon le profil |
 | `scenario <nom>` | commit + push du scénario actif, Argo CD synchronise | **3 min 34 s** pour passer du 1,5B au 7B (observé le 17/11, image vLLM déjà en cache sur le nœud) |
 | `gpu-scale 0/1/2` | `terraform apply` sur le nombre de nœuds GPU | ajout d'un nœud : 1 min 49 ; driver ~3 min |
@@ -30,9 +31,9 @@ Comment on **allume**, **met en pause** et **détruit** le lab, combien de temps
 | `idle [--stop-after M]` | durée d'inactivité du GPU ; arrêt optionnel (non testé sur cluster) | |
 | `snapshot-metrics [h]` | exporte l'historique `lab:*` dans `results/` (non testé sur cluster) | |
 
-**Lire le compte rendu du test.** `smoke` peut ignorer le chat si la clé LiteLLM manque et les contrôles Prometheus si le Service est absent. Vérifier les lignes de résultat, y compris les avertissements. Le simulateur kind renvoie une réponse JSON unique. Un test réussi sur kind ne valide donc ni le streaming token par token ni les performances GPU.
+**Lire le compte rendu du test.** Si `ready` affiche `1/2`, une copie du modèle manque. Si `ready` réussit et que `smoke` échoue, lisez la ligne en erreur. La clé de test LiteLLM est obligatoire. Une supervision prévue mais introuvable bloque aussi le test. Le [guide de diagnostic](../RUNBOOK.md#diagnostic-rapide) indique quoi vérifier.
 
-**Essai sur kind.** Définir `KIND_DISABLE`, même pour une liste vide, avec `KIND_DISABLE='' ./lab.sh kind-up`. Si la mémoire est limitée, choisir les composants à omettre, par exemple `KIND_DISABLE=loki,alloy` pour un essai sans journaux centralisés. Le script installe l'application racine puis rend la main. Vérifier ensuite la convergence avec `./lab.sh status` en ciblant le bon cluster.
+**Essai sur kind.** Lancez `bash lab.sh kind-up`, ou `KIND_DISABLE=loki,alloy bash lab.sh kind-up` pour économiser de la mémoire en coupant les journaux centralisés. Le script installe l’application racine puis rend la main. Vérifiez le contexte Kubernetes et lancez `LAB_TARGET=kind bash lab.sh ready`. Le simulateur renvoie le texte en une seule réponse. Il permet de tester le routage, sans valider le streaming ni le calcul GPU.
 
 **Capacité sur AKS.** `gpu-scale` applique la taille du pool par Terraform. Vérifier les GPU disponibles et les pods prêts avant le prochain test. [KEDA](../services/keda.md) ajuste les pods dans les scénarios prévus, sans ajouter de nœuds. Pour reprendre après `gpu-scale 0`, prévoir de rétablir la capacité GPU. Les commandes `start` et `up` attendent au moins un pod d'inférence prêt, ce qui exclut le scénario de diagnostic à zéro réplica.
 
@@ -85,5 +86,5 @@ Sur les essais `steady`, le coût estimé du GPU seul par million de tokens de s
 
 ### Garde-fous
 - **Périmètre du budget.** Le budget mensuel Terraform cible `inflab-rg`, avec un montant de 40 par défaut dans la devise de l'abonnement. AKS utilise aussi `inflab-aks-nodes` pour les nœuds. Contrôler les deux groupes pour suivre le coût total, notamment les T4. Le budget prévoit des notifications aux propriétaires à 50, 80 et 100 % du montant réel et à 100 % du montant prévisionnel. Seule sa création a été observée le 17/11. Il ne déclenche aucun arrêt.
-- **Arrêt optionnel.** `lab.sh idle --stop-after N` vérifie par paliers l'activité du GPU et les requêtes en cours. Les paliers sont 5, 10, 15, 30, 60, 120 et 240 min. Un appel contrôle l'état une seule fois. Cette commande reste à tester sur cluster.
+- **Arrêt optionnel.** `lab.sh idle --stop-after N` vérifie par paliers l’activité du GPU et les requêtes en cours. Les paliers sont 5, 10, 15, 30, 60, 120 et 240 min. Un appel contrôle l’état une seule fois. La commande ne vérifie pas la file d’attente, et des mesures vLLM absentes peuvent être interprétées comme zéro requête. [Contrôlez la collecte et la file](../gpu/ASTREINTE.md#suivre-une-carte-sur-deux-nœuds) avant d’utiliser un arrêt conditionnel. Cette commande reste à tester sur cluster.
 - **Alerte [LabGPUIdleCost](../runbooks/LabGPUIdleCost.md).** La moyenne de `GPU_UTIL` sur 30 min doit rester sous 1 % pendant 30 min. Après une charge soutenue, le délai de déclenchement peut approcher une heure. Le scénario `gpu-health` ramène les deux durées à 5 min.

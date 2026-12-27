@@ -41,8 +41,8 @@ Sur le simulateur local sans GPU, les mesures DCGM sont absentes. Pour retrouver
 Commencez par la dernière ligne, **Services GPU dans Kubernetes**. Kubernetes répartit les applications sur les machines du cluster, appelées **nœuds**.
 
 1. Dans **Mesures GPU présentes**, cherchez `up = 1` pour chaque cible DCGM. Cela indique que Prometheus a pu la lire. À `0`, la collecte a échoué. Si toute la courbe manque, [vérifiez les cibles attendues](../runbooks/LabScrapeTargetMissing.md).
-2. Vérifiez qu’une température récente est visible pour chaque GPU. Dans la première ligne, comparez **GPU vus par DCGM** (nombre de séries de température) et **GPU annoncés par Kubernetes** (nombre que Kubernetes peut attribuer). Vérifiez aussi l’effectif attendu. Les deux chiffres peuvent rester verts même s’ils diffèrent.
-3. Regardez les courbes autour de l’incident. Les panneaux qui affichent un seul chiffre, appelés **tuiles**, retiennent la dernière valeur disponible sur la période. Les tuiles **XID**, **ECC doubles** et **Bridage matériel / thermique** affichent même `0` si la série manque.
+2. Vérifiez qu’une température récente est visible pour chaque GPU. Dans la première ligne, comparez **GPU vus par DCGM** (cartes distinctes avec une température) et **GPU annoncés par Kubernetes** (nombre que Kubernetes peut attribuer). Les deux chiffres sont affichés en bleu. Si le lab attend deux T4 et que les deux tuiles affichent 1, [cherchez la carte manquante](../runbooks/LabGPUInventoryIncomplete.md).
+3. Regardez les courbes autour de l’incident. Les panneaux qui affichent un seul chiffre, appelés **tuiles**, retiennent la dernière valeur disponible sur la période. Les tuiles **Code XID maximal**, **Erreurs ECC doubles** et **Bridage matériel / thermique** affichent même `0` si la série manque.
 
 Un **XID** est un code d’erreur NVIDIA. **ECC** désigne la protection de la mémoire contre les erreurs. Une erreur double non corrigée impose de [suivre la fiche ECC](../runbooks/LabGPUEccUncorrectable.md). Pour un code XID, retrouvez la machine et l’heure dans le [journal du nœud](../runbooks/LabGPUXidError.md). Sur plusieurs GPU, la tuile XID donne le plus grand code disponible. Pour connaître l’ordre des événements, il faut le journal.
 
@@ -87,13 +87,13 @@ Une **alerte** dépend d’une condition et souvent de sa durée. Les couleurs d
 
 | À surveiller | Condition par défaut et fiche associée |
 |---|---|
-| Effectifs DCGM et Kubernetes | [Écart pendant 10 min](../runbooks/LabGPUMissing.md). Vérifiez aussi les nombres prêts et souhaités pour le pilote, le composant d’attribution et l’exporteur de mesures. |
+| Effectifs DCGM et Kubernetes | [Écart pendant 10 min](../runbooks/LabGPUMissing.md) ou [deux inventaires égaux mais incomplets](../runbooks/LabGPUInventoryIncomplete.md). Vérifiez aussi les nombres prêts et souhaités pour le pilote, le composant d’attribution et l’exporteur de mesures. |
 | Température | [Marge sous 5 °C pendant 5 min](../runbooks/LabGPUThermalMarginLow.md) ou [température au-dessus de 85 °C pendant 5 min](../runbooks/LabGPUTemperatureHigh.md). |
 | Fréquence, aussi appelée horloge | [Ralentissement matériel ou thermique pendant 5 min](../runbooks/LabGPUThrottling.md). Le plafond logiciel seul (`0x4`) est exclu. |
 | XID et erreurs mémoire | [XID positif pendant 1 min](../runbooks/LabGPUXidError.md). [ECC double depuis le chargement du pilote](../runbooks/LabGPUEccUncorrectable.md) dès détection. Comparez au cumul sur la vie du GPU. |
 | Zones mémoire et liaison avec le nœud | [Retrait de pages en attente pendant 5 min](../runbooks/LabGPUPageRetirementPending.md). [Hausse des retransmissions sur la liaison PCIe en 10 min](../runbooks/LabGPUPcieReplays.md). |
 
-Le rapport d’horloge compare la fréquence des unités de calcul à **1 590 MHz**. Au repos, le lab a relevé **585 MHz**. La ligne de puissance et sa marge utilisent **70 W** même si le pilote applique une autre limite. Les courbes de durée montrent le rythme de progression de compteurs. Ceux-ci peuvent rester stables alors que le plafond logiciel est actif. Utilisez **Bridage décodé** pour reconnaître ce cas ([essai S5](07-resultats-seance.md#6-limite-de-puissance-et-verrouillage-dhorloge)).
+Le rapport d’horloge compare la fréquence des unités de calcul à **1 590 MHz**. Au repos, le lab a relevé **585 MHz**. Le panneau **Puissance et limite** affiche le plafond appliqué par le pilote. Le calcul de marge conserve le repère de **70 W**. Avec une limite appliquée de 65 W et une puissance mesurée de 64 W, la marge affichée vaut donc 6 W, alors qu’il reste 1 W avant le plafond appliqué. Utilisez **Bridage décodé** pour reconnaître le plafond logiciel ([essai S5](07-resultats-seance.md#6-limite-de-puissance-et-verrouillage-dhorloge)).
 
 </details>
 
@@ -131,7 +131,7 @@ Revenez au **01** pour voir si le temps augmente dans la file, la lecture ou la 
 - **Estimations.** Le scénario [`gpu-health`](../../gitops/scenarios/gpu-health.yaml) active les estimations de vLLM. MFU compare le calcul au maximum théorique et MBU compare les transferts mémoire à une bande passante de référence. Sur le 7B AWQ, [le MBU et un calcul simplifié divergent](07-resultats-seance.md#4-decode-pur-contre-prefill-pur). Vérifiez aussi le temps par morceau de texte généré (*token*) et le nombre de requêtes simultanées.
 - **Énergie.** Pour mesurer le rendement, lisez `lab:tokens_per_joule` sur cinq minutes de charge stable. La règle compare la production de tokens et l’énergie consommée pendant les mêmes cinq minutes. Le débit affiché séparément est lissé sur une minute. L’estimation en joules par requête divise la puissance instantanée par le débit de succès sur cinq minutes.
 - **Coût.** Séparez les dollars par million de tokens des dollars par heure d’inactivité. Le calcul du lab retient 0,526 $/h par nœud GPU, hors nœud système. Le panneau compte comme utilisés les GPU au-dessus de 5 % d’occupation. L’[alerte d’inactivité](../runbooks/LabGPUIdleCost.md) examine chaque GPU indépendamment de son allocation. La moyenne de `GPU_UTIL` sur 30 min doit rester sous 1 % pendant 30 min. Ces deux durées passent à 5 min dans `gpu-health`.
-- **Deux GPU.** Comparez des charges semblables. Malgré son titre, le panneau « Température, puissance et horloge par GPU » trace uniquement la température et la puissance. Retrouvez l’horloge sur le **07**. Un *pod* désigne ici une instance du serveur. Pour comparer l’énergie par token et par pod, vérifiez que les mesures du GPU et de vLLM identifient le même pod.
+- **Deux GPU.** Comparez des charges semblables dans « Température et puissance par GPU ». Retrouvez l’horloge sur le **07**. Pour estimer les joules par token, le tableau rapproche la puissance et le débit par `namespace` et `pod`. La courbe peut disparaître si le débit est nul ou si une étiquette manque. [Vérifiez l’association entre pod et carte](ASTREINTE.md#suivre-une-carte-sur-deux-nœuds).
 
 Les [formules et leurs limites](02-kpi.md) précisent les unités et les périodes utilisées.
 

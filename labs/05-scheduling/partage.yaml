@@ -1,0 +1,25 @@
+# Profils de configuration du device plugin, à comparer sur banc dédié.
+# Aucun profil par défaut ni association automatique aux nœuds.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gpu05-profils
+  namespace: gpu-operator
+data:
+  alternance: |
+    version: v1
+    sharing:
+      timeSlicing:
+        renameByDefault: true
+        failRequestsGreaterThanOne: true
+        resources:
+          - name: nvidia.com/gpu
+            replicas: 2
+  mps: |
+    version: v1
+    sharing:
+      mps:
+        renameByDefault: true
+        resources:
+          - name: nvidia.com/gpu
+            replicas: 2

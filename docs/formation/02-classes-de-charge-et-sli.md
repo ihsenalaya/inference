@@ -158,6 +158,8 @@ Le lab a également testé un modèle plus petit, de 1,5 milliard de paramètres
 
 La médiane partage les attentes en deux moitiés. Le p95 est la durée sous laquelle se situent environ 95 % des durées observées parmi les réussites. Dans le lot, les réponses mettent souvent des dizaines de secondes à démarrer. Les 1 112 envois retenus respectent tous la seule limite de cette classe, finir en 300 s.
 
+**Essayez sur les documents.** Le [lecteur de résultats](resultats.html#rag) montre un p95 de durée totale tout juste inférieur à 30 s au palier de mesure. Le tableau ci-dessus donne 30,04 s. Combien des 150 réponses ont vraiment fini en 30 s ou moins ? [Vérifier le calcul et comprendre l’écart](../sre/SLO.md#le-cas-limite-du-p95).
+
 Pour la conversation, le p95 paraît court et pourtant six demandes manquent parmi les réponses conformes. Ouvrez le [rapport détaillé](../../results/2026-11-17-small-fp16-multi-turn-class/stage_1_lifecycle_metrics.json) et cherchez `400 - Context Window`. Le modèle accepte au plus 4 096 tokens de contexte, c’est-à-dire la place disponible pour l’historique, la nouvelle question et la réponse. Certaines conversations dépassaient déjà la limite avant même la génération.
 
 Pour comparer les deux modèles, gardez en tête que les essais sur documents visaient 0,5 req/s pour le 1,5B et 0,1 req/s pour le 7B. Le [tableau des huit essais](../sre/SLO.md#2-mesures-par-classe) sert à décrire chaque situation. Pour isoler l’effet du modèle, il faudrait faire varier un seul facteur, comme au [module 1](01-mesurer-sans-se-tromper.md#4-décider-si-un-changement-a-un-effet-doc-calcul).

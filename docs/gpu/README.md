@@ -6,6 +6,8 @@ Un **GPU** est un processeur qui peut effectuer de nombreux calculs en parallèl
 
 Vous pouvez suivre tout le parcours ci-dessous **hors ligne**, sans compte Azure, sans GPU et sans installer de logiciel.
 
+**[Quand une T4 est-elle prête à servir ?](../formation/aks-t4/README.md)** Suivez deux cartes depuis la compilation du pilote jusqu’aux réponses de Qwen. Le [lecteur hors ligne](../formation/aks-t4/atelier.html) permet de comparer les étapes sur les deux nœuds.
+
 ## Commencez ici
 
 1. **[Premier diagnostic · 10 min](PREMIER-DIAGNOSTIC.md)**. Le chat ralentit sans renvoyer d’erreur. Comparez deux essais, proposez une explication puis ouvrez le corrigé.
@@ -14,6 +16,19 @@ Vous pouvez suivre tout le parcours ci-dessous **hors ligne**, sans compte Azure
 4. **[03 · Lire les tableaux de bord](03-dashboards.md)** puis **[04 · Décider quoi faire](04-diagnostic-et-optimisation.md)**. Distinguez une surcharge d’un problème matériel et choisissez la prochaine vérification.
 
 Au premier passage, vous pouvez laisser les détails techniques repliés. Revenez-y quand un exercice ou un incident vous donne une question précise.
+
+## Prendre l’astreinte
+
+Une **astreinte** est une période où vous devez répondre aux incidents. Gardez le [guide des premières minutes](ASTREINTE.md) sous la main et ouvrez [`astreinte.html`](astreinte.html) dans votre navigateur depuis le dépôt local. Chaque cas présente quatre décisions. Vous pouvez vous tromper, lire l’explication et réessayer. Copiez votre relève dans le [carnet](../formation/CARNET.md#astreinte-gpu) avant de recharger la page.
+
+| Cas | Compétence à pratiquer | Origine |
+|---|---|---|
+| [Activité à 100 %](astreinte.html#activite) | Décider si les utilisateurs ont besoin d’une intervention. | Chat et lot mesurés en novembre |
+| [Une température disparaît](astreinte.html#collecte) | Distinguer une perte de mesures d’une carte perdue. | Incident simulé |
+| [L’alerte XID 79](astreinte.html#xid) | Confronter une alerte matérielle, un test logiciel et un événement volontaire. | Injection de test de novembre |
+| [Deux T4, une seule copie répond](astreinte.html#deux-t4) | Vérifier le routage et la capacité restante avant de déplacer le trafic. | Incident simulé avec référence à la séance de décembre |
+
+Si une alerte vient de se déclencher, passez directement au [tableau de décision](ASTREINTE.md#choisir-une-première-action). Les fiches associées précisent comment confirmer la reprise et quand demander de l’aide.
 
 ## Aide-mémoire
 
@@ -59,6 +74,8 @@ Grafana affiche les mesures. Prometheus évalue les [règles d’alerte](../../g
 
 ## Pour aller plus loin
 
+Pour préparer un entretien, passez aux [dix laboratoires de plateforme GPU](../../labs/README.md). Commencez par la question 7 et cherchez une preuve de progression sur le bon pod.
+
 | Votre objectif | Où aller |
 |---|---|
 | Vérifier les chiffres et les graphiques | [07 · Résultats de la séance du 17 novembre 2026](07-resultats-seance.md) |
@@ -67,6 +84,6 @@ Grafana affiche les mesures. Prometheus évalue les [règles d’alerte](../../g
 | Retrouver la définition d’un compteur et vérifier la source d’un chiffre | [Sources et preuves du lab](SOURCES.md) · [Glossaire](../sre/GLOSSAIRE.md) |
 | Définir les délais acceptables pour un utilisateur | [Parcours SRE](../sre/README.md) · [Objectifs de service](../sre/SLO.md) |
 
-Les essais ont utilisé des modèles Qwen de deux tailles, 1,5 et 7 milliards de paramètres, sur un T4. Leurs chiffres servent de points de comparaison pour ce lab. Avant de les appliquer à un autre service, vérifiez le modèle, le matériel, le type de requête et la durée de mesure.
+Le lab compare des modèles Qwen de 1,5 et 7 milliards de paramètres. La séance de santé GPU a étudié une T4. Les TP de décembre ont utilisé [deux T4 pour le routage](../formation/tp-llmd-2t4.md) et [l’attribution des cartes](../formation/tp-kai-2t4.md). Avant de comparer deux chiffres, vérifiez le modèle, le nombre de cartes et de copies, le type de requête et la durée de mesure.
 
 **À vous de jouer** · [Pourquoi le chat ralentit-il alors que toutes les requêtes réussissent ?](PREMIER-DIAGNOSTIC.md)

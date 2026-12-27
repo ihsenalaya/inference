@@ -179,7 +179,7 @@ TARGET=direct PROFILE=steady RATES="0.5 1.5 2.5" WARMUP=30 DURATION=150 \
   bash tests/gpu_escalier.sh "$tag-escalier"
 ```
 
-À chaque palier, les 30 premières secondes servent à l’échauffement, puis le banc envoie les requêtes pendant 150 secondes. Le script peut passer au palier suivant après une erreur. Vérifiez **les trois dossiers** sous `results/`, les paramètres, le résumé des requêtes et la présence de mesures GPU. Si le service ne récupère pas entre deux essais, interrompez la série et relancez les paliers séparément avec des étiquettes neuves.
+À chaque palier, les 30 premières secondes servent à l’échauffement, puis le banc envoie les requêtes pendant 150 secondes. Un échec du banc interrompt la série. Des requêtes en erreur pendant une surcharge restent des observations utiles. Vérifiez **les trois dossiers** sous `results/`, les paramètres, le résumé des requêtes et la présence de mesures GPU. Si le service ne récupère pas entre deux essais, interrompez la série et relancez les paliers séparément avec des étiquettes neuves.
 
 Relevez le délai avant le premier token, le temps par token, le débit obtenu, la file, la mémoire du cache et l’activité de la carte. Comparez l’instant où le plafond de puissance est signalé à celui où les requêtes s’accumulent. Pour le rendu historique, la [fenêtre GPU dure 120 s](07-resultats-seance.md#5-escalier-de-charge), le résumé client couvre l’essai complet. Ne déduisez pas un rendement énergétique exact de ces deux fenêtres.
 

@@ -49,7 +49,7 @@ Que LiteLLM enregistre ou non les **prompts** en base dépend d'un réglage non 
 
 ## Contribution à l'inférence
 - **Contrôle d'accès, quotas et attribution des coûts** par équipe.
-- **Écart observé avec la cible `gateway`.** Le TTFT médian via LiteLLM est supérieur de 50 ms pour le 7B à 1 req/s et de 25 ms pour le 1,5B à 3 req/s. Ces essais isolés, de durées différentes sur le 1,5B, ne suffisent pas à établir un surcoût reproductible ([campagne initiale, section 6](../BASELINE.md)).
+- **Écart observé avec la cible `gateway`.** Le TTFT médian via LiteLLM est supérieur de 49 ms pour le 7B à 1 req/s et de 26 ms pour le 1,5B à 3 req/s. Ces essais isolés, de durées différentes sur le 1,5B, ne suffisent pas à établir un surcoût reproductible ([campagne initiale, section 6](../BASELINE.md)).
 - Avec le 7B à 1 req/s, le TPOT médian observé côté client vaut 0,049 s via LiteLLM et 0,058 s via la Gateway. Le regroupement des événements SSE est une explication possible, à vérifier. Garder le même chemin pour comparer le TPOT de deux configurations du moteur.
 - **Mesure par classe.** Le label `api_key_alias` identifie la clé de la classe pour les [SLO](../sre/SLO.md). Sur le lot 7B du 17/11, le client a rencontré de nombreux délais dépassés alors que LiteLLM comptait peu d'erreurs HTTP 500. Comparer les périodes et le sort des requêtes abandonnées avant de rapprocher les taux.
 - Un **goulot possible** : 1 worker, ~1 Gio de mémoire au repos ; à 3-4 req/s (300+ flux concurrents lents) il a été **tué par OOM** à 1,25 Gio -> limite relevée à 2 Gio.

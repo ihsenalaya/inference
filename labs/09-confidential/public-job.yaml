@@ -1,0 +1,40 @@
+# Variante Kubernetes distincte, uniquement pour une cible H100 déjà approuvée.
+# Aucun accès à un secret, aucune capacité d'activer le mode CC ou le GPU.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: gpu09-public
+  namespace: gpu09
+spec:
+  suspend: true
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      nodeSelector:
+        lab.example.node-restriction.kubernetes.io/cc-h100: "true"
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: public
+          # Image à construire avec les deux scripts, PyTorch et CUDA validés.
+          # Le domaine réservé bloque tout lancement involontaire.
+          image: example.invalid/lab09/public:to-replace
+          command: ["python3", "-B", "/app/public_inference.py", "--pod-after-external-approval"]
+          volumeMounts: [{name: work, mountPath: /tmp}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: "250m", memory: 1Gi, nvidia.com/gpu: "1"}
+            limits: {cpu: "1", memory: 4Gi, nvidia.com/gpu: "1"}
+      volumes:
+        - name: work
+          emptyDir: {medium: Memory, sizeLimit: 64Mi}

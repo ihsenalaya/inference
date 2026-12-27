@@ -174,7 +174,8 @@ d.ts("Température", "Au-delà de ~85 °C le GPU réduit ses fréquences.", [("D
 d.row("Fiabilité et PCIe")
 d.ts("Erreurs XID / ECC / rejeux PCIe", "Doivent rester à zéro.", [("DCGM_FI_DEV_XID_ERRORS", "XID {{gpu}}"), ("DCGM_FI_DEV_ECC_DBE_VOL_TOTAL", "ECC DBE {{gpu}}"), ("increase(DCGM_FI_DEV_PCIE_REPLAY_COUNTER[$__rate_interval])", "PCIe replay {{gpu}}")], w=8)
 d.ts("Raisons de throttling", "Bitmask des raisons de bridage (puissance, thermique...).", [("DCGM_FI_DEV_CLOCK_THROTTLE_REASONS", "{{gpu}}")], w=8)
-d.ts("PCIe TX / RX", "Trafic PCIe (chargement du modèle, copies).", [("rate(DCGM_FI_PROF_PCIE_TX_BYTES[$__rate_interval])", "TX {{gpu}}"), ("rate(DCGM_FI_PROF_PCIE_RX_BYTES[$__rate_interval])", "RX {{gpu}}")], "Bps", w=8)
+d.ts("PCIe TX / RX", "DCGM donne déjà des octets par seconde. TX et RX sont vus depuis la carte.",
+     [(f"DCGM_FI_PROF_PCIE_{way}_BYTES", way + " {{hostname}} {{UUID}}") for way in ("TX", "RX")], "Bps", w=8)
 d.row("CPU, allocation et utilisation")
 d.ts("CPU du pod vLLM vs activité GPU", "Le CPU limite-t-il le GPU ? Un pod proche de ses cœurs disponibles avec un moteur graphique peu actif = goulot CPU (tokenisation, serveur d'API, streaming). Un T4 NC4as n'a que 4 cœurs.",
      [("lab:vllm_cpu_cores", "CPU vLLM (cœurs) {{pod}}"), ("DCGM_FI_PROF_GR_ENGINE_ACTIVE * 4", "activité moteur x4 (échelle comparable)")], w=12)
@@ -247,83 +248,116 @@ d.ts("TTFT par classe (p95)", "p95 du premier token vu par LiteLLM (streaming), 
 d.save(vars_model=False)
 
 # ---------------- 07 Santé du GPU ----------------
-d = D("lab-gpu-health", "07 - Santé du GPU", "Lab", "Le GPU est-il en bonne santé ? Température, puissance, horloges, bridage décodé, erreurs mémoire et XID, services GPU. Mode d'emploi : docs/gpu/03-dashboards.md.")
-d.row("Santé en un coup d'œil (tout doit être vert)")
-d.stat("GPU vus par DCGM", "Nombre de GPU mesurés par DCGM. Doit égaler le nombre de GPU annoncés par Kubernetes (panneau suivant).", "lab:gpu_visible", "short", w=4)
-d.stat("GPU annoncés par Kubernetes", "nvidia.com/gpu allouable : ce que le plugin du GPU Operator déclare. Un écart avec le panneau précédent déclenche LabGPUMissing.", "lab:gpu_allocatable", "short", w=4)
+gpu_label = "{{hostname}} · GPU {{gpu}}"
+
+
+def gpu_series(expr, name):
+    # Les deux T4 peuvent porter l'indice 0. Le pod associé à une carte peut changer.
+    return f"max by (hostname, gpu, UUID) ({expr})", f"{name} · {gpu_label}"
+
+
+d = D("lab-gpu-health", "07 - Santé du GPU", "Lab", "Vérifiez la collecte en bas du tableau, puis comparez les inventaires et les mesures de chaque nœud. Sur kind sans GPU, les mesures DCGM sont absentes. Voir docs/gpu/03-dashboards.md.")
+d.row("Santé en un coup d'œil")
+inventory = [{"color": "blue", "value": None}]
+d.stat("GPU vus par DCGM", "Cartes distinctes avec une température, identifiées par le nœud, le numéro local et l’identifiant UUID. Comparez au nombre de T4 attendu sur AKS. Zéro peut signaler une perte de collecte.", "lab:gpu_visible", "short", w=4, thresholds=inventory)
+d.stat("GPU annoncés par Kubernetes", "Ressources GPU que les nœuds peuvent attribuer, y compris celles déjà réservées. Sur AKS sans partage, comparez au nombre vu par DCGM et au nombre prévu. Les deux inventaires peuvent être incomplets ensemble.", "lab:gpu_allocatable", "short", w=4, thresholds=inventory)
 red1 = [{"color": "green", "value": None}, {"color": "red", "value": 1}]
-d.stat("Dernier code XID", "0 = aucune erreur XID. Un code non nul : voir le runbook LabGPUXidError et docs/gpu/04-diagnostic-et-optimisation.md.", "max(DCGM_FI_DEV_XID_ERRORS) or vector(0)", "short", w=4, thresholds=red1)
-d.stat("Erreurs ECC doubles", "Erreur mémoire non corrigeable depuis le dernier chargement du pilote. Doit rester à 0 (alerte critique LabGPUEccUncorrectable).", "max(DCGM_FI_DEV_ECC_DBE_VOL_TOTAL) or vector(0)", "short", w=4, thresholds=red1)
-d.stat("Bridage matériel / thermique", "1 si le GPU ralentit pour une cause matérielle ou thermique (bits 0x8, 0x20, 0x40, 0x80 du masque). Le plafond de puissance logiciel (0x4) est normal et n'est pas compté ici.", "max(lab:gpu_throttle_hw_slowdown) or vector(0)", "short", w=4, thresholds=red1)
-d.stat("Marge thermique (°C)", "Limite de fonctionnement (réglage gpuLimits, à confirmer avec nvidia-smi -q) moins la température. Orange sous 8 degrés, rouge sous 3.", "min(lab:gpu_thermal_headroom_celsius)", "celsius", w=4,
+d.stat("Code XID maximal", "Plus grand code d’erreur NVIDIA visible. Le numéro ne donne ni l’heure ni la gravité. Vérifiez le nœud dans « XID et rejeux PCIe » et son journal. Sans série, cette tuile affiche aussi 0.", "max(DCGM_FI_DEV_XID_ERRORS) or vector(0)", "short", w=4, thresholds=red1)
+d.stat("Erreurs ECC doubles", "Maximum par carte des erreurs mémoire non corrigibles depuis le chargement du pilote. Si positif, suivez LabGPUEccUncorrectable. Sans série, cette tuile affiche aussi 0.", "max(DCGM_FI_DEV_ECC_DBE_VOL_TOTAL) or vector(0)", "short", w=4, thresholds=red1)
+d.stat("Bridage matériel / thermique", "1 si au moins une carte ralentit pour une cause matérielle ou thermique. Le plafond logiciel de puissance seul est exclu. Sans série, cette tuile affiche aussi 0.", "max(lab:gpu_throttle_hw_slowdown) or vector(0)", "short", w=4, thresholds=red1)
+d.stat("Marge thermique (°C)", "Plus petite marge des cartes visibles, soit 85 °C moins la température du T4 le plus chaud. Orange sous 8 °C, rouge sous 3 °C. L’alerte du lab utilise son propre seuil, sous 5 °C pendant 5 min.", "min(lab:gpu_thermal_headroom_celsius)", "celsius", w=4,
        thresholds=[{"color": "red", "value": None}, {"color": "orange", "value": 3}, {"color": "green", "value": 8}])
 d.row("Thermique et puissance")
-d.ts("Température et limite", "Température du GPU face à la limite de fonctionnement. Un T4 est refroidi passivement par le châssis du fournisseur : on ne peut pas agir sur le refroidissement.",
-     [("DCGM_FI_DEV_GPU_TEMP", "température {{gpu}} {{hostname}}"), ("vector(" + "85" + ")", "limite de fonctionnement (à confirmer)")], "celsius", w=8)
-d.ts("Puissance et limite", "Puissance mesurée face au plafond du T4 (70 W). Près du plafond, le GPU baisse ses horloges pour rester dans l'enveloppe.",
-     [("DCGM_FI_DEV_POWER_USAGE", "puissance {{gpu}} {{hostname}}"), ("vector(70)", "limite (fiche NVIDIA)")], "watt", w=8)
-d.ts("Marge de puissance et marge thermique", "Combien il reste avant le plafond de puissance (W) et avant la limite thermique (°C). Deux unités : à lire séparément.",
-     [("lab:gpu_power_headroom_watts", "marge puissance (W) {{gpu}}"), ("lab:gpu_thermal_headroom_celsius", "marge thermique (°C) {{gpu}}")], "short", w=8)
+d.ts("Température et limite", "Repère de fonctionnement du T4 du lab, confirmé par nvidia-smi. Suivez la tendance et la marge de chaque carte. La ligne des 85 °C reste visible même sans mesure.",
+     [gpu_series("DCGM_FI_DEV_GPU_TEMP", "température"), ("vector(85)", "limite de fonctionnement du T4")], "celsius", w=8)
+d.ts("Puissance et limite", "Le pilote indique la limite appliquée par carte, 70 W par défaut sur ce T4. Un relevé peut la dépasser brièvement. Vérifiez aussi le bridage décodé et les délais du chat.",
+     [gpu_series("DCGM_FI_DEV_POWER_USAGE", "mesure"), gpu_series("DCGM_FI_DEV_ENFORCED_POWER_LIMIT", "limite appliquée")], "watt", w=8)
+d.ts("Marge de puissance et marge thermique", "La règle du lab soustrait la puissance mesurée de 70 W, même si la consigne a changé. La marge en °C se lit séparément. Vérifiez la limite appliquée sur le panneau voisin.",
+     [("lab:gpu_power_headroom_watts", "marge (W) · " + gpu_label), ("lab:gpu_thermal_headroom_celsius", "marge (°C) · " + gpu_label)], "short", w=8)
 d.row("Horloges et bridage")
-d.ts("Horloge des unités de calcul (SM) et de la mémoire", "L'horloge monte en charge et redescend au repos. Au repos : environ 585 MHz (observé). Maximum : 1590 MHz pour les SM, 5001 MHz pour la mémoire (relevé du forum NVIDIA, à confirmer).",
-     [("DCGM_FI_DEV_SM_CLOCK", "SM {{gpu}} {{hostname}}"), ("DCGM_FI_DEV_MEM_CLOCK", "mémoire {{gpu}} {{hostname}}")], "short", w=8)
-d.ts("Horloge SM rapportée au maximum", "1 = horloge maximale. Une charge forte avec un rapport bas et une puissance proche de 70 W indique un GPU limité par sa puissance (docs/gpu/01-signaux-du-gpu.md).",
-     [("lab:gpu_clock_ratio", "{{gpu}} {{hostname}}")], "percentunit", w=8, minv=0, maxv=1)
-d.ts("Bridage décodé (0 ou 1)", "Le masque DCGM_FI_DEV_CLOCK_THROTTLE_REASONS décodé : plafond de puissance logiciel (0x4, normal sous forte charge) et ralentissement matériel ou thermique (0x8, 0x20, 0x40, 0x80, anormal).",
-     [("lab:gpu_throttle_sw_power_cap", "plafond de puissance logiciel (normal) {{gpu}}"), ("lab:gpu_throttle_hw_slowdown", "ralentissement matériel ou thermique (anormal) {{gpu}}")], "short", w=8, minv=0, maxv=1)
-d.ts("Temps de bridage (compteurs de durée)", "Vitesse d'augmentation des compteurs de durée de bridage par puissance et par température. L'unité (ns ou µs) reste à vérifier sur le cluster : lire la forme de la courbe, pas la valeur.",
-     [("rate(DCGM_FI_DEV_POWER_VIOLATION[$__rate_interval])", "puissance {{gpu}}"), ("rate(DCGM_FI_DEV_THERMAL_VIOLATION[$__rate_interval])", "thermique {{gpu}}")], "short", w=8)
-d.row("Erreurs mémoire, XID et PCIe (tout doit rester à zéro)")
-d.ts("Erreurs ECC", "SBE = erreur simple, corrigée (peu grave si rare) ; DBE = erreur double, non corrigeable (grave). VOL = depuis le chargement du pilote ; AGG = cumul à vie.",
-     [("DCGM_FI_DEV_ECC_SBE_VOL_TOTAL", "SBE (volatile) {{gpu}}"), ("DCGM_FI_DEV_ECC_DBE_VOL_TOTAL", "DBE (volatile) {{gpu}}"), ("DCGM_FI_DEV_ECC_SBE_AGG_TOTAL", "SBE (à vie) {{gpu}}"), ("DCGM_FI_DEV_ECC_DBE_AGG_TOTAL", "DBE (à vie) {{gpu}}")], "short", w=8)
-d.ts("Pages mémoire retirées", "Sur T4 (avant l'A100) une page défaillante est retirée définitivement ; « en attente » = retrait au prochain redémarrage (alerte LabGPUPageRetirementPending).",
-     [("DCGM_FI_DEV_RETIRED_SBE", "retirées (erreurs simples) {{gpu}}"), ("DCGM_FI_DEV_RETIRED_DBE", "retirées (erreurs doubles) {{gpu}}"), ("DCGM_FI_DEV_RETIRED_PENDING", "en attente {{gpu}}")], "short", w=8)
-d.ts("XID et rejeux PCIe", "XID = code d'erreur NVIDIA (dernier code vu). Rejeux PCIe = transferts à refaire : lien instable.",
-     [("DCGM_FI_DEV_XID_ERRORS", "XID {{gpu}}"), ("increase(DCGM_FI_DEV_PCIE_REPLAY_COUNTER[$__rate_interval])", "rejeux PCIe {{gpu}}")], "short", w=8)
+d.ts("Horloge des unités de calcul (SM) et de la mémoire", "Fréquences en MHz. Le pilote du T4 annonce au maximum 1 590 MHz pour le calcul et 5 001 MHz pour la mémoire. Avec le modèle chargé au repos, le calcul était à 585 MHz.",
+     [gpu_series("DCGM_FI_DEV_SM_CLOCK", "SM (MHz)"), gpu_series("DCGM_FI_DEV_MEM_CLOCK", "mémoire (MHz)")], "short", w=8)
+d.ts("Horloge SM rapportée au maximum", "100 % correspond à 1 590 MHz. Une fréquence basse peut venir du repos, d’un réglage fixe ou du bridage. Vérifiez l’activité et les causes sur le panneau voisin.",
+     [("lab:gpu_clock_ratio", gpu_label)], "percentunit", w=8, minv=0, maxv=1)
+d.ts("Bridage décodé (0 ou 1)", "1 indique une cause active. Le plafond logiciel (0x4) est fréquent en charge et ne prouve pas une saturation. Un ralentissement matériel ou thermique persistant mérite un diagnostic.",
+     [("lab:gpu_throttle_sw_power_cap", "plafond logiciel · " + gpu_label), ("lab:gpu_throttle_hw_slowdown", "matériel ou thermique · " + gpu_label)], "short", w=8, minv=0, maxv=1)
+d.ts("Temps de bridage (compteurs de durée)", "Rythme de progression des compteurs. Leur unité reste à confirmer. Un compteur stable peut coïncider avec un plafond logiciel actif. Vérifiez « Bridage décodé ».",
+     [gpu_series("rate(DCGM_FI_DEV_POWER_VIOLATION[$__rate_interval])", "puissance"), gpu_series("rate(DCGM_FI_DEV_THERMAL_VIOLATION[$__rate_interval])", "thermique")], "short", w=8)
+d.row("Erreurs mémoire, XID et PCIe")
+d.ts("Erreurs ECC", "Les erreurs simples (SBE) sont corrigées. Les doubles (DBE) exigent une intervention. Comparez le cumul depuis le chargement du pilote et celui sur la vie de la carte.",
+     [gpu_series("DCGM_FI_DEV_ECC_SBE_VOL_TOTAL", "SBE depuis pilote"), gpu_series("DCGM_FI_DEV_ECC_DBE_VOL_TOTAL", "DBE depuis pilote"),
+      gpu_series("DCGM_FI_DEV_ECC_SBE_AGG_TOTAL", "SBE à vie"), gpu_series("DCGM_FI_DEV_ECC_DBE_AGG_TOTAL", "DBE à vie")], "short", w=8)
+d.ts("Pages mémoire retirées", "Une page est une zone de mémoire. Les deux premières courbes comptent les zones retirées après erreur. La troisième vaut 1 si un retrait reste en attente.",
+     [gpu_series("DCGM_FI_DEV_RETIRED_SBE", "retraits SBE"), gpu_series("DCGM_FI_DEV_RETIRED_DBE", "retraits DBE"), gpu_series("DCGM_FI_DEV_RETIRED_PENDING", "en attente")], "short", w=8)
+d.ts("XID et rejeux PCIe", "Un XID identifie une erreur NVIDIA. Retrouvez son heure dans le journal du nœud. Les rejeux comptent les retransmissions sur la liaison PCIe pendant l’intervalle affiché. Vérifiez si elles se répètent.",
+     [("DCGM_FI_DEV_XID_ERRORS", "XID · " + gpu_label), gpu_series("increase(DCGM_FI_DEV_PCIE_REPLAY_COUNTER[$__rate_interval])", "rejeux PCIe")], "short", w=8)
 d.row("Services GPU dans Kubernetes")
-d.ts("DaemonSets du GPU Operator : prêts / souhaités", "Le plugin qui annonce le GPU, l'exporteur de mesures et le pilote doivent être prêts sur chaque nœud GPU.",
-     [('kube_daemonset_status_number_ready{namespace="gpu-operator",daemonset=~"nvidia-device-plugin-daemonset|nvidia-dcgm-exporter|nvidia-driver-daemonset"}', "prêts {{daemonset}}"),
-      ('kube_daemonset_status_desired_number_scheduled{namespace="gpu-operator",daemonset=~"nvidia-device-plugin-daemonset|nvidia-dcgm-exporter|nvidia-driver-daemonset"}', "souhaités {{daemonset}}")], "short", w=12)
-d.ts("Mesures GPU présentes (cible Prometheus)", "1 = l'exporteur DCGM répond. 0 ou absent : plus de mesures GPU (alerte LabScrapeTargetMissing).",
-     [('up{job=~".*dcgm.*"}', "{{job}} {{instance}}")], "short", w=12, minv=0, maxv=1)
+d.ts("DaemonSets du GPU Operator : prêts / souhaités", "Comparez les nombres de pods prêts et attendus pour le pilote, le plugin d’attribution, le moteur DCGM et son exporteur. Vérifiez aussi le nombre de nœuds GPU attendu.",
+     [('kube_daemonset_status_number_ready{namespace="gpu-operator",daemonset=~"nvidia-device-plugin-daemonset|nvidia-dcgm|nvidia-dcgm-exporter|nvidia-driver-daemonset"}', "prêts {{daemonset}}"),
+      ('kube_daemonset_status_desired_number_scheduled{namespace="gpu-operator",daemonset=~"nvidia-device-plugin-daemonset|nvidia-dcgm|nvidia-dcgm-exporter|nvidia-driver-daemonset"}', "souhaités {{daemonset}}")], "short", w=12)
+d.ts("Mesures GPU présentes (cible Prometheus)", "1 indique une collecte réussie, 0 un échec. Sur AKS, cherchez une cible par nœud GPU, puis vérifiez que chacune fournit une température. Sur kind, l’absence de DCGM est normale.",
+     [('up{job="nvidia-dcgm-exporter"}', "{{pod}} · {{instance}}")], "short", w=12, minv=0, maxv=1)
 d.save(vars_model=False)
 
 # ---------------- 08 Efficacité et goulot du GPU ----------------
-d = D("lab-gpu-efficiency", "08 - Efficacité et goulot du GPU", "Lab", "Le GPU est-il bien utilisé, saturé, efficace en énergie ? Méthode USE (utilisation, saturation, erreurs), MFU et MBU, énergie par token, coût d'inactivité, comparaison des GPU. Mode d'emploi : docs/gpu/03-dashboards.md.")
+d = D("lab-gpu-efficiency", "08 - Efficacité et goulot du GPU", "Lab", "Commencez par la file et le cache du moteur, puis comparez les cartes et les délais du chat. Vérifiez la collecte sur le tableau 07 avant de conclure. Voir docs/gpu/03-dashboards.md.")
 d.row("Utilisation : quelles ressources du GPU travaillent ?")
-d.ts("Calcul : unités actives et tensor cores", "SM_ACTIVE : part du temps où des unités de calcul travaillent (0,8 et plus est nécessaire mais pas suffisant, doc DCGM). TENSOR : tensor cores. GR_ENGINE : moteur graphique. Ne pas confondre avec GPU_UTIL.",
-     [("DCGM_FI_PROF_SM_ACTIVE", "SM_ACTIVE {{gpu}}"), ("DCGM_FI_PROF_PIPE_TENSOR_ACTIVE", "TENSOR {{gpu}}"), ("DCGM_FI_PROF_GR_ENGINE_ACTIVE", "GR_ENGINE {{gpu}}")], "percentunit", w=8, minv=0, maxv=1)
-d.ts("Mémoire : bande passante utilisée / maximum pratique", "DRAM_ACTIVE rapportée à 0,8, le maximum atteignable d'après la doc DCGM. Proche de 1 = le décodage est au bout de la bande passante du T4.",
-     [("lab:gpu_dram_active_vs_practical_max", "{{gpu}}")], "percentunit", w=8, minv=0, maxv=1.2)
-d.ts("Mémoire : VRAM utilisée", "Poids du modèle + cache KV + activations. vLLM préalloue la quasi-totalité avec gpu-memory-utilization 0,90 : une VRAM pleine ne signifie rien en soi.",
-     [("DCGM_FI_DEV_FB_USED / (DCGM_FI_DEV_FB_USED + DCGM_FI_DEV_FB_FREE)", "{{gpu}}")], "percentunit", w=8, minv=0, maxv=1)
+d.ts("Calcul : unités actives et tensor cores", "SM suit les unités de calcul, TENSOR les unités spécialisées dans les matrices et GR_ENGINE le moteur graphique. Une forte activité peut coexister avec une file vide.",
+     [gpu_series("DCGM_FI_PROF_SM_ACTIVE", "SM"), gpu_series("DCGM_FI_PROF_PIPE_TENSOR_ACTIVE", "TENSOR"), gpu_series("DCGM_FI_PROF_GR_ENGINE_ACTIVE", "GR_ENGINE")], "percentunit", w=8, minv=0, maxv=1)
+d.ts("Mémoire : activité DRAM relative", "Activité des accès à la mémoire divisée par le repère pratique de 0,8. À 100 %, DRAM_ACTIVE vaut 0,8. Ce rapport ne mesure pas directement le débit en Go/s.",
+     [("lab:gpu_dram_active_vs_practical_max", gpu_label)], "percentunit", w=8, minv=0)
+d.ts("Mémoire : VRAM utilisée", "La VRAM est la mémoire de la carte. vLLM y charge le modèle et réserve de la place pour les requêtes. La VRAM peut rester très occupée au repos. Consultez « Cache KV et préemptions » pour le contexte réellement utilisé.",
+     [gpu_series("DCGM_FI_DEV_FB_USED / ((DCGM_FI_DEV_FB_USED + DCGM_FI_DEV_FB_FREE) > 0)", "VRAM")], "percentunit", w=8, minv=0, maxv=1)
 d.row("Saturation : y a-t-il de la file ?")
-d.ts("File d'attente et batch", "waiting > 0 de façon durable = la capacité est dépassée. running = taille du batch (plus il est grand, plus on passe de « limité par la mémoire » à « limité par le calcul »).",
+d.ts("File d'attente et batch", "Par modèle, comparez les requêtes en attente et celles déjà admises sur l’ensemble des réplicas. Si la file grossit, vérifiez le délai du premier token et la répartition entre les pods. Même sans file, la génération peut être lente.",
      [("lab:requests_waiting", "en attente {{model_name}}"), ("lab:requests_running", "en cours {{model_name}}")], "short", w=8)
-d.ts("Cache KV et préemptions", "KV proche de 100 % puis préemptions = mémoire de contexte insuffisante : le GPU est saturé en mémoire, pas en calcul.",
-     [("lab:kv_cache_usage:max", "KV {{model_name}}"), ("lab:preemptions:rate5m", "préemptions/s {{model_name}}")], "short", w=8)
-d.ts("Part du temps de requête passée en prefill", "Part du temps total des requêtes (prefill + decode) passée à lire le prompt. Haut = charge de type RAG (calcul) ; bas = charge de type chat (mémoire).",
-     [("sum(rate(vllm:request_prefill_time_seconds_sum[$__rate_interval])) / (sum(rate(vllm:request_prefill_time_seconds_sum[$__rate_interval])) + sum(rate(vllm:request_decode_time_seconds_sum[$__rate_interval])))", "part prefill")],
+d.ts("Cache KV et préemptions", "Le cache KV conserve le contexte des requêtes. La courbe montre le réplica le plus rempli par modèle. 0,9 signifie 90 % du cache. Les préemptions comptent les interruptions par seconde sur 5 min. Vérifiez si elles accompagnent une hausse des délais.",
+     [("lab:kv_cache_usage:max", "KV max (0 à 1) · {{model_name}}"), ("lab:preemptions:rate5m", "préemptions/s · {{model_name}}")], "short", w=8)
+d.ts("Part du temps de requête passée en prefill", "Temps de lecture du texte d’entrée divisé par le temps de lecture et de génération, tous modèles confondus. La file d’attente est exclue. Vérifiez les longueurs des questions et des réponses.",
+     [("sum(rate(vllm:request_prefill_time_seconds_sum[$__rate_interval])) / ((sum(rate(vllm:request_prefill_time_seconds_sum[$__rate_interval])) + sum(rate(vllm:request_decode_time_seconds_sum[$__rate_interval]))) > 0)", "part prefill")],
      "percentunit", w=8, minv=0, maxv=1)
 d.row("MFU et MBU (estimations de vLLM, scénario gpu-health : --enable-mfu-metrics)")
-d.ts("MFU : part du calcul maximal utilisée", "Opérations estimées par vLLM / 65 TFLOPS du T4. Faible en décodage (limité par la mémoire) : c'est normal.", [("lab:gpu_mfu", "MFU")], "percentunit", w=8, minv=0)
-d.ts("MBU : part de la bande passante utilisée", "Octets lus et écrits estimés par vLLM / 320 Go/s. C'est le bon indicateur d'efficacité du décodage (mesuré à ≈ 83 % à 1 requête, docs/gpu/01-signaux-du-gpu.md).", [("lab:gpu_mbu", "MBU")], "percentunit", w=8, minv=0)
-d.ts("Comparer MBU estimé et DRAM_ACTIVE", "Deux mesures indépendantes de la mémoire : l'estimation de vLLM et le compteur matériel. Elles doivent évoluer ensemble ; un écart durable signale une estimation à corriger.",
-     [("lab:gpu_mbu", "MBU (vLLM)"), ("lab:gpu_dram_active_vs_practical_max", "DRAM_ACTIVE / 0,8 (DCGM)")], "percentunit", w=8, minv=0)
+d.ts("MFU : part du calcul maximal utilisée", "Estimation des opérations de vLLM sur 5 min rapportée au maximum théorique des T4 visibles, 65 TFLOPS par carte. Une valeur faible ne suffit pas à identifier ce qui ralentit le service.", [("lab:gpu_mfu", "MFU globale")], "percentunit", w=8, minv=0)
+d.ts("MBU : part de la bande passante utilisée", "Débit de lecture et d’écriture estimé par vLLM sur 5 min, rapporté à une référence de 320 Go/s par T4 visible. Cette référence est une hypothèse du lab. Vérifiez aussi l’activité DRAM et le temps par token.", [("lab:gpu_mbu", "MBU globale")], "percentunit", w=8, minv=0)
+d.ts("Comparer MBU estimé et DRAM_ACTIVE", "La MBU estime un débit global. DCGM mesure des cycles actifs pour chaque carte. Ces pourcentages peuvent diverger. Comparez leurs tendances à charge stable.",
+     [("lab:gpu_mbu", "MBU globale"), ("lab:gpu_dram_active_vs_practical_max", "DRAM / 0,8 · " + gpu_label)], "percentunit", w=8, minv=0)
 d.row("Énergie et coût")
-d.ts("Débit de tokens", "Tokens de sortie générés par seconde. À lire avec la puissance du graphique voisin (unités différentes, donc deux graphiques).", [("lab:generation_tokens:rate1m", "tokens/s {{model_name}}")], "short", w=6)
-d.ts("Puissance du GPU", "Watts mesurés (plafond 70 W).", [("DCGM_FI_DEV_POWER_USAGE", "{{gpu}}")], "watt", w=6)
-d.ts("Tokens par joule et kWh par million de tokens", "Efficacité énergétique : plus de tokens par joule = moins d'énergie par token. Observé : le 1,5B passe de 4,2 à 15,6 tokens/J entre une charge interactive et une charge saturée.",
+d.ts("Débit de tokens", "Tokens de sortie par seconde et par modèle, lissés sur 1 min. Un débit élevé peut cacher des réponses tardives. Vérifiez les délais du chat.", [("lab:generation_tokens:rate1m", "tokens/s {{model_name}}")], "short", w=6)
+d.ts("Puissance du GPU", "Watts relevés à chaque collecte pour chaque carte. Pour connaître la limite appliquée par le pilote, ouvrez le tableau 07.", [gpu_series("DCGM_FI_DEV_POWER_USAGE", "puissance")], "watt", w=6)
+d.ts("Tokens par joule et kWh par million de tokens", "Tokens de sortie et énergie des GPU mesurés sur les mêmes 5 min. Comparez des charges stables. Un rendement plus élevé réduit l’énergie par token. Vérifiez que les délais restent acceptables.",
      [("lab:tokens_per_joule", "tokens/joule"), ("lab:gpu_kwh_per_million_tokens", "kWh par million de tokens")], "short", w=6)
-d.ts("Énergie par requête (J)", "Watts moyens divisés par les requêtes servies par seconde.", [("lab:gpu_energy_per_request_joules", "joules par requête")], "short", w=6)
-d.ts("Coût par million de tokens et coût d'inactivité", "Coût du GPU rapporté aux tokens, et coût par heure des GPU alloués mais inutilisés.", [("lab:cost_per_million_tokens_usd", "$ par million de tokens"), ("lab:gpu_idle_cost_usd_per_hour", "$/h de GPU inactif")], "currencyUSD", w=12)
-d.ts("GPU alloués, utilisés, inactifs", "Alloué sans être utilisé = argent dépensé sans service (alerte LabGPUIdleCost).", [("lab:gpu_allocated", "alloués"), ("lab:gpu_used", "utilisés"), ("lab:gpu_allocated_idle", "alloués et inactifs")], "short", w=12)
+d.ts("Énergie par requête (J)", "Estimation globale. La puissance instantanée des GPU est divisée par le débit de succès sur 5 min. Une variation récente du trafic peut fausser ce rapport.", [("lab:gpu_energy_per_request_joules", "joules par requête")], "short", w=6)
+d.ts("Coût par million de tokens et coût d'inactivité", "Estimation au tarif des nœuds GPU du lab, hors nœud système, disques et réseau. Lisez séparément le coût par million de tokens de sortie et le coût horaire d’inactivité. Vérifiez la collecte avant de conclure.", [("lab:cost_per_million_tokens_usd", "$ par million de tokens"), ("lab:gpu_idle_cost_usd_per_hour", "$/h de GPU inactif")], "currencyUSD", w=12)
+d.ts("GPU alloués, utilisés, inactifs", "Alloués aux pods en cours d’exécution, utilisés au-dessus de 5 % d’activité. La différence estime l’inactivité globale. LabGPUIdleCost suit séparément l’activité moyenne de chaque carte, même sans modèle.", [("lab:gpu_allocated", "alloués"), ("lab:gpu_used", "utilisés"), ("lab:gpu_allocated_idle", "inactifs estimés")], "short", w=12)
 d.row("Comparer les GPU entre eux (2 nœuds)")
-d.ts("Température, puissance et horloge par GPU", "Deux GPU sous la même charge doivent se ressembler. Un GPU nettement plus chaud ou plus lent que l'autre est un candidat au remplacement.",
-     [("DCGM_FI_DEV_GPU_TEMP", "température (°C) {{gpu}} {{hostname}}"), ("DCGM_FI_DEV_POWER_USAGE", "puissance (W) {{gpu}} {{hostname}}")], "short", w=8)
-d.ts("Écart de température entre GPU", "Température maximale moins minimale. Un écart durable de plus de quelques degrés sous charge égale est suspect.", [("lab:gpu_temp_spread_celsius", "écart")], "celsius", w=8)
-d.ts("Énergie par token et par pod", "Watts du GPU divisés par les tokens générés par le pod qui l'utilise (jointure DCGM / vLLM par le label pod). Deux réplicas identiques doivent avoir des valeurs proches.",
-     [('max by (pod) (DCGM_FI_DEV_POWER_USAGE{pod!=""}) / sum by (pod) (rate(vllm:generation_tokens_total[$__rate_interval]))', "joules par token {{pod}}")], "short", w=8)
+d.ts("Température et puissance par GPU", "Comparez d’abord la répartition du travail entre les deux nœuds. Lisez séparément les °C et les W. Le tableau 07 détaille les fréquences et les limites de chaque carte.",
+     [gpu_series("DCGM_FI_DEV_GPU_TEMP", "température (°C)"), gpu_series("DCGM_FI_DEV_POWER_USAGE", "puissance (W)")], "short", w=8)
+d.ts("Écart de température entre GPU", "Température la plus haute moins la plus basse. Une seule carte visible donne aussi zéro. Vérifiez le nombre de GPU, puis comparez les températures à charge semblable.", [("lab:gpu_temp_spread_celsius", "écart")], "celsius", w=8)
+d.ts("Énergie par token et par pod", "Estimation pour un pod vLLM seul sur sa carte. Puissance instantanée divisée par le débit de sortie lissé. DCGM et vLLM doivent porter le même namespace et le même nom de pod. Sans correspondance ou sans débit positif, la courbe disparaît.",
+     [('max by (namespace, pod, hostname, gpu, UUID) (DCGM_FI_DEV_POWER_USAGE{namespace!="",pod!=""}) / on (namespace, pod) group_left() (sum by (namespace, pod) (rate(vllm:generation_tokens_total[$__rate_interval])) > 0)', "J/token · " + gpu_label + " · {{namespace}}/{{pod}}")], "short", w=8)
+d.save(vars_model=False)
+
+# Vue d'enquête complémentaire aux tableaux de santé et d'efficacité. Pas de
+# filtre issu de vLLM, car un job d'entraînement n'expose pas ces séries.
+d = D("lab-gpu-workloads", "09 - GPU par charge de travail", "Lab",
+      "Repérez une carte physique puis sa charge. Les mesures de la carte se répètent sur les pods en partage. Ne les additionnez pas.")
+d.row("Qui utilise la carte ?")
+who = "{{namespace}} / {{app_kubernetes_io_name}} / {{pod}} · {{hostname}} {{UUID}}"
+ident = "hostname, UUID, gpu, namespace, pod, app_kubernetes_io_name"
+d.ts("Activité de la carte rattachée au pod", "Association déclarée par DCGM. Vérifier le processus avec nvidia-smi.",
+     [(f'max by ({ident}) (DCGM_FI_DEV_GPU_UTIL{{pod!=""}})', who)], "percent", w=12)
+d.ts("GPU réservés par les pods actifs", "Demandes Kubernetes, en unités logiques si la carte est partagée.",
+     [('sum by (namespace, pod) (max by (namespace, pod, container) (kube_pod_container_resource_requests{resource="nvidia_com_gpu"}) and on(namespace,pod) (kube_pod_status_phase{phase="Running"} == 1))', "{{namespace}} / {{pod}}")], w=12)
+d.ts("Mémoire occupée et libre", "Mémoire physique de la carte. PyTorch mesure séparément les octets alloués à ses tenseurs.",
+     [(f"max by (hostname, UUID) (DCGM_FI_DEV_FB_{m}) * 1048576", label + " {{hostname}} {{UUID}}")
+      for m, label in [("USED", "utilisée"), ("FREE", "libre")]], "bytes", w=12)
+d.ts("File sur le pod associé à la carte", "Uniquement si les étiquettes du pod correspondent. Une série absente ne vaut pas zéro.",
+     [('max by (namespace, pod) (vllm:num_requests_waiting) * on(namespace,pod) group_right group by (' + ident + ') (DCGM_FI_DEV_GPU_UTIL{pod!=""})', who)], w=12)
+d.row("Débits par carte, uniquement si les compteurs existent")
+for bus in ["PCIE", "NVLINK"]:
+    d.ts(bus + " en émission et réception", "Débits DCGM déjà exprimés en octets/s. NVLink est absent sur T4.",
+         [(f"max by (hostname, UUID) (DCGM_FI_PROF_{bus}_{way}_BYTES)", way + " {{hostname}} {{UUID}}")
+          for way in ("TX", "RX")], "Bps", w=12)
 d.save(vars_model=False)
 
 print("ok", sorted(str(p.relative_to(OUT)) for p in OUT.rglob("*.json")))

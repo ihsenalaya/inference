@@ -57,8 +57,8 @@ dcgmExporter:
       DCGM_FI_PROF_PIPE_TENSOR_ACTIVE, gauge, Activité du pipeline des tensor cores (ratio).
       DCGM_FI_PROF_PIPE_FP16_ACTIVE, gauge, Activité du pipeline FP16 (ratio).
       DCGM_FI_PROF_DRAM_ACTIVE, gauge, Activité de la mémoire (ratio).
-      DCGM_FI_PROF_PCIE_TX_BYTES, counter, Octets PCIe émis.
-      DCGM_FI_PROF_PCIE_RX_BYTES, counter, Octets PCIe reçus.
+      DCGM_FI_PROF_PCIE_TX_BYTES, gauge, Débit PCIe émis (octets/s).
+      DCGM_FI_PROF_PCIE_RX_BYTES, gauge, Débit PCIe reçu (octets/s).
       # --- Santé du GPU (ajoutés après le 17/11). Noms vérifiés dans le fichier default-counters.csv du tag 4.8.4 de dcgm-exporter
       # (tests/fixtures + tests/check_dcgm_fields.py) ; observés sur le cluster le 17/11/2026. Aucun texte d'aide ne doit contenir de virgule.
       DCGM_FI_DEV_POWER_MGMT_LIMIT, gauge, Limite de puissance configurée (W).

@@ -1,0 +1,106 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ddp-peers
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: ddp-t4
+  ports:
+    - { name: rendezvous, port: 29500, targetPort: 29500 }
+---
+# Sous réserve d'un CNI qui applique NetworkPolicy. Utiliser un namespace isolé.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ddp-ingress
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: ddp-t4 }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: ddp-t4 }
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ddp-t4
+spec:
+  suspend: true
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 1800
+  completionMode: Indexed
+  completions: 2
+  parallelism: 2
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ddp-t4
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      nodeSelector:
+        workload: inference
+        nvidia.com/gpu.product: Tesla-T4
+      tolerations:
+        - { key: sku, operator: Equal, value: gpu, effect: NoSchedule }
+      subdomain: ddp-peers
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels: { app.kubernetes.io/name: ddp-t4 }
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: ddp-t4
+          image: pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime@sha256:417bd75df6365104c283ea4c1651fb3530d9eb5a4c2fafa51943cff2a94e6385
+          command: ["python", "-B"]
+          args:
+            - -m
+            - torch.distributed.run
+            - --nnodes=2
+            - --nproc-per-node=1
+            - --node-rank=$(JOB_COMPLETION_INDEX)
+            - --master-addr=ddp-t4-0.ddp-peers
+            - --master-port=29500
+            - --max-restarts=0
+            - /lab/train.py
+            - --device=cuda
+            - --strategy=ddp
+            - --steps=16
+          workingDir: /tmp
+          env:
+            - { name: HOME, value: /tmp }
+            - { name: OMP_NUM_THREADS, value: "1" }
+            - { name: NCCL_DEBUG, value: INFO }
+            - { name: NCCL_DEBUG_SUBSYS, value: "INIT,NET" }
+            - { name: NCCL_IB_DISABLE, value: "1" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: "1", memory: 2Gi, ephemeral-storage: 256Mi, nvidia.com/gpu: 1 }
+            limits: { cpu: "2", memory: 4Gi, ephemeral-storage: 512Mi, nvidia.com/gpu: 1 }
+          volumeMounts:
+            - { name: src, mountPath: /lab, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+            - { name: shm, mountPath: /dev/shm }
+      volumes:
+        - name: src
+          configMap:
+            name: ddp-t4-source
+        - name: tmp
+          emptyDir: { sizeLimit: 256Mi }
+        - name: shm
+          emptyDir: { medium: Memory, sizeLimit: 128Mi }

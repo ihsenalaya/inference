@@ -1,7 +1,7 @@
 {
  "uid": "lab-gpu-health",
  "title": "07 - Santé du GPU",
- "description": "Le GPU est-il en bonne santé ? Température, puissance, horloges, bridage décodé, erreurs mémoire et XID, services GPU. Mode d'emploi : docs/gpu/03-dashboards.md.",
+ "description": "Vérifiez la collecte en bas du tableau, puis comparez les inventaires et les mesures de chaque nœud. Sur kind sans GPU, les mesures DCGM sont absentes. Voir docs/gpu/03-dashboards.md.",
  "tags": [
   "lab"
  ],
@@ -21,7 +21,7 @@
   {
    "id": 1,
    "type": "row",
-   "title": "Santé en un coup d'œil (tout doit être vert)",
+   "title": "Santé en un coup d'œil",
    "collapsed": false,
    "gridPos": {
     "h": 1,
@@ -35,7 +35,7 @@
    "id": 2,
    "type": "stat",
    "title": "GPU vus par DCGM",
-   "description": "Nombre de GPU mesurés par DCGM. Doit égaler le nombre de GPU annoncés par Kubernetes (panneau suivant).",
+   "description": "Cartes distinctes avec une température, identifiées par le nœud, le numéro local et l’identifiant UUID. Comparez au nombre de T4 attendu sur AKS. Zéro peut signaler une perte de collecte.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -63,7 +63,7 @@
       "mode": "absolute",
       "steps": [
        {
-        "color": "green",
+        "color": "blue",
         "value": null
        }
       ]
@@ -84,7 +84,7 @@
    "id": 3,
    "type": "stat",
    "title": "GPU annoncés par Kubernetes",
-   "description": "nvidia.com/gpu allouable : ce que le plugin du GPU Operator déclare. Un écart avec le panneau précédent déclenche LabGPUMissing.",
+   "description": "Ressources GPU que les nœuds peuvent attribuer, y compris celles déjà réservées. Sur AKS sans partage, comparez au nombre vu par DCGM et au nombre prévu. Les deux inventaires peuvent être incomplets ensemble.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -112,7 +112,7 @@
       "mode": "absolute",
       "steps": [
        {
-        "color": "green",
+        "color": "blue",
         "value": null
        }
       ]
@@ -132,8 +132,8 @@
   {
    "id": 4,
    "type": "stat",
-   "title": "Dernier code XID",
-   "description": "0 = aucune erreur XID. Un code non nul : voir le runbook LabGPUXidError et docs/gpu/04-diagnostic-et-optimisation.md.",
+   "title": "Code XID maximal",
+   "description": "Plus grand code d’erreur NVIDIA visible. Le numéro ne donne ni l’heure ni la gravité. Vérifiez le nœud dans « XID et rejeux PCIe » et son journal. Sans série, cette tuile affiche aussi 0.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -186,7 +186,7 @@
    "id": 5,
    "type": "stat",
    "title": "Erreurs ECC doubles",
-   "description": "Erreur mémoire non corrigeable depuis le dernier chargement du pilote. Doit rester à 0 (alerte critique LabGPUEccUncorrectable).",
+   "description": "Maximum par carte des erreurs mémoire non corrigibles depuis le chargement du pilote. Si positif, suivez LabGPUEccUncorrectable. Sans série, cette tuile affiche aussi 0.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -239,7 +239,7 @@
    "id": 6,
    "type": "stat",
    "title": "Bridage matériel / thermique",
-   "description": "1 si le GPU ralentit pour une cause matérielle ou thermique (bits 0x8, 0x20, 0x40, 0x80 du masque). Le plafond de puissance logiciel (0x4) est normal et n'est pas compté ici.",
+   "description": "1 si au moins une carte ralentit pour une cause matérielle ou thermique. Le plafond logiciel de puissance seul est exclu. Sans série, cette tuile affiche aussi 0.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -292,7 +292,7 @@
    "id": 7,
    "type": "stat",
    "title": "Marge thermique (°C)",
-   "description": "Limite de fonctionnement (réglage gpuLimits, à confirmer avec nvidia-smi -q) moins la température. Orange sous 8 degrés, rouge sous 3.",
+   "description": "Plus petite marge des cartes visibles, soit 85 °C moins la température du T4 le plus chaud. Orange sous 8 °C, rouge sous 3 °C. L’alerte du lab utilise son propre seuil, sous 5 °C pendant 5 min.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -362,7 +362,7 @@
    "id": 9,
    "type": "timeseries",
    "title": "Température et limite",
-   "description": "Température du GPU face à la limite de fonctionnement. Un T4 est refroidi passivement par le châssis du fournisseur : on ne peut pas agir sur le refroidissement.",
+   "description": "Repère de fonctionnement du T4 du lab, confirmé par nvidia-smi. Suivez la tendance et la marge de chaque carte. La ligne des 85 °C reste visible même sans mesure.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -376,8 +376,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_GPU_TEMP",
-     "legendFormat": "température {{gpu}} {{hostname}}",
+     "expr": "max by (hostname, gpu, UUID) (DCGM_FI_DEV_GPU_TEMP)",
+     "legendFormat": "température · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -386,7 +386,7 @@
     {
      "refId": "B",
      "expr": "vector(85)",
-     "legendFormat": "limite de fonctionnement (à confirmer)",
+     "legendFormat": "limite de fonctionnement du T4",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -420,7 +420,7 @@
    "id": 10,
    "type": "timeseries",
    "title": "Puissance et limite",
-   "description": "Puissance mesurée face au plafond du T4 (70 W). Près du plafond, le GPU baisse ses horloges pour rester dans l'enveloppe.",
+   "description": "Le pilote indique la limite appliquée par carte, 70 W par défaut sur ce T4. Un relevé peut la dépasser brièvement. Vérifiez aussi le bridage décodé et les délais du chat.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -434,8 +434,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_POWER_USAGE",
-     "legendFormat": "puissance {{gpu}} {{hostname}}",
+     "expr": "max by (hostname, gpu, UUID) (DCGM_FI_DEV_POWER_USAGE)",
+     "legendFormat": "mesure · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -443,8 +443,8 @@
     },
     {
      "refId": "B",
-     "expr": "vector(70)",
-     "legendFormat": "limite (fiche NVIDIA)",
+     "expr": "max by (hostname, gpu, UUID) (DCGM_FI_DEV_ENFORCED_POWER_LIMIT)",
+     "legendFormat": "limite appliquée · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -478,7 +478,7 @@
    "id": 11,
    "type": "timeseries",
    "title": "Marge de puissance et marge thermique",
-   "description": "Combien il reste avant le plafond de puissance (W) et avant la limite thermique (°C). Deux unités : à lire séparément.",
+   "description": "La règle du lab soustrait la puissance mesurée de 70 W, même si la consigne a changé. La marge en °C se lit séparément. Vérifiez la limite appliquée sur le panneau voisin.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -493,7 +493,7 @@
     {
      "refId": "A",
      "expr": "lab:gpu_power_headroom_watts",
-     "legendFormat": "marge puissance (W) {{gpu}}",
+     "legendFormat": "marge (W) · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -502,7 +502,7 @@
     {
      "refId": "B",
      "expr": "lab:gpu_thermal_headroom_celsius",
-     "legendFormat": "marge thermique (°C) {{gpu}}",
+     "legendFormat": "marge (°C) · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -549,7 +549,7 @@
    "id": 13,
    "type": "timeseries",
    "title": "Horloge des unités de calcul (SM) et de la mémoire",
-   "description": "L'horloge monte en charge et redescend au repos. Au repos : environ 585 MHz (observé). Maximum : 1590 MHz pour les SM, 5001 MHz pour la mémoire (relevé du forum NVIDIA, à confirmer).",
+   "description": "Fréquences en MHz. Le pilote du T4 annonce au maximum 1 590 MHz pour le calcul et 5 001 MHz pour la mémoire. Avec le modèle chargé au repos, le calcul était à 585 MHz.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -563,8 +563,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_SM_CLOCK",
-     "legendFormat": "SM {{gpu}} {{hostname}}",
+     "expr": "max by (hostname, gpu, UUID) (DCGM_FI_DEV_SM_CLOCK)",
+     "legendFormat": "SM (MHz) · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -572,8 +572,8 @@
     },
     {
      "refId": "B",
-     "expr": "DCGM_FI_DEV_MEM_CLOCK",
-     "legendFormat": "mémoire {{gpu}} {{hostname}}",
+     "expr": "max by (hostname, gpu, UUID) (DCGM_FI_DEV_MEM_CLOCK)",
+     "legendFormat": "mémoire (MHz) · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -607,7 +607,7 @@
    "id": 14,
    "type": "timeseries",
    "title": "Horloge SM rapportée au maximum",
-   "description": "1 = horloge maximale. Une charge forte avec un rapport bas et une puissance proche de 70 W indique un GPU limité par sa puissance (docs/gpu/01-signaux-du-gpu.md).",
+   "description": "100 % correspond à 1 590 MHz. Une fréquence basse peut venir du repos, d’un réglage fixe ou du bridage. Vérifiez l’activité et les causes sur le panneau voisin.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -622,7 +622,7 @@
     {
      "refId": "A",
      "expr": "lab:gpu_clock_ratio",
-     "legendFormat": "{{gpu}} {{hostname}}",
+     "legendFormat": "{{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -658,7 +658,7 @@
    "id": 15,
    "type": "timeseries",
    "title": "Bridage décodé (0 ou 1)",
-   "description": "Le masque DCGM_FI_DEV_CLOCK_THROTTLE_REASONS décodé : plafond de puissance logiciel (0x4, normal sous forte charge) et ralentissement matériel ou thermique (0x8, 0x20, 0x40, 0x80, anormal).",
+   "description": "1 indique une cause active. Le plafond logiciel (0x4) est fréquent en charge et ne prouve pas une saturation. Un ralentissement matériel ou thermique persistant mérite un diagnostic.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -673,7 +673,7 @@
     {
      "refId": "A",
      "expr": "lab:gpu_throttle_sw_power_cap",
-     "legendFormat": "plafond de puissance logiciel (normal) {{gpu}}",
+     "legendFormat": "plafond logiciel · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -682,7 +682,7 @@
     {
      "refId": "B",
      "expr": "lab:gpu_throttle_hw_slowdown",
-     "legendFormat": "ralentissement matériel ou thermique (anormal) {{gpu}}",
+     "legendFormat": "matériel ou thermique · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -718,7 +718,7 @@
    "id": 16,
    "type": "timeseries",
    "title": "Temps de bridage (compteurs de durée)",
-   "description": "Vitesse d'augmentation des compteurs de durée de bridage par puissance et par température. L'unité (ns ou µs) reste à vérifier sur le cluster : lire la forme de la courbe, pas la valeur.",
+   "description": "Rythme de progression des compteurs. Leur unité reste à confirmer. Un compteur stable peut coïncider avec un plafond logiciel actif. Vérifiez « Bridage décodé ».",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -732,8 +732,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "rate(DCGM_FI_DEV_POWER_VIOLATION[$__rate_interval])",
-     "legendFormat": "puissance {{gpu}}",
+     "expr": "max by (hostname, gpu, UUID) (rate(DCGM_FI_DEV_POWER_VIOLATION[$__rate_interval]))",
+     "legendFormat": "puissance · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -741,8 +741,8 @@
     },
     {
      "refId": "B",
-     "expr": "rate(DCGM_FI_DEV_THERMAL_VIOLATION[$__rate_interval])",
-     "legendFormat": "thermique {{gpu}}",
+     "expr": "max by (hostname, gpu, UUID) (rate(DCGM_FI_DEV_THERMAL_VIOLATION[$__rate_interval]))",
+     "legendFormat": "thermique · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -775,7 +775,7 @@
   {
    "id": 17,
    "type": "row",
-   "title": "Erreurs mémoire, XID et PCIe (tout doit rester à zéro)",
+   "title": "Erreurs mémoire, XID et PCIe",
    "collapsed": false,
    "gridPos": {
     "h": 1,
@@ -789,7 +789,7 @@
    "id": 18,
    "type": "timeseries",
    "title": "Erreurs ECC",
-   "description": "SBE = erreur simple, corrigée (peu grave si rare) ; DBE = erreur double, non corrigeable (grave). VOL = depuis le chargement du pilote ; AGG = cumul à vie.",
+   "description": "Les erreurs simples (SBE) sont corrigées. Les doubles (DBE) exigent une intervention. Comparez le cumul depuis le chargement du pilote et celui sur la vie de la carte.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -803,8 +803,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_ECC_SBE_VOL_TOTAL",
-     "legendFormat": "SBE (volatile) {{gpu}}",
+     "expr": "max by (hostname, gpu, UUID) (DCGM_FI_DEV_ECC_SBE_VOL_TOTAL)",
+     "legendFormat": "SBE depuis pilote · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -812,8 +812,8 @@
     },
     {
      "refId": "B",
-     "expr": "DCGM_FI_DEV_ECC_DBE_VOL_TOTAL",
-     "legendFormat": "DBE (volatile) {{gpu}}",
+     "expr": "max by (hostname, gpu, UUID) (DCGM_FI_DEV_ECC_DBE_VOL_TOTAL)",
+     "legendFormat": "DBE depuis pilote · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -821,8 +821,8 @@
     },
     {
      "refId": "C",
-     "expr": "DCGM_FI_DEV_ECC_SBE_AGG_TOTAL",
-     "legendFormat": "SBE (à vie) {{gpu}}",
+     "expr": "max by (hostname, gpu, UUID) (DCGM_FI_DEV_ECC_SBE_AGG_TOTAL)",
+     "legendFormat": "SBE à vie · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -830,8 +830,8 @@
     },
     {
      "refId": "D",
-     "expr": "DCGM_FI_DEV_ECC_DBE_AGG_TOTAL",
-     "legendFormat": "DBE (à vie) {{gpu}}",
+     "expr": "max by (hostname, gpu, UUID) (DCGM_FI_DEV_ECC_DBE_AGG_TOTAL)",
+     "legendFormat": "DBE à vie · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -865,7 +865,7 @@
    "id": 19,
    "type": "timeseries",
    "title": "Pages mémoire retirées",
-   "description": "Sur T4 (avant l'A100) une page défaillante est retirée définitivement ; « en attente » = retrait au prochain redémarrage (alerte LabGPUPageRetirementPending).",
+   "description": "Une page est une zone de mémoire. Les deux premières courbes comptent les zones retirées après erreur. La troisième vaut 1 si un retrait reste en attente.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -879,8 +879,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_RETIRED_SBE",
-     "legendFormat": "retirées (erreurs simples) {{gpu}}",
+     "expr": "max by (hostname, gpu, UUID) (DCGM_FI_DEV_RETIRED_SBE)",
+     "legendFormat": "retraits SBE · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -888,8 +888,8 @@
     },
     {
      "refId": "B",
-     "expr": "DCGM_FI_DEV_RETIRED_DBE",
-     "legendFormat": "retirées (erreurs doubles) {{gpu}}",
+     "expr": "max by (hostname, gpu, UUID) (DCGM_FI_DEV_RETIRED_DBE)",
+     "legendFormat": "retraits DBE · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -897,8 +897,8 @@
     },
     {
      "refId": "C",
-     "expr": "DCGM_FI_DEV_RETIRED_PENDING",
-     "legendFormat": "en attente {{gpu}}",
+     "expr": "max by (hostname, gpu, UUID) (DCGM_FI_DEV_RETIRED_PENDING)",
+     "legendFormat": "en attente · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -932,7 +932,7 @@
    "id": 20,
    "type": "timeseries",
    "title": "XID et rejeux PCIe",
-   "description": "XID = code d'erreur NVIDIA (dernier code vu). Rejeux PCIe = transferts à refaire : lien instable.",
+   "description": "Un XID identifie une erreur NVIDIA. Retrouvez son heure dans le journal du nœud. Les rejeux comptent les retransmissions sur la liaison PCIe pendant l’intervalle affiché. Vérifiez si elles se répètent.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -947,7 +947,7 @@
     {
      "refId": "A",
      "expr": "DCGM_FI_DEV_XID_ERRORS",
-     "legendFormat": "XID {{gpu}}",
+     "legendFormat": "XID · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -955,8 +955,8 @@
     },
     {
      "refId": "B",
-     "expr": "increase(DCGM_FI_DEV_PCIE_REPLAY_COUNTER[$__rate_interval])",
-     "legendFormat": "rejeux PCIe {{gpu}}",
+     "expr": "max by (hostname, gpu, UUID) (increase(DCGM_FI_DEV_PCIE_REPLAY_COUNTER[$__rate_interval]))",
+     "legendFormat": "rejeux PCIe · {{hostname}} · GPU {{gpu}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -1003,7 +1003,7 @@
    "id": 22,
    "type": "timeseries",
    "title": "DaemonSets du GPU Operator : prêts / souhaités",
-   "description": "Le plugin qui annonce le GPU, l'exporteur de mesures et le pilote doivent être prêts sur chaque nœud GPU.",
+   "description": "Comparez les nombres de pods prêts et attendus pour le pilote, le plugin d’attribution, le moteur DCGM et son exporteur. Vérifiez aussi le nombre de nœuds GPU attendu.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -1017,7 +1017,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "kube_daemonset_status_number_ready{namespace=\"gpu-operator\",daemonset=~\"nvidia-device-plugin-daemonset|nvidia-dcgm-exporter|nvidia-driver-daemonset\"}",
+     "expr": "kube_daemonset_status_number_ready{namespace=\"gpu-operator\",daemonset=~\"nvidia-device-plugin-daemonset|nvidia-dcgm|nvidia-dcgm-exporter|nvidia-driver-daemonset\"}",
      "legendFormat": "prêts {{daemonset}}",
      "datasource": {
       "type": "prometheus",
@@ -1026,7 +1026,7 @@
     },
     {
      "refId": "B",
-     "expr": "kube_daemonset_status_desired_number_scheduled{namespace=\"gpu-operator\",daemonset=~\"nvidia-device-plugin-daemonset|nvidia-dcgm-exporter|nvidia-driver-daemonset\"}",
+     "expr": "kube_daemonset_status_desired_number_scheduled{namespace=\"gpu-operator\",daemonset=~\"nvidia-device-plugin-daemonset|nvidia-dcgm|nvidia-dcgm-exporter|nvidia-driver-daemonset\"}",
      "legendFormat": "souhaités {{daemonset}}",
      "datasource": {
       "type": "prometheus",
@@ -1061,7 +1061,7 @@
    "id": 23,
    "type": "timeseries",
    "title": "Mesures GPU présentes (cible Prometheus)",
-   "description": "1 = l'exporteur DCGM répond. 0 ou absent : plus de mesures GPU (alerte LabScrapeTargetMissing).",
+   "description": "1 indique une collecte réussie, 0 un échec. Sur AKS, cherchez une cible par nœud GPU, puis vérifiez que chacune fournit une température. Sur kind, l’absence de DCGM est normale.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -1075,8 +1075,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "up{job=~\".*dcgm.*\"}",
-     "legendFormat": "{{job}} {{instance}}",
+     "expr": "up{job=\"nvidia-dcgm-exporter\"}",
+     "legendFormat": "{{pod}} · {{instance}}",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"

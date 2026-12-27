@@ -13,7 +13,7 @@
 
 ## Préparation
 
-Travaillez depuis la racine du dépôt sous Bash (Linux ou WSL). Pour AKS, `./lab.sh preflight` vérifie la présence de `az`, `kubectl`, `helm`, `terraform`, `git` et `gh`, l'abonnement actif et les quotas. Les essais utilisent aussi `curl`, Python 3 et PyYAML. Si les scripts ne sont pas exécutables après clonage, utilisez `chmod u+x lab.sh tests/*.sh`. Les scripts de mesure appellent directement `./lab.sh`.
+Travaillez depuis la racine du dépôt sous Bash (Linux ou WSL). Pour AKS, `bash lab.sh preflight` vérifie la présence de `az`, `kubectl`, `helm`, `terraform`, `git`, `gh`, `curl`, Python 3 et PyYAML, ainsi que l'abonnement actif et les quotas. Sous Ubuntu, installez PyYAML avec `sudo apt install python3-yaml` si nécessaire. Pour les exemples en `./lab.sh`, utilisez `bash lab.sh` ou rendez les scripts exécutables avec `chmod u+x lab.sh tests/*.sh`.
 
 Après `./lab.sh up` ou `./lab.sh start`, le script a écrit un kubeconfig temporaire. Les commandes `kubectl` et Python lancées ensuite dans votre terminal n'héritent pas de son environnement. Dans chaque terminal de mesure, sélectionnez le même cluster et vérifiez le contexte. Pour le préfixe par défaut `inflab`, utilisez les commandes suivantes.
 
@@ -32,14 +32,16 @@ Les montants ci-dessous reprennent les [estimations de novembre 2026](../README.
 | Action | Commande | Effet sur la facture |
 |---|---|---|
 | Créer | `./lab.sh up` | ~0,71 $/h avec 1 T4 |
-| Pause | `./lab.sh stop` | VM désallouées : plus de calcul facturé (disques et IP restent, quelques centimes) |
+| Pause | `./lab.sh stop` | VM désallouées une fois le cluster `Stopped`. Les disques et IP peuvent rester facturés. |
 | Reprise | `./lab.sh start` | revérifie la convergence puis `smoke` |
 | 2e GPU | `./lab.sh gpu-scale 2` | +0,526 $/h pour un nœud supplémentaire |
 | Fin | `./lab.sh down` | après confirmation, suppression du lab et vérification des groupes de ressources |
 
 Avant `down`, collectez les données nécessaires. La destruction supprime aussi les disques de Prometheus, Loki et PostgreSQL. `down --yes` saute la confirmation. Si `start` échoue avec `AllocationFailed`, la capacité T4 peut manquer malgré le quota. Réessayez plus tard.
 
-La commande `gpu-scale` modifie le nombre de nœuds via Terraform pour cet appel. Pour les appels suivants, gardez `GPU_NODES` cohérent avec le nombre voulu (1 par défaut). Le scénario KEDA ajuste les pods sur les GPU disponibles. Avec zéro GPU ou le scénario `gpu-health-diag` à zéro réplica, l'attente de `up` et `start` ne peut pas valider un pod vLLM prêt.
+`gpu-scale` modifie le nombre de nœuds via Terraform pour cet appel. Lors du prochain `up`, indiquez le nombre voulu dans `GPU_NODES` (1 par défaut). Pour un cluster existant, `start` lit la capacité déclarée dans Argo CD. Une valeur explicite de `GPU_NODES` lui impose un minimum sans ajouter de machine. Avec zéro GPU sur AKS ou le scénario `gpu-health-diag` à zéro réplica, utilisez `status` pour le diagnostic. Le chat ne peut pas être validé.
+
+**Si le démarrage échoue**, le calcul peut rester facturé. Quand vous avez fini le diagnostic, exécutez `bash lab.sh stop` et vérifiez que le résultat est `Stopped`.
 
 ## Accès
 
@@ -50,12 +52,20 @@ La Gateway et LiteLLM utilisent des Services internes. Le paramètre `MY_IP_CIDR
 
 `./lab.sh scenario small-fp16` modifie le fichier actif de l'environnement détecté (`gitops/active-azure.yaml` ou `gitops/active-kind.yaml`). **Le script tente un commit sur la branche courante puis pousse `GIT_REVISION` sur `origin`** (`main` par défaut). Vérifiez que la branche courante correspond à cette révision et que l'index ne contient aucun changement à exclure du commit. Le choix reste dans Git après `down`.
 
-Argo CD synchronise le modèle servi, LiteLLM et l'observabilité à partir du même scénario. Attendez la convergence et la disponibilité du modèle avec `./lab.sh status` avant la mesure. Le [chart de serving](../gitops/serving/chart/values.yaml) définit les réglages par défaut. La clé `vllm` du [scénario](../gitops/scenarios/) les surcharge globalement ou par modèle.
+Argo CD synchronise le modèle servi, LiteLLM et l’observabilité à partir du même scénario. Vérifiez le nom du modèle avec `bash lab.sh status`, puis sa disponibilité avec `bash lab.sh ready`. Le [chart de serving](../gitops/serving/chart/values.yaml) définit les réglages par défaut. La clé `vllm` du [scénario](../gitops/scenarios/) les surcharge globalement ou par modèle.
 
 ## Diagnostic rapide
 
+1. **Observez** avec `bash lab.sh status`. Pour chaque pod, repérez son état et son nœud. La colonne `READY` de la liste des pods compte les conteneurs prêts **dans un seul pod**.
+2. **Comptez les copies du modèle** avec `bash lab.sh ready`. Si vous lisez `qwen-7b-awq 1/2 réplicas prêts`, un seul pod du modèle est prêt sur les deux demandés. Même si KServe affiche `Ready`, la capacité manque encore. Avec KEDA, `1/1` est normal au repos tant que le déploiement demande une seule copie.
+3. **Vérifiez le trajet d’une requête** avec `bash lab.sh smoke`. Cette commande refait les contrôles précédant le chat puis teste chaque nom de modèle exposé par LiteLLM. Sur AKS, elle exige aussi du texte dans le flux et le marqueur de fin `[DONE]`. Fermez les tunnels locaux sur 14000 et 19090 avant ce test.
+
+`ready` et `smoke` signalent le premier blocage de la plateforme dès le contrôle manuel. Pendant `up` et `start`, une lecture temporairement impossible de l’API Kubernetes ou une application encore en cours de synchronisation entraîne une nouvelle vérification toutes les 20 secondes environ. `TIMEOUT_SYNC` règle cette attente en secondes (3 600 par défaut).
+
 | Symptôme | Où regarder |
 |---|---|
+| Clé `lab-bench` absente | Vérifier le Job qui crée les clés avec `kubectl -n gateway get jobs`. Ne copiez aucune clé dans un compte rendu. |
+| Prometheus sans cible ou règle du lab | Dans Prometheus, ouvrir *Status → Targets* puis *Rules*. Vérifier l’application `observability-config` dans Argo CD. |
 | Pod vLLM Pending | Examiner les événements avec `kubectl -n inference describe pod <pod>`, puis les GPU allouables avec `kubectl get nodes -o 'custom-columns=NODE:.metadata.name,GPU:.status.allocatable.nvidia\.com/gpu'` et les pods de l'opérateur avec `kubectl -n gpu-operator get pods`. |
 | `FailedCreatePodSandBox ... nvidia` | mélange des modes GPU : le pool doit être `gpu_driver=None` et AKS GPU managé désactivé (piège A1) |
 | Démarrage très long | normal au premier lancement : driver, image vLLM (~9 Go), modèle ; durées dans BASELINE.md |
@@ -63,9 +73,15 @@ Argo CD synchronise le modèle servi, LiteLLM et l'observabilité à partir du m
 | Dashboard vide | Prometheus > Targets ; ports des ServiceMonitors ; `honorLabels` DCGM |
 | Application Argo CD OutOfSync | `kubectl -n argocd get app <nom> -o yaml` ; les CRD arrivent avant les ressources (réessais) |
 
-Chaque alerte a son runbook : `docs/runbooks/<Alerte>.md`.
+Pour un incident GPU, suivez le [guide d’astreinte](gpu/ASTREINTE.md). Il relie l’impact utilisateur, la collecte, la carte physique et la file du modèle. Chaque alerte possède une fiche dans `docs/runbooks/<Alerte>.md`.
 
 ## Mesurer
+
+Pour votre premier essai, lancez `RESULT_TAG="essai-$(date +%H%M%S)" bash lab.sh bench smoke`. Le banc réserve le dossier annoncé sous `results/` avant de lancer son **Job**, le programme temporaire qui produit la charge. S’il existe déjà, choisissez un autre `RESULT_TAG`.
+
+**Lisez deux résultats distincts.** Dans les nouveaux essais, `meta.json` indique le nom du Job, son état (`job_state`) et le code du banc (`exit_code`). Le code 0 indique que le Job a terminé et que ses rapports ont passé les contrôles. Regardez ensuite les erreurs de requêtes dans le résumé. Un essai de surcharge peut se terminer correctement avec des utilisateurs en échec.
+
+En cas d’erreur, commencez par `run.log`. Un rapport absent ou incohérent invalide l’essai. Le code 124 indique que l’attente a dépassé `BENCH_TIMEOUT` (3 600 s par défaut). **Le Job peut encore tourner.** Vérifiez `kubectl -n inference get jobs` avant une nouvelle mesure pour éviter de superposer les charges.
 
 Pour `tests/classes.sh`, `tests/run_window.py` et `tests/slo_alert_test.sh`, gardez le tunnel suivant ouvert dans un terminal séparé, après la [préparation](#préparation). Ces scripts interrogent Prometheus sur **19090**. `./lab.sh ui` l'expose sur **9090** et `./lab.sh smoke` utilise 19090 temporairement pendant ses contrôles.
 
@@ -100,13 +116,14 @@ Pour les classes, contrôlez la présence de `goodput.json` et `server_window.js
 
 ## Pièges d'environnement connus
 
-- Si Docker Desktop est arrêté sous WSL, le lien `/usr/local/bin/kubectl` (qui pointe vers Docker Desktop) répond « Input/output error » et `lab.sh` s'arrête sans message pendant l'attente : installer un `kubectl` dans `~/.local/bin` (que `lab.sh` utilise en premier).
+- Si Docker Desktop est arrêté sous WSL, le lien `/usr/local/bin/kubectl` peut répondre « Input/output error ». Vérifiez `kubectl version --client`. Un binaire autonome dans `~/.local/bin` est prioritaire pour `lab.sh`.
 - Ne pas modifier `lab.sh` pendant qu'une commande tourne (bash lit le script au fur et à mesure).
 - `pkill -f` peut tuer votre propre shell : arrêter les processus par numéro.
 
 ## Tests
 
 - `tests/static.sh` : helm template + kubeconform de chaque composant, promtool, terraform, shellcheck, gitleaks (gratuit).
-- `./lab.sh smoke` contrôle les composants et envoie des requêtes de chat quand la clé de test existe. Vérifiez les avertissements, car les tests de chat sont ignorés si la clé manque.
-- Pour kind sans GPU, `KIND_DISABLE='' ./lab.sh kind-up` demande la pile complète. La variable doit être définie, même vide. Sur un poste limité en mémoire, `KIND_DISABLE=loki,alloy ./lab.sh kind-up` désactive la collecte des journaux. Le [simulateur](../gitops/serving/chart/files/mock_vllm.py) renvoie une réponse JSON groupée. Il sert à tester le routage et les files, sans reproduire le streaming ni le calcul GPU.
+- `python3 -B -m unittest discover -s tests -p 'test_*.py'` simule le cluster, les réponses du chat et les rapports du banc. Ces tests s’exécutent hors ligne sous Bash avec PyYAML.
+- `bash lab.sh smoke` échoue si la clé de test, la liste des modèles ou la supervision attendue manque. Seule la désactivation explicite de `kube-prometheus-stack` ou `observability-config` dans Argo CD permet de sauter le contrôle Prometheus.
+- Pour kind sans GPU, `bash lab.sh kind-up` demande la pile complète. Sur un poste limité en mémoire, `KIND_DISABLE=loki,alloy bash lab.sh kind-up` désactive la collecte des journaux. Le [simulateur](../gitops/serving/chart/files/mock_vllm.py) renvoie une réponse JSON groupée. Il sert à tester le routage et les files, sans reproduire le streaming ni le calcul GPU.
 - `tests/burst_keda.sh` cible par défaut `kind-mock-keda` via la Gateway sur le port local 18080. Vérifiez dans la chronologie que le second pod est bien passé à `Ready` avant le retour à un réplica.

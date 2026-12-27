@@ -99,6 +99,37 @@ Un chiffre sans unité, une fraction sans dénominateur ou une hypothèse sans m
 
 **Avant la pause.** Citez un exemple où l’indicateur de la machine semble s’améliorer tandis que l’expérience de l’utilisateur se dégrade.
 
+### Astreinte GPU
+
+[Choisir un incident](../gpu/astreinte.html) · [Vérifier la reprise](../gpu/ASTREINTE.md#quand-annoncer-la-reprise)
+
+Avant de lire la relève proposée par le simulateur, remplissez ces quatre lignes. Indiquez « inconnu » lorsqu’une preuve manque.
+
+1. De ___ à ___ UTC, pour le modèle ___, ___ envois sur ___ ont subi ___.
+2. Sur le nœud ___, la carte ___ et le pod ___ montrent ___. Il manque encore ___.
+3. Je propose ___ car ___. Si ___ se produit, j’annule ce changement en ___.
+4. Le service est ___ et peut encore ___. Pour confirmer la reprise, je vérifie ___ et je préviens ___.
+
+**Après la correction**, notez la mesure qui vous a fait changer d’avis. Auriez-vous pris la même décision avec une seule T4 prête ?
+
+## Deux exercices facultatifs sur les T4
+
+### TP llm-d
+
+[Comparer les délais](atelier.html#tp-llmd) · [Retrouver les mesures du TP](tp-llmd-2t4.md)
+
+- Sur ___ requêtes par trajet, le premier token médian arrive ___ ms plus tôt via ___.
+- Au p95, le trajet le plus rapide est ___ avec ___ ms d’avance. Ma recommandation est ___.
+- Pour isoler l’effet du routeur, je garderais ___ constant et je ferais varier ___.
+
+### TP KAI
+
+[Déplacer le curseur](atelier.html#tp-kai) · [Retrouver les événements du TP](tp-kai-2t4.md)
+
+- À la seconde 16, B attend depuis ___ s, car il a été créé à la seconde ___.
+- Quand A se termine, il reste encore ___ s avant le démarrage de B. Je le vérifie avec ___.
+- La durée totale de B se décompose en ___ s d’attente et ___ s de conteneur actif.
+
 ## Quatrième séance · Préparer la relève
 
 ### Module 8

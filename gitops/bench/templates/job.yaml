@@ -1,9 +1,16 @@
 apiVersion: v1
-kind: ConfigMap
+kind: {{ if .Values.apiKey }}Secret{{ else }}ConfigMap{{ end }}
 metadata:
   name: {{ .Values.name }}-config
   namespace: {{ .Values.namespace }}
+  labels:
+    lab/bench: "true"
+{{- if .Values.apiKey }}
+type: Opaque
+stringData:
+{{- else }}
 data:
+{{- end }}
   config.yml: |
 {{ tpl (.Files.Get (printf "profiles/%s.yaml" .Values.profile)) . | indent 4 }}
 ---
@@ -67,7 +74,11 @@ spec:
             - { name: tmp, mountPath: /tmp }
       volumes:
         - name: cfg
+          {{- if .Values.apiKey }}
+          secret: { secretName: {{ .Values.name }}-config }
+          {{- else }}
           configMap: { name: {{ .Values.name }}-config }
+          {{- end }}
         - name: results
           emptyDir: {}
         - name: tmp

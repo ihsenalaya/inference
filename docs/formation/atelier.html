@@ -50,6 +50,10 @@ nav button {padding:9px 5px; background:transparent; color:var(--muted); border-
 nav button span {display:block; font-size:.8rem; font-variant-numeric:tabular-nums; margin-bottom:2px}
 nav button.done {color:var(--accent)}
 nav button[aria-current] {background:var(--soft); border-color:var(--accent); color:var(--accent)}
+#extras {display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:-6px 0 18px; border-top:1px solid var(--line); padding-top:10px}
+#extras small {margin-right:8px}
+#extras button {padding:8px 14px; border-color:var(--line)}
+#extras button[aria-current] {border-color:var(--accent)}
 article {background:var(--card); border:1px solid var(--line); border-radius:20px; padding:clamp(20px,3.4vw,36px)}
 #intro {max-width:77ch}
 .columns {display:grid; grid-template-columns:1.06fr 1fr; gap:clamp(22px,3vw,40px); margin-top:25px; align-items:start}
@@ -64,6 +68,11 @@ figcaption {font-size:.875rem; color:var(--muted); margin-top:18px}
 .tone2 {background:var(--other)}
 .tone3 {background:var(--orange)}
 .tone4 {background:var(--plum)}
+.timeline .band {position:relative}
+.timeline .tone2 {background:var(--orange)}
+.timeline .tone3 {background:var(--chart)}
+.timeline .tone1 {background:transparent}
+.timeline .band::after {content:""; position:absolute; inset:0 auto 0 clamp(0px,var(--at) - 1.5px,100% - 3px); width:3px; background:var(--ink); box-shadow:0 0 0 1px var(--card)}
 .legend {justify-content:flex-start; margin-top:14px; font-size:.83rem; gap:5px 15px}
 .legend span {display:flex; align-items:center; gap:6px}
 .key {width:11px; height:11px; border-radius:3px; flex:none}
@@ -107,6 +116,8 @@ noscript {display:block; margin:2em}
  nav {gap:3px; margin:10px 0 12px}
  nav button {font-size:.77rem}
  nav button span {display:block; margin:0}
+ #extras small {width:100%}
+ #extras button {flex:1; padding:6px 3px}
  .columns {margin-top:18px}
  figure {padding:14px}
  .row,table {font-size:.83rem}
@@ -126,7 +137,8 @@ noscript {display:block; margin:2em}
   </div>
   <div class="meter"><div id="progress" aria-live="polite"></div><div class="track"><div id="fill"></div></div></div>
 </header>
-<nav aria-label="Choisir un exercice"></nav>
+<nav id="modules" aria-label="Exercices des modules 0 à 7"></nav>
+<nav id="extras" aria-label="Travaux pratiques facultatifs"><small id="extra-count" aria-live="polite"></small></nav>
 <article>
   <p class="eyebrow" id="step"></p>
   <h2 id="heading" tabindex="-1"></h2>
@@ -151,6 +163,7 @@ noscript {display:block; margin:2em}
 </article>
 <footer>
   <a id="lesson" target="_blank" rel="noopener"></a>
+  <a href="resultats.html" target="_blank" rel="noopener">Explorer les mesures</a>
   <span>Vos réponses restent dans cet onglet jusqu’au rechargement.</span>
   <a id="notes" href="CARNET.md" target="_blank" rel="noopener">Carnet de pratique</a>
 </footer>
@@ -164,13 +177,13 @@ const band = (label, text, widths) =>
   '<div class="measure"><div class="row"><span>' + label + '</span><strong>' + text +
   '</strong></div><div aria-hidden="true" class="band">' +
   widths.map((w,i) => '<span class="segment tone' + (i+1) + '" style="width:' + w + '%"></span>').join("") + '</div></div>';
-const legend = labels => '<div class="legend">' + labels.map((label,i) =>
-  '<span><i class="key segment tone' + (i+1) + '"></i>' + label + '</span>').join("") + '</div>';
+const legend = (labels,firstTone=1) => '<div class="legend">' + labels.map((label,i) =>
+  '<span><i class="key segment tone' + (i+firstTone) + '"></i>' + label + '</span>').join("") + '</div>';
 const table = (headers, rows) =>
   '<table><thead><tr>' + headers.map(h => '<th scope="col">' + h + '</th>').join("") +
   '</tr></thead><tbody>' + rows.map(row => '<tr><th scope="row">' + row[0] +
   '</th>' + row.slice(1).map(cell => '<td>' + cell + '</td>').join("") + '</tr>').join("") + '</tbody></table>';
-const cases = [
+const modules = [
   {
     name:"Délais", file:"00-premiers-pas.md", title:"Quatre secondes devant le chat",
     intro:"Deux personnes reçoivent une réponse complète en quatre secondes. Déplacez le moment où Samir voit apparaître les premiers mots.",
@@ -288,34 +301,94 @@ const cases = [
   }
 ];
 
-// Toute la progression appartient à cet onglet. Une variante réussie valide le module.
-const nav = document.querySelector("nav");
+// Mesures du 23 décembre 2026. Le TP llm-d utilise les TTFT en millisecondes
+// arrondis de gateway.json et direct.json. Le TP KAI reprend les secondes
+// écoulées depuis la création de A dans le relevé file.json.
+const extras = [
+  {
+    id:"tp-llmd", notes:"tp-llm-d", name:"llm-d · Routage", file:"tp-llmd-2t4.md",
+    title:"Le premier token arrive-t-il plus vite avec le routeur ?",
+    intro:"Chaque trajet a reçu 240 questions. La passerelle Istio consulte llm-d pour choisir une copie du modèle. En accès direct, le client contourne les deux. Comparez la médiane, puis passez au p95.",
+    measure:"Attente du premier token", source:"Deux T4 · 23 décembre 2026 · Un essai de 120 s par trajet. Échelle commune de 0 à 2 000 ms.",
+    control:{label:"Mesure à comparer",start:0,choices:["Médiane (p50)","95ᵉ centile (p95)"]},
+    temps:[[126,233],[1929,816]],
+    view(n) {
+      const [gateway,direct] = this.temps[n];
+      return band("Istio et llm-d",fr(gateway) + " ms",[gateway/20]) +
+        band("Accès direct",fr(direct) + " ms",[direct/20]) +
+        '<p class="quiet">' + (n ? "Environ 95 % des délais sont inférieurs ou égaux au p95." :
+          "La médiane partage les délais triés en deux moitiés.") + '</p>';
+    },
+    prompt:"Pour la mesure sélectionnée, quel trajet présente le délai le plus court ?",
+    options:["Le trajet avec Istio et llm-d.","L’accès direct.","Les deux délais sont identiques."],
+    answer(n) {
+      const [gateway,direct] = this.temps[n];
+      return gateway < direct ? 0 : gateway > direct ? 1 : 2;
+    },
+    explain(n) {
+      const [gateway,direct] = this.temps[n];
+      const gain = Math.abs(gateway - direct);
+      return n ? "Le p95 est plus court de " + fr(gain) + " ms en direct. Le classement s’inverse par rapport à la médiane. Répétez les essais dans l’autre ordre avant de décider. Les deux trajets diffèrent aussi par la présence d’Istio." :
+        "La médiane est plus courte de " + fr(gain) + " ms avec la passerelle. Pour examiner les attentes longues, sélectionnez maintenant le p95. Vérifiez si le classement tient encore.";
+    }
+  },
+  {
+    id:"tp-kai", notes:"tp-kai", name:"KAI · Attente", file:"tp-kai-2t4.md",
+    title:"À quel moment le calcul B obtient-il sa T4 ?",
+    intro:"Qwen réserve une des deux cartes. La file KAI autorise un seul GPU pour les calculs A et B. Déplacez le curseur pour suivre l’attente de B avant puis après son affectation à une machine.",
+    measure:"Secondes depuis la création de A", source:"Deux T4 · 23 décembre 2026 · Le trait vertical indique l’instant choisi. Le relevé à 16 s montre deux GPU demandés et un seul attribué à cette file.",
+    control:{label:"Instant observé",min:0,max:63,start:16,format:n => n + " s"},
+    view:n => '<div class="timeline" style="--at:' + (100*n/63) + '%">' +
+      band("Calcul A","Créé à 0 s · Actif de 2 à 53 s",[0,2,51].map(t => 100*t/63)) +
+      band("Calcul B","Créé à 7 s · Actif de 56 à 63 s",[7,49,7].map(t => 100*t/63)) +
+      legend(["Attente","Conteneur actif"],2) + '</div>',
+    prompt:"À cet instant, combien de secondes d’attente comptez-vous pour B ?",
+    unit:"secondes", max:63,
+    answer:n => Math.max(0, Math.min(n,56) - 7),
+    explain(n) {
+      if (n < 7) return "B n’a pas encore été créé. Son attente commence à la seconde 7. Avancez le curseur jusqu’au relevé à 16 s.";
+      const elapsed = this.answer(n);
+      if (n < 56) return "B a été créé à 7 s. On compte " + n + " − 7 = " + elapsed + " s d’attente. " +
+        (n < 53 ? "A occupe encore la T4. Avancez le curseur après la fin de A à 53 s." :
+          "A est terminé. B obtient la carte à 56 s, trois secondes après la fin de A.");
+      return "L’attente de B s’arrête à son affectation, soit 56 − 7 = 49 s. Les 7 secondes suivantes correspondent au conteneur actif. À la fin, B a passé 56 s au total dans le système.";
+    }
+  }
+];
+
+// Une variante réussie valide l’exercice. La progression des deux TP reste distincte.
+const cases = modules.concat(extras);
+const nav = byId("modules");
 const form = document.querySelector("form");
 const states = cases.map(c => ({value:c.control?.start, solved:false, reply:"", checked:false}));
 let current = 0;
 const buttons = cases.map((c,i) => {
   const button = document.createElement("button");
   button.type = "button";
-  button.id = "module-" + i;
+  button.id = c.id || "module-" + i;
   button.addEventListener("click", () => openCase(i));
-  nav.append(button);
+  (c.id ? byId("extras") : nav).append(button);
   return button;
 });
 function progress() {
-  const count = states.filter(s => s.solved).length;
+  const count = states.slice(0,modules.length).filter(s => s.solved).length;
+  const extraCount = states.slice(modules.length).filter(s => s.solved).length;
   buttons.forEach((button,i) => {
     const done = states[i].solved;
     button.classList.toggle("done",done);
     if (i === current) button.setAttribute("aria-current","step");
     else button.removeAttribute("aria-current");
-    button.innerHTML = "<span>" + (done ? "✓ " : "") + "0" + i + "</span>" + cases[i].name;
-    button.setAttribute("aria-label","Module " + i + ", " + cases[i].name + (done ? ", validé" : ""));
+    const mark = done ? "✓ " : "";
+    button.innerHTML = (cases[i].id ? mark : "<span>" + mark + "0" + i + "</span>") + cases[i].name;
+    button.setAttribute("aria-label",(cases[i].id ? "TP facultatif" : "Module " + i) + ", " + cases[i].name + (done ? ", validé" : ""));
   });
-  byId("progress").textContent = count + " / " + cases.length + " exercices validés";
-  byId("fill").style.width = (100*count/cases.length) + "%";
-  byId("finish").hidden = count !== cases.length;
-  byId("next").textContent = current < cases.length-1 ? "Suivant →" :
-    count === cases.length ? "Revoir le début" : "À compléter →";
+  byId("progress").textContent = count + " / " + modules.length + " exercices validés";
+  byId("extra-count").textContent = "TP facultatifs · " + extraCount + " / " + extras.length;
+  byId("fill").style.width = (100*count/modules.length) + "%";
+  byId("finish").hidden = count !== modules.length;
+  byId("next").textContent = current >= modules.length ?
+    (current < cases.length-1 ? "TP suivant →" : "Retour au parcours") :
+    current < modules.length-1 ? "Suivant →" : count === modules.length ? "Revoir le début" : "À compléter →";
 }
 function feedback() {
   const c = cases[current], s = states[current], box = byId("feedback");
@@ -365,12 +438,12 @@ function controls(c,s) {
 function openCase(index,focus=true) {
   current = index;
   const c = cases[index], s = states[index];
-  byId("step").textContent = "Module 0" + index + " · " + c.name;
+  byId("step").textContent = (c.id ? "TP facultatif" : "Module 0" + index) + " · " + c.name;
   ["intro","measure","prompt","source"].forEach(id => byId(id).textContent = c[id].replaceAll(" ?", " ?"));
   byId("heading").textContent = c.title.replaceAll(" ?", " ?");
-  byId("notes").href = "CARNET.md#module-" + index;
+  byId("notes").href = "CARNET.md#" + (c.notes || "module-" + index);
   byId("lesson").href = c.file;
-  byId("lesson").textContent = "Revoir le module " + index + " (.md)";
+  byId("lesson").textContent = c.id ? "Ouvrir le TP complet (.md)" : "Revoir le module " + index + " (.md)";
   controls(c,s);
   draw();
   const choices = byId("choices");
@@ -379,7 +452,8 @@ function openCase(index,focus=true) {
       i + '"><span>' + text + '</span></label>').join("");
     if (s.reply !== "") choices.querySelectorAll("input")[Number(s.reply)].checked = true;
   } else {
-    choices.innerHTML = '<label class="number"><input required type="number" step="1" min="0" max="60" name="reply"> réponses sur 60</label>';
+    choices.innerHTML = '<label class="number"><input required type="number" step="1" min="0" max="' +
+      (c.max ?? 60) + '" name="reply"> ' + (c.unit || "réponses sur 60") + '</label>';
     choices.querySelector("input").value = s.reply;
   }
   progress();
@@ -406,12 +480,13 @@ form.addEventListener("submit",event => {
   byId("feedback").scrollIntoView({block:"nearest"});
 });
 byId("next").addEventListener("click",() => {
-  const missing = states.findIndex(s => !s.solved);
-  openCase(current < cases.length-1 ? current+1 : Math.max(0,missing));
+  const missing = states.slice(0,modules.length).findIndex(s => !s.solved);
+  const last = current < modules.length ? modules.length-1 : cases.length-1;
+  openCase(current < last ? current+1 : Math.max(0,missing));
 });
 function openFromLink() {
-  const initial = location.hash.match(/^#module-([0-7])$/);
-  openCase(initial ? Number(initial[1]) : 0,false);
+  const initial = buttons.findIndex(button => location.hash === "#" + button.id);
+  openCase(Math.max(0,initial),false);
 }
 window.addEventListener("hashchange",openFromLink);
 openFromLink();

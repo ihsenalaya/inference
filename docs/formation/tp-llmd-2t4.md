@@ -1,6 +1,6 @@
 # TP · Deux T4, 480 requêtes et un routeur llm-d
 
-[Formation](README.md) · [Fiche llm-d](../services/llm-d-epp.md) · [Données du TP](../../results/2026-12-23-tp-llmd-2t4/)
+[Formation](README.md) · [Exercice interactif](atelier.html#tp-llmd) · [Carnet](CARNET.md#tp-llm-d) · [Fiche llm-d](../services/llm-d-epp.md) · [Données du TP](../../results/2026-12-23-tp-llmd-2t4/)
 
 **20 minutes, hors ligne.** Un collègue vous dit « Avec le routeur, le chat commence presque deux fois plus vite. Activons-le pour tout le monde. » Quelle mesure a-t-il lue ? Que lui répondez-vous pour les personnes qui attendent le plus longtemps ?
 
@@ -60,9 +60,27 @@ Les valeurs viennent des rapports du palier [passerelle](../../results/2026-12-2
 
 À la ligne 9, `error = 0`. La réponse a commencé après **5,499 s** et s’est terminée après **14,988 s**. Elle dépasse le premier seuil. Au total, **239 sur 240** respectent les deux délais via la passerelle, et **240 sur 240** en [accès direct](../../results/2026-12-23-baseline-7b-shared-prefix-direct-tp-llmd-154746/requests.csv). Ces chiffres s’appliquent aux deux minutes testées.
 
-Le collègue a lu la médiane. Le p95 raconte une autre partie de l’expérience. Sur le trajet avec llm-d, les **19 réponses de plus de 10 s** correspondent toutes à des envois des 20 premières secondes. Pour le vérifier, soustrayez le plus petit `start` du fichier au `start` de chaque ligne. Les lignes ne sont pas triées par date d’envoi.
+Le collègue a lu la médiane. Même avec un p95 de 1,929 s, le premier token a mis plus de 5 s à arriver pour une requête. Pour vérifier un délai promis, comptez directement les dépassements.
 
-**Ma réponse en relève** — « Le premier token médian arrive 107 ms plus tôt via la passerelle. Pour les requêtes les plus lentes, le p95 est plus élevé. Je répéterais en inversant l’ordre des essais et en séparant le démarrage du régime stable avant de généraliser. »
+</details>
+
+**Quand a-t-on envoyé les requêtes les plus lentes ?** Dans chaque CSV, calculez le temps écoulé depuis le premier envoi avec `start − min(start)`. Les lignes ne sont pas triées par heure d’envoi. Comptez les durées totales de plus de 10 s pour les envois des 20 premières secondes, puis pour les suivants.
+
+<details>
+<summary>Corrigé · Le classement change en cours d’essai</summary>
+
+Via la passerelle, **19 des 38** premières requêtes ont pris plus de 10 s, soit une sur deux. Aucune des 202 suivantes n’a dépassé 10 s. En direct, aucune des 240 n’a dépassé 10 s.
+
+| Moment de l’envoi | Trajet | Requêtes | TTFT p95 | Durée totale p95 |
+|---|---|---:|---:|---:|
+| Avant 20 s | Passerelle | 38 | 3,014 s | 14,686 s |
+| Avant 20 s | Direct | 34 | 2,011 s | 9,190 s |
+| À partir de 20 s | Passerelle | 202 | 0,250 s | 6,209 s |
+| À partir de 20 s | Direct | 206 | 0,414 s | 7,156 s |
+
+Au début, les deux p95 sont plus élevés via la passerelle. Ensuite, ils sont plus bas. Pour les envois **entre 100 et 120 s**, le p95 de durée totale est très proche sur les deux trajets (4,46 s et 4,50 s). Le découpage à 20 s aide à lire ces données. Il ne prouve ni la cause du ralentissement ni la durée d’un préchauffage.
+
+**Ma réponse en relève** — « Le premier token médian arrive 107 ms plus tôt via la passerelle. Je garde les premiers envois dans le bilan, car ils concentrent tous les dépassements de 10 s. Avant de généraliser, je répéterais les essais en alternant leur ordre et en comparant séparément le début et la suite. »
 
 </details>
 
@@ -77,7 +95,9 @@ Quand plusieurs questions commencent par le même texte, vLLM peut réutiliser d
 
 Le cache a fourni **94,54 %** des tokens consultés via la passerelle et **90,87 %** en direct. Les quatre consignes peuvent tenir en mémoire sur chaque carte. Même en accès direct, vLLM peut donc réutiliser une grande partie du texte.
 
-Chaque trajet a été testé une fois, la passerelle en premier, sans vider les caches entre les deux. Les envois et les textes synthétiques peuvent varier. Le changement de trajet concerne à la fois Istio et llm-d. Pour isoler le poids du préfixe, gardez la passerelle et les autres critères identiques, puis faites varier uniquement ce critère sur plusieurs séries comparables.
+La passerelle a été testée en premier, à 15 h 44 UTC, puis l’accès direct à 15 h 48, sans vider les caches entre les deux. Le second essai a donc pu profiter des calculs du premier. Chaque trajet n’a été testé qu’une fois et le nombre d’envois diffère dès les 20 premières secondes. L’écart de **3,67 points** entre les taux de réutilisation ne prouve pas que le cache explique les délais.
+
+Le trajet direct contourne à la fois Istio et llm-d. Pour isoler l’effet du routage par préfixe, gardez la même passerelle, rejouez les mêmes questions au même rythme avec un état initial du cache comparable et faites varier uniquement ce critère de routage.
 
 Les [relevés GPU de la passerelle](../../results/2026-12-23-tp-llmd-2t4/gateway-gpu.csv) et [de l’accès direct](../../results/2026-12-23-tp-llmd-2t4/direct-gpu.csv) montrent souvent 100 % d’activité. La file `vllm:num_requests_waiting` vaut zéro à chaque relevé. Une attente brève entre deux relevés reste possible. L’activité seule ne justifie pas une troisième carte.
 

@@ -8,11 +8,23 @@ Le **SRE** (*Site Reliability Engineering*) est la pratique qui consiste à mesu
 
 ## Commencer en quinze minutes
 
+**Entretien NVIDIA.** Après les premiers diagnostics, entraînez-vous sur [14 incidents avec réponses orales](../../labs/07-interview/CASES.md). Le [parcours de plateforme GPU](../../labs/README.md) précise les exercices accessibles sans carte.
+
 1. Ouvrez [le module 0 · Du clic au dernier mot](00-premiers-pas.md) et le [carnet de pratique](CARNET.md) côte à côte.
 2. Lisez une ligne réelle du fichier des requêtes. Calculez le temps avant le premier morceau de texte, puis la durée totale.
 3. Écrivez votre réponse dans vos notes avant de déplier le corrigé. Si vous savez expliquer pourquoi les deux temps diffèrent, passez au module 1.
 
 **Tout le parcours se fait hors ligne.** Il suffit des fichiers du dépôt, d’une calculatrice et de quoi prendre des notes. Aucune connaissance préalable de Kubernetes, de Python ou des GPU n’est nécessaire. Les manipulations avec du code et les vérifications sur un lab déjà actif sont facultatives et signalées.
+
+## Du démarrage d’AKS au premier texte sur deux T4
+
+Les trois machines sont prêtes et le chat reste muet. [Rejouez le démarrage](aks-t4/atelier.html) étape par étape et essayez les six questions. Le [cours pratique en cinq chapitres](aks-t4/README.md) explique le rôle des composants, la configuration, les mesures et la démarche d’astreinte. Il complète les quatre séances ci-dessous. Le [compte rendu](../../results/2026-12-27-aks-t4/README.md) contient les observations et les limites du test réel.
+
+## Explorer les résultats à votre rythme
+
+Ouvrez [`resultats.html`](resultats.html) depuis le dossier local de la formation. Le lecteur compare les 42 essais publiés, palier par palier. Pour commencer, choisissez [la saturation du 7B](resultats.html#paliers), puis passez de 3 à 4 requêtes par seconde. Le délai affiché diminue. Combien de réponses reste-t-il pour le mesurer ?
+
+Le [guide des résultats](../../results/README.md) donne le corrigé et montre où vérifier chaque chiffre. Pour comprendre pourquoi les délais changent pendant un même essai, ouvrez [la conversation du 7B](resultats.html#conversation) et comparez les trois périodes.
 
 ## Quatre séances à votre rythme
 
@@ -41,9 +53,11 @@ Comptez environ **3 h 10** avec les exercices, hors approfondissements et atelie
 | [6 · Démarrage à froid](06-demarrage-a-froid.md) | Une copie supplémentaire sera-t-elle prête pour un pic de quatre minutes ? | 20 min |
 | [7 · Santé et efficacité du GPU](07-sante-et-efficacite-du-gpu.md) | Comment interpréter un test échoué et choisir un réglage pour le chat ? | 20 min |
 
-**TP facultatif · 20 min** — [Deux T4, 480 requêtes et un routeur llm-d](tp-llmd-2t4.md). À partir des mesures Azure, vérifiez qui a reçu le trafic et si le chat a répondu à temps. L’exercice se fait hors ligne.
+**Entraînement facultatif · Astreinte GPU.** Dans le [simulateur hors ligne](../gpu/astreinte.html), prenez quatre décisions par incident. Commencez par le cas du GPU actif à 100 %. Pour chaque situation, rédigez une [relève dans le carnet](CARNET.md#astreinte-gpu) et comparez-la au [guide d’intervention](../gpu/ASTREINTE.md).
 
-**TP facultatif · 10 min** — [Pourquoi KAI Scheduler a-t-il fait attendre le second calcul ?](tp-kai-2t4.md) Lisez les événements du cluster et retrouvez les 49 secondes d’attente d’un calcul CUDA.
+**TP facultatif · 20 min** — [Deux T4, 480 requêtes et un routeur llm-d](tp-llmd-2t4.md). À partir des mesures Azure, vérifiez qui a reçu le trafic et si le chat a répondu à temps. [Comparez la médiane et le p95 dans l’atelier](atelier.html#tp-llmd).
+
+**TP facultatif · 10 min** — [Pourquoi KAI Scheduler a-t-il fait attendre le second calcul ?](tp-kai-2t4.md) Lisez les événements du cluster et [déplacez le curseur dans l’atelier](atelier.html#tp-kai) pour distinguer l’attente d’un GPU du temps d’exécution.
 
 ### Séance 4 · Assurer l’astreinte · 35 min
 
@@ -51,7 +65,7 @@ Dans [le module 8 · Le chat ralentit au fil de la conversation](08-mise-en-situ
 
 ## Réviser en manipulant les chiffres
 
-L’[atelier interactif](atelier.html) propose **huit décisions**, une par module de 0 à 7. Comptez 10 à 15 minutes. Comparez les mesures, faites varier des hypothèses et obtenez une explication pour chaque réponse. Gardez le cas final pour vous entraîner sans choix proposés.
+L’[atelier interactif](atelier.html) propose **huit décisions**, une par module de 0 à 7. Comptez 10 à 15 minutes. Comparez les mesures, faites varier des hypothèses et obtenez une explication pour chaque réponse. Les deux TP sur T4 ont leur propre compteur. Ils restent facultatifs pour accéder au cas final du module 8.
 
 Depuis chaque module, le lien « Réviser ce module » ouvre directement l’exercice correspondant dans une visionneuse qui accepte les pages locales. Dans votre copie du dépôt, ouvrez **`docs/formation/atelier.html`** avec un navigateur, par exemple en double-cliquant sur le fichier dans l’Explorateur Windows. Si une interface affiche le code de la page, ouvrez le fichier local directement. L’atelier fonctionne sans connexion, ne contacte aucun service et conserve la progression uniquement le temps de l’ouverture de la page. Pour garder vos réponses, utilisez le carnet.
 

@@ -1,0 +1,33 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: interview-gpu-showback
+  namespace: monitoring
+spec:
+  groups:
+    - name: interview.showback
+      interval: 1m
+      rules:
+        - record: interview:gpu_reserved_by_namespace
+          expr: |
+            sum by (namespace) (
+              max by (namespace, pod, container) (kube_pod_container_resource_requests{resource="nvidia_com_gpu"})
+              and on (namespace,pod) (kube_pod_status_phase{phase="Running"} == 1)
+            )
+        - record: interview:gpu_active_by_namespace
+          expr: |
+            sum by (namespace) (
+              max by (namespace,hostname,UUID) (DCGM_FI_DEV_GPU_UTIL{namespace!="",pod!="",UUID!=""}) > bool 5
+            )
+        - alert: InterviewGPUIdleReservation
+          expr: |
+            (interview:gpu_reserved_by_namespace > 0)
+            and on(namespace)
+            (count by(namespace) (group by(namespace,hostname,UUID) (DCGM_FI_DEV_GPU_UTIL{namespace!="",pod!="",UUID!=""}))
+              == on(namespace) interview:gpu_reserved_by_namespace)
+            and on(namespace)
+            (max by(namespace) (DCGM_FI_DEV_GPU_UTIL{namespace!="",pod!=""}) < 1)
+          for: 30m
+          labels: {severity: info}
+          annotations:
+            summary: "GPU réservé et activité observée faible. Contrôler la couverture de collecte et la file avant toute action."

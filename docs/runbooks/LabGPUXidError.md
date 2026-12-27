@@ -1,25 +1,24 @@
-# LabGPUXidError
+# LabGPUXidError · Le pilote signale une erreur
 
-**Symptôme.** DCGM rapporte un code XID supérieur à zéro pendant 1 min. Il s'agit du dernier code enregistré par le GPU.
+[Astreinte GPU](../gpu/ASTREINTE.md) · [Lire les tableaux de bord](../gpu/03-dashboards.md) · [Glossaire](../sre/GLOSSAIRE.md)
 
-<!-- mots: xid, dcgm -->
-> **Mots à connaître**
-> - **XID** : Code d'erreur NVIDIA signalant un problème GPU (ex. 79 : GPU tombé du bus).
-> - **DCGM** : Outil NVIDIA qui mesure le GPU ; `dcgm-exporter` publie ces mesures pour Prometheus.
-> - Tous les mots : [glossaire](../sre/GLOSSAIRE.md).
-<!-- /mots -->
+**Critique (`critical`).** Un XID est un code d’erreur NVIDIA. Pendant 1 minute, l’outil de surveillance NVIDIA (DCGM) a rapporté un dernier code supérieur à zéro. Un 79 répété sur la courbe peut représenter un seul événement.
+
+**Premier geste.** Notez l’heure UTC, le nœud, la carte et le code avant tout redémarrage. Suspendez vos nouveaux essais sur cette carte. Vérifiez immédiatement si des réponses échouent.
 
 ## Vérifications
 
-- Lire `DCGM_FI_DEV_XID_ERRORS` par `hostname` et `gpu`, puis chercher `NVRM: Xid` dans le journal du noyau. La tuile XID peut afficher zéro quand la série est absente. Contrôler aussi la collecte DCGM et la température du même GPU.
-- Consulter la [table XID du lab](../gpu/04-diagnostic-et-optimisation.md) et le [catalogue NVIDIA](https://docs.nvidia.com/deploy/xid-errors/).
-- Comparer `nvidia-smi -q` dans le pod du pilote et `dcgmi health -c` dans `nvidia-dcgm`. Un succès de `dcgmi diag -r 1` ne suffit pas à écarter un XID.
+1. Dans Prometheus, ouvrez `DCGM_FI_DEV_XID_ERRORS`. La règle regroupe par nœud, numéro, identifiant de carte et code (`hostname`, `gpu`, `UUID`, `err_code`). Retrouvez le pod qui utilisait la carte à l’heure du signal. Il peut avoir changé depuis. La tuile du tableau 07 affiche le plus grand code disponible, voire zéro si la mesure manque.
+2. Cherchez `NVRM: Xid` dans le journal du noyau du nœud, y compris les lignes précédentes. Un 45 peut suivre un arrêt. Un 48 suivi d’un 63 exige toujours de traiter [l’erreur mémoire double](LabGPUEccUncorrectable.md).
+3. Pour un 79, vérifiez si le pilote voit la carte avec `nvidia-smi -L` et cherchez une simulation documentée au même instant sur cette carte. Le [79 injecté en novembre](../gpu/07-resultats-seance.md#9-injection-dun-xid) a déclenché l’alerte sans couper la liaison.
+4. Retrouvez le code dans la [table du lab](../gpu/04-diagnostic-et-optimisation.md#la-table-xid-catalogue-officiel-nvidia) ou le [catalogue NVIDIA](https://docs.nvidia.com/deploy/xid-errors/analyzing-xid-catalog.html). Pour un 13 ou 31, relevez aussi l’application et l’opération en cours.
 
-## Leviers d'optimisation
+## Comment vérifier la reprise
 
-- **13 ou 31** — Redémarrer l'application concernée. Si l'erreur se répète sur le même GPU, lancer les diagnostics DCGM une fois le GPU libre.
-- **43 isolé** — Surveiller. **45** — Rechercher le XID précédent.
-- **48** — Suivre [LabGPUEccUncorrectable](LabGPUEccUncorrectable.md), y compris si un 63 suit. **63 isolé** — Planifier un redémarrage du nœud. **64** — Remplacer le nœud.
-- **79** — Distinguer une [injection de test](../gpu/07-resultats-seance.md) d'une perte réelle du lien PCIe. En cas de panne réelle, vider et remplacer le nœud puis contacter le support.
-- **94** — Redémarrer l'application touchée. **95** — Vider le nœud et réinitialiser le GPU avant de relancer. Sur la VM, un redémarrage du nœud peut être nécessaire.
-- **119 ou 120** — Redémarrer le nœud. Si l'erreur revient, examiner la version du pilote.
+Après validation de l’intervention, vérifiez que le pilote voit la carte et que les mesures arrivent. Sur une requête de contrôle autorisée, vérifiez la réponse et l’absence de nouveau XID dans le journal. Le dernier code peut rester affiché. Un test ponctuel réussi ne clôt pas l’incident à lui seul.
+
+## Quand passer le relais
+
+Prévenez immédiatement la personne responsable du cluster en cas d’impact, de carte invisible, de code inexpliqué ou d’erreur mémoire. Pour un 64, un 79 réel ou un 95, gardez la carte hors des essais et transmettez les journaux avant toute décision de réinitialisation ou de remplacement.
+
+[Formule de l’alerte](../../gitops/observability/config/templates/rules.yaml) · [Réglages par défaut](../../gitops/observability/config/values.yaml)

@@ -235,7 +235,7 @@ tests:
         exp_alerts:
           - exp_labels: { severity: warning, category: gpu, component: dcgm }
             exp_annotations:
-              summary: "Kubernetes annonce 1 GPU de plus ou de moins que DCGM n'en voit (GPU manquant, plugin ou exporteur en panne)"
+              summary: "Écart de 1 GPU entre les inventaires Kubernetes et DCGM"
               runbook_url: https://github.com/ihsenalaya/inference/blob/main/docs/runbooks/LabGPUMissing.md
   - name: "KPI - MBU = 0,5 quand vLLM lit 160 Go/s sur un T4 de 320 Go/s ; MFU = 0,5 à 32,5 TFLOPS sur 65 TFLOPS"
     interval: 30s

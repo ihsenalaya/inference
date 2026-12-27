@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' file:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Du démarrage d’AKS à la première réponse · Atelier GPU</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#112f36;--muted:#4b6367;--green:#00694f;--lime:#bdf18d;--line:#c8d8d5;--paper:#f6faf8;--mono:Consolas,"Liberation Mono",monospace}
+body{margin:0;color:var(--ink);background:var(--paper);font:1rem/1.53 "Segoe UI",system-ui,sans-serif}
+main{width:min(1150px,93%);margin:auto}
+a{color:var(--green);font-weight:650;text-underline-offset:.18em}
+button,input,select{font:inherit;cursor:pointer;color:inherit}
+button,select{background:white;border:1px solid var(--line);border-radius:8px;min-height:44px;font-weight:650;padding:.55rem .85rem}
+button:disabled{opacity:.52;cursor:default}
+button:hover:enabled,summary:hover{border-color:var(--green);color:var(--green)}
+:focus-visible{outline:3px solid #e19022;outline-offset:3px}
+h1,h2,h3,p,dl{margin:0}
+h1,h2,h3{line-height:1.16;letter-spacing:-.03em}
+h1{font-size:clamp(2rem,4vw,3rem);max-width:23em;text-wrap:balance}
+h2{font-size:clamp(1.38rem,2.4vw,1.8rem)}
+h3{font-size:1.22rem}
+small,footer{font-size:.875rem;line-height:1.4}
+small,.muted,footer{color:var(--muted)}
+nav,footer,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.8rem}
+nav{padding:1.1rem 0;border-bottom:1px solid var(--line)}
+.label{font-size:.77rem;letter-spacing:.095em;font-weight:750;text-transform:uppercase;color:var(--green)}
+nav .label{display:flex;align-items:center;gap:.75rem}
+nav .label::before{content:"";width:21px;height:21px;background:repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 8px);transform:skew(-16deg)}
+header{padding:clamp(1.3rem,3vw,2.2rem) 0 1.65rem}
+header p{max-width:75ch;margin:.7rem 0;color:var(--muted);font-size:1.04rem}
+header .row{margin-top:1rem}
+#date{font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+#player{background:white;border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 24px #17372e08;scroll-margin-top:.6rem}
+#console{color:#f7ffff;background:#102f36;border-radius:17px 17px 0 0;padding:clamp(1rem,2.6vw,1.85rem)}
+#console small{color:#c0d5d4}
+#console .label{color:var(--lime)}
+#console .toolbar{display:flex;align-items:center;gap:1.35rem}
+.transport{display:flex;gap:.48rem;align-items:center}
+.transport button{background:transparent;color:#fff;border-color:#759390;min-width:44px;font-size:1.14rem;padding:.45em}
+.transport #play{min-width:7rem;background:var(--lime);color:var(--ink);border-color:transparent;font-size:1rem}
+.transport button:hover:enabled{color:var(--ink);background:white}
+#chapter{flex:1;min-width:0;max-width:100%;border:1px solid #71938f;background:#173f45;color:#fff}
+#stamp{font:700 1.23rem/1.4 var(--mono);letter-spacing:-.04em}
+#elapsed{display:block;color:var(--lime);font:.9rem/1.4 var(--mono)}
+#seek{width:100%;height:34px;margin:.45rem 0 0;display:block;accent-color:var(--lime)}
+.axes{display:flex;justify-content:space-between;align-items:baseline;gap:.25rem;padding-bottom:1rem}
+.axes :nth-child(2){text-align:center}
+.axes :last-child{text-align:right}
+#tracks{display:grid;grid-template-columns:6.4rem repeat(7,minmax(0,1fr));align-items:center;text-align:center;padding:1rem 0 .4rem;border-top:1px solid #426067;gap:.2rem .25rem}
+#tracks .name{text-align:left;font-weight:700;line-height:1.18}
+.name small{display:block;font:normal .78rem/1.45 var(--mono);margin-top:.2rem}
+#tracks .stage{color:#e2eeef;font-size:.81rem;line-height:1.25;font-weight:550;padding-bottom:.3rem}
+.node{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.25rem;position:relative;min-width:0;padding:.3rem .1rem;border:none;border-radius:6px;background:none;color:#aac0c2;font:normal .82rem/1.2 var(--mono)}
+.node::before{content:"";position:absolute;inset:calc(.3rem + 11px) -.16rem auto -.16rem;height:2px;background:#627b80}
+.node.first::before{left:50%}
+.node.last::before{right:50%}
+.node b{position:relative;width:24px;height:24px;display:grid;place-items:center;background:#102f36;border:2px solid #769295;font:700 1rem/1 system-ui;border-radius:50%}
+.node.done{color:#fff}
+.node.done::before{background:#a5d792}
+.node.done b{background:var(--lime);border-color:var(--lime);color:var(--ink)}
+.node.current b{box-shadow:0 0 0 4px #102f36,0 0 0 6px var(--lime)}
+.node:hover:enabled{background:#28555a;color:white}
+#status{display:flex;align-items:flex-start;gap:.7rem;margin:.75rem 0 .4rem}
+#status p{background:#20454c;color:#f7ffff;flex:1;line-height:1.4;padding:.6rem .8rem;border-radius:7px;font-size:.92rem}
+#status b{color:var(--lime);margin-right:.5em}
+#story{display:grid;grid-template-columns:1.3fr 1fr;gap:clamp(1rem,4vw,3.8rem);padding:clamp(1rem,3vw,2rem)}
+#story h2{margin:.5rem 0 .65rem}
+#insight{margin-top:.8rem;color:var(--green);font-weight:650}
+#story aside{border-left:1px solid var(--line);padding-left:clamp(1rem,3.4vw,2.1rem);min-width:0}
+dl div{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;padding:.6rem 0;border-bottom:1px solid #dfebe8}
+dt{color:var(--muted)}
+dd{margin:0;font:700 .95rem/1.5 var(--mono);text-align:right}
+#origin{display:block;margin-top:.7rem}
+#guide,#quiz{margin-top:2.5rem;scroll-margin-top:.8rem}
+#guide h2,#quiz h2{margin-bottom:1rem}
+#roles{display:grid;grid-template-columns:1fr 1fr;gap:0 2.5rem}
+details{border-bottom:1px solid var(--line)}
+summary{font-size:1.04rem;cursor:pointer;padding:1rem 0;font-weight:650}
+details p{padding:0 0 1rem;color:var(--muted)}
+#challenge{background:#fff;border:1px solid var(--line);border-radius:14px;padding:clamp(1rem,3vw,2rem)}
+#challenge .row{margin-bottom:1rem}
+#choices{display:grid;grid-template-columns:repeat(3,1fr);gap:.8rem;margin:1.2rem 0}
+#choices button{text-align:left;display:flex;align-items:baseline;gap:.7rem;font-weight:500;line-height:1.4;padding:1rem}
+#choices b{font:700 1rem var(--mono);color:var(--green)}
+#choices .right{border:2px solid var(--green);background:#effae5;color:var(--green)}
+#choices .wrong{border:2px solid #914218;background:#fff0df;color:#7e3912}
+#choices button:disabled{opacity:1}
+#feedback{margin-bottom:1.2rem;font-weight:550}
+#advance{background:var(--green);border-color:var(--green);color:white}
+#advance:hover:enabled{background:#174d41;color:white}
+#challenge .row:last-child{margin-bottom:0}
+footer{padding:1.5rem 0 2rem}
+footer p{max-width:70ch}
+#problem{padding:1rem 0;color:#7e3912}
+#story,#roles,#challenge,#problem{overflow-wrap:anywhere}
+@media(max-width:850px){
+  #console .toolbar{display:grid;grid-template-columns:1fr auto;gap:.8rem}
+  #chapter{grid-row:2;grid-column:1/-1;width:100%}
+  #story,#roles,#choices{grid-template-columns:1fr}
+  #story aside{border-left:none;border-top:1px solid var(--line);padding:1rem 0 0}
+  #tracks{grid-template-columns:4.8rem repeat(7,minmax(0,1fr))}
+  #tracks .stage{font-size:.76rem}
+  .node{font-size:.69rem}
+}
+@media(max-width:660px){
+  #tracks{grid-template-columns:3.3rem repeat(7,minmax(0,1fr));column-gap:0;padding-top:.7rem}
+  #tracks .stage{font-size:.68rem}
+  #tracks .name{font-size:.85rem}
+  .node::before{top:calc(50% - 1px)}
+  .node b{width:19px;height:19px;font-size:.82rem}
+  .node .when,.name small,.axes .desktop{display:none}
+  #status{flex-direction:column;gap:.4rem}
+  #status p{font-size:.88rem;width:100%}
+  .axes{padding-bottom:.6rem}
+  .axes :nth-child(2){text-align:left}
+  #choices button{padding:.75rem}
+  nav{font-size:.9rem}
+  #stamp{font-size:1.05rem}
+  #elapsed{font-size:.8rem}
+  .transport{gap:.22rem}
+  .transport #play{min-width:5.7rem;padding-left:.25em;padding-right:.25em}
+  #console .toolbar{gap:.65rem}
+  dl div{flex-wrap:wrap;gap:.1rem .5rem}
+}
+@media(max-width:465px){
+  .stage .full{display:none}
+  #tracks .stage{font-size:.8rem}
+  #console{padding:.9rem .7rem}
+  main{width:94%}
+  .transport #play{min-width:5rem;font-size:.93rem}
+  .transport button{min-width:39px}
+  #console .toolbar{gap:.4rem}
+  #stamp{font-size:.89rem}
+  #elapsed{font-size:.75rem}
+}
+@media(min-width:466px){.compact{display:none}}
+@media(max-width:350px){.transport button{min-width:34px}.transport #play{min-width:4.6rem}#tracks{grid-template-columns:2.5rem repeat(7,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="Ressources">
+  <span class="label">Atelier SRE GPU</span>
+  <a href="README.md">Guide de séance ↗</a>
+</nav>
+<header>
+  <h1>Quand le modèle peut-il répondre&nbsp;?</h1>
+  <p>Suivez deux cartes NVIDIA T4 dans Azure Kubernetes Service (AKS). Repérez le moment où chaque machine est prête, puis cherchez la preuve que Qwen a réellement produit du texte.</p>
+  <div class="row"><small id="date">Séance enregistrée · Lecture hors ligne</small><a href="#quiz">Passer aux questions ↓</a></div>
+</header>
+<noscript>Activez JavaScript pour parcourir les mesures locales ou consultez le guide de séance.</noscript>
+<p id="problem" role="alert" hidden>Les mesures de la séance sont indisponibles. Conservez <code>mesures.js</code> dans le même dossier que cette page, puis rechargez-la. Le guide de séance reste accessible.</p>
+<div id="session" hidden>
+<section id="player" aria-label="Chronologie du démarrage">
+  <div id="console">
+    <div class="toolbar">
+      <div class="transport">
+        <button id="prev" aria-label="Étape précédente" title="Étape précédente">←</button>
+        <button id="play">▶ Lire</button>
+        <button id="next" aria-label="Étape suivante" title="Étape suivante">→</button>
+      </div>
+      <select id="chapter" aria-label="Choisir une étape"></select>
+      <div><div id="stamp"></div><span id="elapsed"></span></div>
+    </div>
+    <input id="seek" type="range" min="0" value="0" step="1" aria-label="Parcourir les étapes de la séance">
+    <div class="axes"><small class="desktop">Démarrage</small><small>Une étape toutes les 8 s <span class="desktop">· Les intervalles réels varient</span></small><small>Arrêt</small></div>
+    <div id="tracks" role="group" aria-label="Jalons de chaque T4"></div>
+    <small class="compact">1 Machine · 2 Pilote · 3 Plugin · 4 Pod · 5 Prêt · 6 Réponse · 7 Arrêt</small>
+    <div id="status"></div>
+    <small>Chaque point mène à une observation. La coche indique qu’elle a déjà eu lieu.</small>
+  </div>
+  <div id="story" aria-live="polite" aria-atomic="true">
+    <article>
+      <div class="label" id="step"></div>
+      <h2 id="title"></h2>
+      <p id="explain"></p>
+      <p id="insight"></p>
+      <a id="backQuiz" href="#quiz" hidden>Retour à la question ↓</a>
+    </article>
+    <aside aria-label="Indices mesurés">
+      <div class="label">Dans la capture</div>
+      <dl id="facts"></dl>
+      <small id="origin"></small>
+    </aside>
+  </div>
+</section>
+<section id="guide">
+  <h2>Qui fait quoi dans ce démarrage&nbsp;?</h2>
+  <div id="roles">
+    <details><summary>AKS et les nœuds</summary><p>Un nœud est une machine du cluster Kubernetes. La machine système héberge les services de la plateforme. Chaque nœud GPU possède ici une T4. Kubernetes peut considérer le nœud prêt avant que la carte soit accessible aux applications.</p></details>
+    <details><summary>GPU Operator et le pilote NVIDIA</summary><p>GPU Operator organise les composants nécessaires sur les machines. Le pilote permet au système d’utiliser la carte. La commande <code>nvidia-smi</code> interroge le pilote pour lire, entre autres, l’activité et la mémoire de la carte.</p></details>
+    <details><summary>Container Toolkit et Device Plugin</summary><p>Le Toolkit permet aux conteneurs d’accéder au GPU. Le Device Plugin annonce les cartes à Kubernetes sous le nom <code>nvidia.com/gpu</code>. Pour vérifier le placement, retrouvez ensuite le nom du nœud rattaché au pod.</p></details>
+    <details><summary>KServe, les pods et vLLM</summary><p>Un pod regroupe les conteneurs d’une application. KServe gère le déploiement du modèle. Ici, chaque pod exécute une copie de Qwen avec le moteur vLLM. Les deux cartes servent deux copies indépendantes du modèle.</p></details>
+    <details><summary>LiteLLM et les deux chemins de test</summary><p>Un test direct cible le port 8000 de chaque pod. Un autre passe par le port 4000 du service LiteLLM avec l’alias <code>qwen-7b-awq</code>. Les deux utilisent une redirection de port locale et le chemin <code>/v1/chat/completions</code>. Le parcours complet depuis Internet reste à tester séparément.</p></details>
+    <details><summary>DCGM et Prometheus</summary><p>DCGM collecte des mesures de la carte. Un exportateur les rend accessibles à Prometheus, qui conserve aussi les compteurs d’inférence. Associez la bonne carte au bon pod et vérifiez la période observée. Un pic sur deux minutes et une mesure ponctuelle décrivent deux choses différentes.</p></details>
+  </div>
+</section>
+<section id="quiz">
+  <h2>Quel diagnostic défendriez-vous&nbsp;?</h2>
+  <div id="challenge">
+    <div class="row"><span id="count" class="label"></span><small id="result"></small></div>
+    <h3 id="question" tabindex="-1"></h3>
+    <div id="choices" role="group" aria-labelledby="question"></div>
+    <p id="feedback" role="status"></p>
+    <div class="row"><button id="clue">Revoir l’indice ↑</button><button id="advance" disabled>Question suivante</button></div>
+  </div>
+</section>
+</div>
+<footer><p>Cette relecture utilise les données enregistrées. Les boutons ne lancent aucune machine et les réponses au quiz restent dans cet onglet.</p><a href="README.md">Lire le guide de séance ↗</a></footer>
+</main>
+<script src="mesures.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const element = (tag, value, cls) => {
+  const part = document.createElement(tag);
+  if (value !== undefined) part.textContent = value;
+  if (cls) part.className = cls;
+  return part;
+};
+const num = n => Number(n).toLocaleString('fr-FR', {maximumFractionDigits:3});
+const at = value => new Date(value).getTime();
+const clock = value => new Date(value).toISOString().slice(11,19);
+const duration = delta => {
+  const seconds = Math.round(delta/1000);
+  return Math.floor(seconds/60)+' min '+String(seconds%60).padStart(2,'0')+' s';
+};
+function mount(data) {
+  const {start, cluster, timing, direct, initial, warmup, prom, smi, gateway, stop_requested, stopped, shutdown} = data;
+  const startMs = at(start);
+  const machines = cluster.nodes.filter(n => Number(n.gpu)>0).sort((a,b)=>a.node.localeCompare(b.node));
+  const machinesCPU = cluster.nodes.filter(n=>!Number(n.gpu));
+  const work = (prefix,node) => cluster.workloads.find(w => w.name.startsWith(prefix) && (!node || w.node===node));
+  const cards = machines.map(({node,ready},i)=>{
+    const event = prefix => timing.find(t=>t.node===node && t.name.startsWith(prefix)).events;
+    const run = direct.find(d=>d.node===node);
+    const pod = timing.find(t=>t.node===node && t.name===run.pod);
+    const events = pod.events;
+    return {
+      node, label:'T4 '+String.fromCharCode(65+i), suffix:'…'+node.slice(-4), ready,
+      driver:event('nvidia-driver').Ready, toolkit:work('nvidia-container-toolkit',node).ready,
+      cuda:event('nvidia-cuda-validator')['nvidia-cuda-validator_end'],
+      plugin:event('nvidia-device-plugin').Ready, exporter:event('nvidia-dcgm-exporter').Ready,
+      scheduled:events.PodScheduled, storage:events['storage-initializer_end'],
+      storageDuration:at(events['storage-initializer_end'])-at(events['storage-initializer_start']),
+      main:events.main_start, serving:events.Ready, end:run.end, run, pod:pod.name,
+      counter:prom.requests.find(r=>r.labels.pod===pod.name).v,
+      peak:prom.dcgm_gpu_peak_2m.find(r=>r.labels.hostname===node).v,
+      reading:sample=>sample.gpus.find(g=>g.node===node)
+    };
+  });
+  const [a,b] = cards;
+  const date = new Date(start).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+  $('date').textContent = 'Séance du '+date+' · Heures UTC · Lecture hors ligne';
+  const stages = [
+    ['Machine','Nœud prêt',c=>c.ready],
+    ['Pilote','Pilote prêt',c=>c.driver],
+    ['Plugin','Device Plugin prêt',c=>c.plugin],
+    ['Pod','Pod Qwen placé',c=>c.scheduled],
+    ['Prêt','Pod Qwen prêt',c=>c.serving],
+    ['Réponses','Tests directs terminés',c=>c.end],
+    ['Arrêt','Arrêt vérifié',()=>stopped]
+  ];
+  const pair = describe => cards.map(c=>[c.label+' · '+c.suffix,describe(c)]);
+  const last = field => Math.max(...cards.map(c=>at(c[field])));
+  const total = cards.reduce((sum,c)=>sum+c.counter,0);
+  const completed = direct.flatMap(d=>d.requests).filter(r=>r.done && r.has_text).length;
+  const smiStats = sample => pair(c=>{
+    const g = c.reading(sample);
+    return num(g.used_MiB)+' Mio · '+num(g.util_pct)+' %';
+  });
+  const steps = [];
+  function add(id,time,title,explain,insight,facts,origin) {
+    steps.push({id, time:at(time), title, explain, insight, facts, origin});
+  }
+  add('start',start,'Le démarrage est demandé',
+    'AKS doit remettre en service trois machines, appelées nœuds. La première héberge les services de la plateforme. Les deux autres accueillent chacune une carte graphique T4.',
+    'Gardez trois questions en tête. La machine est-elle prête ? Le modèle est-il prêt ? Une réponse arrive-t-elle ?',
+    [['Machine système',machinesCPU.length],['Machines avec une T4',cards.length],['Modèle','Qwen 2.5 7B']],
+    'Configuration de la séance et heure de la commande de démarrage.');
+  add('system',machinesCPU[0].ready,'Le nœud système est prêt',
+    'La plateforme dispose d’une première machine pour les services de contrôle et de suivi. Il reste à observer les deux machines qui exécuteront le modèle.',
+    'Cherchez les deux événements suivants sur les lignes A et B.',
+    [['Nœud système','Ready'],['Type de machine',machinesCPU[0].sku],['Nœuds GPU prêts','0 sur 2']],
+    'Kubernetes indique Ready quand le nœud est prêt à accueillir des pods.');
+  for (const [i,c] of cards.entries()) {
+    const letter = c.label.slice(-1);
+    add('machine'+letter,c.ready,i?'Les deux nœuds GPU sont prêts':'Le premier nœud GPU est prêt',
+      'La machine '+c.suffix+' passe à l’état Ready. Un pod est l’unité que Kubernetes place sur une machine. Pour accueillir un pod qui demande un GPU, il faut aussi rendre la carte accessible.',
+      'Un nœud prêt ne suffit pas pour conclure que le GPU est utilisable.',
+      [['Nœud',c.suffix],['Type',machines[i].sku],['Nœuds GPU prêts',(i+1)+' sur 2']],
+      'Horodatage Kubernetes du nœud. A et B désignent les deux T4 de cette séance.');
+    add('driver'+letter,c.driver,'Le pilote de la '+c.label+' est prêt',
+      'Le pilote NVIDIA relie le système d’exploitation à la carte. Kubernetes signale que le pod chargé de ce pilote est prêt sur la machine '+c.suffix+'.',
+      'L’étape suivante consiste à vérifier que les conteneurs peuvent lancer un calcul.',
+      [['Nœud',c.suffix],['Pilote prêt à',clock(c.driver)],['Depuis le nœud prêt',duration(at(c.driver)-at(c.ready))]],
+      'État Ready du pod nvidia-driver. La durée inclut les éventuelles attentes avant son démarrage.');
+    add('plugin'+letter,c.plugin,'Le Device Plugin est prêt sur '+c.label,
+      'Ce composant annonce la ressource nvidia.com/gpu à Kubernetes. Son état Ready est un indice. Le placement du pod sur cette machine sera la prochaine preuve.',
+      'Vérifiez où Kubernetes place le pod qui demande cette carte.',
+      [['Nœud',c.suffix],['Device Plugin','Ready'],['Depuis le pilote prêt',duration(at(c.plugin)-at(c.driver))]],
+      'État Ready du pod nvidia-device-plugin.');
+    add('pod'+letter,c.scheduled,'Kubernetes place Qwen sur '+c.label,
+      'La copie du modèle est affectée à la machine '+c.suffix+'. Un conteneur doit encore préparer les fichiers du modèle. Ensuite, le moteur vLLM doit démarrer.',
+      'Un placement réussi confirme la décision de Kubernetes. Le temps de chargement reste à mesurer.',
+      [['Pod','…'+c.pod.slice(-5)],['Limite GPU',work(c.pod).gpu_limit],['Après le plugin',duration(at(c.scheduled)-at(c.plugin))]],
+      'Condition PodScheduled du pod KServe et limite GPU de sa configuration.');
+    add('ready'+letter,c.serving,i?'Les deux copies sont prêtes':'Une première copie est prête',
+      'La sonde de disponibilité du pod …'+c.pod.slice(-5)+' a réussi. Kubernetes peut maintenant considérer cette copie comme une destination pour les requêtes.',
+      i?'Envoyez une question à chaque copie pour vérifier les deux chemins directs.':'La seconde copie se prépare encore. Combien de secondes séparent les deux passages à Ready ?',
+      [['Copies prêtes',(i+1)+' sur 2'],['Depuis le placement',duration(at(c.serving)-at(c.scheduled))],['Depuis le lancement de vLLM',duration(at(c.serving)-at(c.main))]],
+      'Condition Ready du pod Qwen. Cette sonde ne mesure pas le délai de réponse de bout en bout.');
+  }
+  add('early',data.early_prom.observed,'La capacité GPU ne remonte pas encore dans Prometheus',
+    'Prometheus collecte des mesures. Ici, les pods demandent des GPU. La requête sur les ressources GPU annoncées par les nœuds ne renvoie encore aucune série.',
+    'Une mesure absente peut venir du démarrage ou de la collecte. Vérifiez le pilote et le plugin avant de conclure à une panne.',
+    [['Nœuds visibles',data.early_prom.nodes[0].v],['Demandes de GPU',data.early_prom.assigned.length],['Séries de capacité GPU',data.early_prom.allocatable.length]],
+    'Capture Prometheus initiale. Une série absente ne vaut pas une mesure de zéro GPU.');
+  add('initial',initial.time,'Les deux cartes répondent au pilote',
+    'La commande nvidia-smi interroge les T4. Le premier chiffre indique la mémoire utilisée en mébioctets (Mio). Le second indique l’activité du GPU pendant la mesure.',
+    'Les deux cartes sont visibles. Il reste à valider un calcul dans les conteneurs.',
+    [...smiStats(initial),['Version du pilote',a.reading(initial).driver]],
+    'Lecture ponctuelle de nvidia-smi sur les deux nœuds.');
+  add('cuda',last('cuda'),'Un calcul CUDA réussit sur les deux cartes',
+    'Le Container Toolkit rend les cartes accessibles aux conteneurs. Les programmes de validation CUDA additionnent des vecteurs de 50 000 éléments sur les GPU et vérifient le résultat.',
+    'Le test valide un calcul élémentaire. Le modèle Qwen doit encore être chargé.',
+    [...pair(c=>data.cuda.find(t=>t.node===c.node).log.includes('Test PASSED')?'Test réussi':'À vérifier'),['Toolkit prêt sur les deux',clock(last('toolkit'))]],
+    'Journaux des deux validateurs CUDA et fin du dernier conteneur de validation.');
+  add('model',last('main'),'Les deux moteurs vLLM démarrent',
+    'Chaque conteneur de préparation a terminé son travail sur les fichiers du modèle. Les moteurs vLLM viennent de démarrer. Ils doivent encore initialiser le modèle avant de servir une demande.',
+    'Distinguez le temps de préparation des fichiers et le temps de démarrage du moteur.',
+    [...pair(c=>duration(c.storageDuration)),['Dernier moteur lancé à',clock(last('main'))]],
+    'Les durées par T4 couvrent uniquement l’exécution du conteneur storage-initializer.');
+  add('dcgm',last('exporter'),'Les deux exportateurs DCGM sont prêts',
+    'DCGM observe les GPU. Chaque exportateur publie des mesures que Prometheus peut venir lire. La collecte et la préparation du modèle progressent en parallèle.',
+    'Avant d’interpréter un graphique vide, contrôlez la disponibilité de la source et la date du dernier échantillon.',
+    pair(c=>clock(c.exporter)),
+    'Heure de passage à Ready de chaque pod nvidia-dcgm-exporter.');
+  add('warmup',warmup.time,'La mémoire se remplit avant la première réponse',
+    'Les deux cartes occupent déjà une grande partie de leur mémoire. Leurs niveaux d’activité diffèrent au moment de la mesure. Aucun des deux pods Qwen n’a encore atteint l’état Ready.',
+    'Une carte peut travailler pendant l’initialisation. Pour prouver une réponse, recherchez un résultat côté client.',
+    [...smiStats(warmup),['Copies prêtes','0 sur 2']],
+    'nvidia-smi donne la mémoire utilisée puis l’activité ponctuelle. L’état Ready vient de Kubernetes.');
+  add('direct',last('end'),'Chaque copie a produit du texte',
+    'Deux questions identiques sont envoyées directement à chaque pod sur le port 8000. Le délai jusqu’au premier fragment de texte, appelé TTFT, est indiqué pour les deux essais successifs.',
+    'Le second essai est plus rapide ici. Deux essais par carte ne suffisent pas à en établir la cause.',
+    [...pair(c=>c.run.requests.map(r=>num(r.ttft_s)+' s').join(' puis ')),['Réponses complètes avec texte',completed+' sur 4']],
+    'Fin du dernier lot de tests directs. Les deux lignes donnent les TTFT mesurés par le client.');
+  add('idle',smi.time,'Pourquoi lire 0 % après quatre réponses ?',
+    'Les requêtes directes sont terminées. Les poids du modèle et la mémoire réservée peuvent rester sur la carte entre deux demandes, même quand aucun calcul n’est visible.',
+    'Comparez ce relevé ponctuel au pic des deux dernières minutes à l’étape suivante.',
+    smiStats(smi),
+    'Mémoire utilisée et activité relevées par nvidia-smi après les tests directs.');
+  add('prom',prom.observed,'Le bilan confirme cinq réponses',
+    'Le test via la passerelle LiteLLM a lui aussi produit du texte. Les compteurs des deux pods totalisent cinq réponses. Les pics d’activité sur deux minutes expliquent pourquoi la mesure ponctuelle à 0 % peut induire en erreur.',
+    'La passerelle a été testée une fois. Ce résultat valide le chemin essayé et laisse la performance sous charge à mesurer.',
+    [...pair(c=>c.counter+' réponses · pic '+num(c.peak)+' %'),['Total des compteurs',total],['Premier texte via LiteLLM',num(gateway.ttft_s)+' s'],['Durée via LiteLLM',num(gateway.total_s)+' s']],
+    'Heure du bilan Prometheus. L’heure précise de l’appel à LiteLLM est inconnue. Les deux durées viennent du client.');
+  add('stop',stop_requested,'La commande d’arrêt est envoyée',
+    'La séance est terminée. Une demande d’arrêt est une opération qui prend du temps. Attendez la confirmation du fournisseur avant d’annoncer la fin du calcul facturable.',
+    'Contrôlez l’état du cluster et le nombre d’instances dans les deux groupes de machines.',
+    [['Demande d’arrêt',clock(stop_requested)],['Depuis la première commande',duration(at(stop_requested)-startMs)]],
+    'Heure de la demande d’arrêt du cluster AKS.');
+  add('end',stopped,'L’arrêt est vérifié',
+    'AKS confirme son arrêt et les groupes de machines CPU et GPU ne comptent plus aucune instance. Les coûts éventuels de stockage ou d’autres ressources sont à vérifier séparément.',
+    'Pour résumer la séance, distinguez les nœuds prêts, les deux modèles prêts et les réponses réellement reçues.',
+    [['État AKS',shutdown.power],['Instances GPU / CPU',shutdown.gpu_instances+' / '+shutdown.cpu_instances],['Attente avant vérification',duration(at(stopped)-at(stop_requested))],['Deux copies prêtes après',duration(last('serving')-startMs)]],
+    'Le dernier délai part de la commande de démarrage. La vérification finale donne une borne pour la fin de l’arrêt.');
+  steps.sort((x,y)=>x.time-y.time);
+  let index=0, timer=null;
+  const byId = id=>steps.findIndex(s=>s.id===id);
+  const trackButtons=[];
+  const tracks=$('tracks');
+  tracks.append(element('span'));
+  stages.forEach(([label],i)=>{
+    const head=element('span',undefined,'stage');
+    head.append(element('span',label,'full'),element('span',i+1,'compact'));
+    tracks.append(head);
+  });
+  for (const card of cards) {
+    const name=element('div',card.label,'name');
+    name.append(element('small',card.suffix));
+    tracks.append(name);
+    stages.forEach(([,label,get],i)=>{
+      const time=at(get(card));
+      const button=element('button',undefined,'node'+(i===0?' first':'')+(i===stages.length-1?' last':''));
+      const marker=element('b');
+      const text=card.label+' · '+label+' · '+clock(time)+' UTC';
+      button.title=text;
+      button.append(marker,element('span',clock(time),'when'));
+      button.onclick=()=>jump(steps.findIndex(s=>s.time>=time));
+      trackButtons.push({button,marker,time,text});
+      tracks.append(button);
+    });
+  }
+  const short = {
+    start:'Démarrage', system:'Nœud système', machineA:'Nœud A prêt', machineB:'Nœud B prêt',
+    early:'Capacité GPU', driverA:'Pilote A prêt', driverB:'Pilote B prêt',
+    initial:'Deux T4 visibles', cuda:'Test CUDA', pluginA:'Plugin A prêt', pluginB:'Plugin B prêt',
+    podA:'Pod A placé', podB:'Pod B placé', model:'Début de vLLM', dcgm:'Exportateurs DCGM',
+    warmup:'Préchauffage', readyA:'Pod A prêt', readyB:'Pod B prêt', direct:'Tests directs',
+    idle:'GPU à 0 %', prom:'Bilan des réponses', stop:'Demande d’arrêt', end:'Arrêt confirmé'
+  };
+  const narrow=matchMedia('(max-width: 660px)');
+  function labelChapters(){
+    steps.forEach((s,i)=>{
+      const option=$('chapter').options[i];
+      option.text=String(i+1).padStart(2,'0')+' · '+(narrow.matches ? short[s.id] : s.title);
+    });
+  }
+  steps.forEach((s,i)=>$('chapter').add(new Option(s.title,String(i))));
+  labelChapters();
+  narrow.addEventListener('change',labelChapters);
+  $('seek').max=steps.length-1;
+  function show(i) {
+    index=i;
+    const s=steps[i];
+    $('chapter').value=String(i);
+    $('seek').value=String(i);
+    $('seek').setAttribute('aria-valuetext',clock(s.time)+' UTC · '+s.title);
+    $('prev').disabled=i===0;
+    $('next').disabled=i===steps.length-1;
+    $('step').textContent='Étape '+(i+1)+' sur '+steps.length;
+    $('stamp').textContent=clock(s.time);
+    $('elapsed').textContent='+ '+duration(s.time-startMs);
+    for(const key of ['title','explain','insight','origin']) $(key).textContent=s[key];
+    $('facts').replaceChildren(...s.facts.map(([name,value])=>{
+      const row=element('div');
+      row.append(element('dt',name),element('dd',value));
+      return row;
+    }));
+    for(const {button,marker,time,text} of trackButtons) {
+      const done=time<=s.time;
+      button.classList.toggle('done',done);
+      button.classList.toggle('current',done && i>0 && time>steps[i-1].time);
+      button.setAttribute('aria-label',text+(done?' · observé':' · à venir'));
+      marker.textContent=done?'✓':'';
+    }
+    $('status').replaceChildren(...cards.map(c=>{
+      const states=['En attente du nœud','Nœud prêt','Pilote prêt','Plugin prêt','Pod placé','Pod prêt','Deux réponses directes','Arrêt vérifié'];
+      const stage=stages.filter(([, ,get])=>at(get(c))<=s.time).length;
+      let status=states[stage];
+      if (stage===4 && s.time>=at(c.main)) status='vLLM en préparation';
+      if (s.id==='stop') status='Arrêt demandé';
+      const text=element('p');
+      text.append(element('b',c.label),status);
+      return text;
+    }));
+    if($('next').disabled) pause();
+    else if(!timer) $('play').textContent='▶ Lire';
+  }
+  function pause() {
+    clearInterval(timer);
+    timer=null;
+    $('play').textContent=index===steps.length-1?'↺ Relire':'▶ Lire';
+  }
+  function jump(i) { pause(); show(i); }
+  $('play').onclick=()=>{
+    if(timer) return pause();
+    if(index===steps.length-1) show(0);
+    $('play').textContent='Ⅱ Pause';
+    timer=setInterval(()=>show(index+1),8000);
+  };
+  $('prev').onclick=()=>jump(index-1);
+  $('next').onclick=()=>jump(index+1);
+  $('seek').oninput=e=>jump(Number(e.target.value));
+  $('chapter').onchange=e=>jump(Number(e.target.value));
+  document.addEventListener('visibilitychange',()=>{if(document.hidden) pause();});
+  show(0);
+  const quiz=[
+    ['early','Les nœuds sont prêts mais la mesure de capacité GPU manque dans Prometheus. Que faites-vous en premier ?',
+      ['Je commande une T4 supplémentaire.','Je vérifie le pilote, le plugin et la fraîcheur des données.','Je conclus que les deux cartes sont en panne.'],1,
+      'Quand une série manque, vérifiez l’état du composant et la collecte. Les deux cartes seront détectées plus tard dans cette séance.'],
+    ['warmup','La T4 A travaille à 87 % avant le passage du pod à Ready. Que sait-on ?',
+      ['Une requête client est réussie.','La carte a dépassé sa capacité.','La carte effectue des calculs pendant la préparation.'],2,
+      'Le calcul est visible à cet instant. Pour conclure sur le service, il faut vérifier la disponibilité puis obtenir une réponse complète.'],
+    ['readyB','Combien de temps sépare le placement du second pod et son passage à Ready ?',
+      [duration(at(b.serving)-at(b.scheduled)),duration(at(b.serving)-at(b.main)),duration(at(b.serving)-startMs)],0,
+      'Soustrayez '+clock(b.scheduled)+' de '+clock(b.serving)+'. Cela inclut la préparation des fichiers et le démarrage du moteur.'],
+    ['idle','La lecture affiche 0 % sur les deux cartes après les quatre réponses directes. Quel contrôle complète cette mesure ?',
+      ['Augmenter la mémoire réservée.','Comparer les compteurs par pod et les pics récents.','Redémarrer les deux machines.'],1,
+      'Le relevé ponctuel arrive après les calculs directs. Les compteurs et les pics sur deux minutes conservent une trace de l’activité récente.'],
+    ['prom','Les cinq réponses réussissent. Quelle conclusion peut-on défendre ?',
+      ['Les deux copies et la passerelle ont répondu dans cet essai.','Le service tiendra une pointe de mille demandes.','Les cartes travaillent à plein temps.'],0,
+      'Deux essais par copie et un passage par LiteLLM vérifient les chemins empruntés. Il faut une charge représentative pour estimer la capacité.'],
+    ['end','Quelles observations confirment l’arrêt du calcul ?',
+      ['L’envoi de la commande d’arrêt.','L’absence de trafic utilisateur.','L’état Stopped et zéro instance dans chaque groupe.'],2,
+      'L’état du cluster et l’inventaire des instances confirment l’arrêt. D’autres postes de dépense peuvent persister.']
+  ];
+  let question=0,score=0;
+  function ask() {
+    const [,prompt,options,correct,reason]=quiz[question];
+    $('backQuiz').hidden=true;
+    $('count').textContent='Question '+(question+1)+' sur '+quiz.length;
+    $('question').textContent=prompt;
+    $('feedback').textContent='';
+    $('advance').disabled=true;
+    $('advance').textContent=question===quiz.length-1?'Recommencer':'Question suivante';
+    $('result').textContent=score+' / '+quiz.length+' points';
+    $('choices').replaceChildren(...options.map((option,i)=>{
+      const button=element('button');
+      button.append(element('b','ABC'[i]),option);
+      button.onclick=()=>{
+        pause();
+        const valid=i===correct;
+        if(valid) score++;
+        for(const candidate of $('choices').children) candidate.disabled=true;
+        if(!valid) button.className='wrong';
+        $('choices').children[correct].className='right';
+        $('feedback').textContent=(valid?'Bonne réponse. ':'Réponse attendue '+ 'ABC'[correct]+'. ')+reason;
+        $('result').textContent=score+' / '+quiz.length+' points';
+        $('advance').disabled=false;
+      };
+      return button;
+    }));
+  }
+  $('advance').onclick=()=>{
+    question=(question+1)%quiz.length;
+    if(!question) score=0;
+    ask();
+    $('question').focus();
+  };
+  $('clue').onclick=()=>{
+    jump(byId(quiz[question][0]));
+    $('backQuiz').hidden=false;
+    $('player').scrollIntoView();
+    $('chapter').focus({preventScroll:true});
+  };
+  document.querySelector('a[href="#quiz"]').onclick=pause;
+  $('backQuiz').onclick=pause;
+  ask();
+  $('session').hidden=false;
+}
+try { mount(window.MESURES_T4); }
+catch(error) { $('problem').hidden=false; console.error(error); }
+</script>
+</body>
+</html>

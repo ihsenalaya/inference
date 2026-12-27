@@ -92,9 +92,9 @@ Le *sweep* augmente le débit demandé par paliers en boucle ouverte. Le banc pl
 | 8 | - | - | 5,05 | 1,4 s |
 | 12 | - | - | 5,17 | 23 s |
 
-Lecture : au-dessus du **plateau** (≈ 1,5 req/s pour le 7B, ≈ 5 req/s pour le 1,5B), le serveur ne sert pas plus ; la file d'attente grandit et le TTFT explose.
+Le débit servi atteint un **plateau** autour de 1,5 req/s pour le 7B et de 5 req/s pour le 1,5B sur ces charges. La file peut grandir bien avant les premières erreurs. Sur le 7B à 1,5 req/s demandée, le p95 du premier token reste à 3,38 s mais le p95 total atteint déjà 44,30 s. [Comparer les délais palier par palier](../BASELINE.md#sweep-paliers-de-charge).
 En régime stable, la loi de Little relie le nombre moyen de requêtes en vol au débit effectif multiplié par la latence moyenne. À 1 req/s et 7,5 s de latence moyenne, on attend environ 7,5 requêtes en vol. Quand la file croît continuellement, le régime n'est plus stable.
-Pourquoi une **boucle ouverte** : avec une concurrence fixe (boucle fermée), le client ralentit quand le serveur ralentit et masque la file d'attente.
+En **boucle ouverte**, le banc vise un rythme d’envoi indépendant des réponses. Il peut lui-même prendre du retard. À 24 req/s demandées au 1,5B, le banc n’en a envoyé que 6,07 par seconde. Vérifiez le débit réellement émis.
 
 Qui est le goulot ? Pendant les sweeps : activité du moteur graphique 78-84 %, activité DRAM 16-22 %, CPU de vLLM <= 1,1 cœur sur 4 **(observé, Prometheus/DCGM)**.
 Ces moyennes orientent le diagnostic vers le calcul. Pour le confirmer, comparer l'activité mémoire, la file, les préemptions et les limites de puissance sur chaque palier. Le débit du plateau dépend de la distribution des prompts et des sorties.
@@ -102,8 +102,7 @@ Ces moyennes orientent le diagnostic vers le calcul. Pour le confirmer, comparer
 ## 5. Pourquoi mesurer le prefill long sur T4
 
 Le prefill coûte ~2 x (nombre de paramètres) FLOP (opérations de calcul) par token de prompt **(calcul)** : pour 7,6 milliards de paramètres, ~15 GFLOP (milliards d'opérations) par token.
-Sur le profil `long-prompt` (prompts 2 000 à 3 500 tokens), le débit de prompt traité était ~370 tokens/s => ~5,6 TFLOP/s effectifs **(calcul à partir de l'observé)**.
-Le rapport entre cette estimation et le pic théorique FP16 du T4 (65 TFLOP/s) est proche de 9 %. Il ne donne pas la fraction de temps où les tensor cores sont actifs.
+Dans le [rapport des textes longs](../../results/2026-11-17-baseline-7b-long-prompt/stage_0_lifecycle_metrics.json), les **370,17 tokens/s** regroupent les entrées et les sorties des succès. La partie entrée représente 366,78 tokens/s sur le palier complet, file et génération comprises. Multiplier ce débit par le coût approximatif d’un token ne permet donc pas de déduire les performances du GPU pendant la seule lecture de la question.
 
 **Observé.** Les journaux du 7B AWQ indiquent que vLLM v0.32.0 utilise `TRITON_ATTN`. Sur `long-prompt` à 0,5 req/s, le TTFT médian atteint **102 s** pour le 7B, avec 71 échecs, contre **2,8 s** pour le 1,5B. Le TTFT inclut le temps passé en file. À 0,1 req/s sur le 7B, la [mesure RAG](../sre/SLO.md) donne 4,59 s de médiane et 13,2 s au p95.
 

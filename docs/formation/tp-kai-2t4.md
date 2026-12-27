@@ -1,6 +1,6 @@
 # TP · Pourquoi le deuxième calcul attend-il une T4 ?
 
-[Formation](README.md) · [TP llm-d](tp-llmd-2t4.md) · [Relevés du 23 décembre 2026](../../results/2026-12-23-tp-kai-2t4/)
+[Formation](README.md) · [Exercice interactif](atelier.html#tp-kai) · [Carnet](CARNET.md#tp-kai) · [TP llm-d](tp-llmd-2t4.md) · [Relevés du 23 décembre 2026](../../results/2026-12-23-tp-kai-2t4/)
 
 **10 minutes, hors ligne.** Vous voyez un calcul en attente sur un cluster qui possède deux GPU. Avant de demander une troisième carte, quelle preuve cherchez-vous ?
 
@@ -26,9 +26,9 @@ Ouvrez [le relevé de la file](../../results/2026-12-23-tp-kai-2t4/file.json), �
 <details>
 <summary>Corrigé · Distinguer une file pleine d’un téléchargement lent</summary>
 
-La file demande **2 GPU** et en a obtenu **1**. Le message `OverLimit` indique que la file a atteint son plafond. B n’a encore aucun nœud. Un téléchargement d’image pour ce pod commencerait après son affectation à une machine.
+La file demande **2 GPU** au total, un pour A et un pour B. Elle en a obtenu **1** pour A. À 16 h 20 min 49 s, le message `OverLimit` confirme que KAI refuse d’affecter B, car cela dépasserait le plafond de 1 GPU. B n’a encore aucun nœud sur lequel télécharger son image.
 
-Une deuxième contrainte existe aussi. Qwen réserve déjà la seule autre T4. Augmenter le plafond à 2 ne libérerait donc aucune carte. Pour ce travail différable, on peut laisser finir A et vérifier que B démarre ensuite.
+**Passer le plafond à 2 suffirait-il ?** Qwen réserve déjà l’autre T4. Tant que Qwen et A gardent leurs cartes, aucun GPU entier n’est disponible pour B. Inversement, même avec une carte libre, le plafond de 1 empêcherait B de rejoindre A. Pour mesurer l’effet du plafond seul, il faudrait comparer les limites 1 et 2 avec deux cartes disponibles pour ces mêmes calculs.
 
 </details>
 
@@ -48,7 +48,9 @@ Les heures sont en UTC, à la seconde près. Relevez les champs `cree`, `place`,
 
 [![Chronologie du calcul A de la seconde 2 à 53 et du calcul B de la seconde 56 à 63, après 49 secondes d’attente](kai-chronologie.svg)](kai-chronologie.svg)
 
-B a attendu **49 s** avant son affectation, puis son conteneur a tourné **7 s**. Les deux valeurs donnent bien 56 s. Le conteneur B a démarré **3 s après la fin de A**. Ce dernier délai inclut la libération de la carte, l’affectation et le démarrage du conteneur. Il ne mesure pas à lui seul la vitesse de KAI.
+B a passé **49 s sur 56** à attendre un nœud, soit **87,5 %** de son délai total. Pendant les **46 premières secondes** de cette attente, A tournait encore. Les **3 s** suivantes séparent la fin de A du démarrage de B. Les relevés ne disent pas quelle part de ces 3 s revient à KAI.
+
+Le conteneur de B a tourné **7 s**. Même en divisant cette durée par deux, à attente égale, B finirait en 52,5 s au lieu de 56 s. Si ce délai pose problème, examinez d’abord quand une carte se libère et combien de GPU la file peut obtenir.
 
 Les deux pods ont terminé avec le code 0 sur le même nœud. Le [programme de test](../../tests/kai/essai.py) a multiplié deux matrices de taille 1 024 × 1 024 remplies de 1 avec PyTorch sur CUDA. Le résultat attendu pour chaque case est 1 024. La case contrôlée était correcte sur chaque tâche. Le programme fait des pauses entre les produits pour maintenir la réservation. Le nombre de produits ne sert pas à comparer les performances des cartes.
 
@@ -56,7 +58,9 @@ Les deux pods ont terminé avec le code 0 sur le même nœud. Le [programme de t
 
 ## 4. Rédiger la relève
 
-> B attendait un GPU dans la file `inflab-batch`. KAI signalait un plafond de 1 GPU déjà atteint. B a démarré après A et s’est terminé sans intervention. Aucune capacité supplémentaire n’a été créée.
+> KAI a signalé que la file `inflab-batch` avait atteint son plafond de 1 GPU. B a démarré sur la même carte 3 s après la fin de A et s’est terminé sans intervention. Pour ce travail différable, je conserve le plafond actuel.
+
+A tournait déjà quand B a été créé. Cet essai montre que B a pu démarrer à son tour. Pour savoir comment KAI départage deux travaux en attente, il faudrait les observer tous deux en file au moment où une carte se libère.
 
 **À retenir.** KAI décide quand et où un travail peut obtenir un GPU. Dans le [TP llm-d](tp-llmd-2t4.md), le routeur choisit quelle copie déjà disponible va traiter une question. Les deux délais se mesurent à des endroits différents.
 

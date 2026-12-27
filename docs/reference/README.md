@@ -15,6 +15,8 @@ Ces captures sont **datées** : elles ne suivent pas les changements du 17/11 (p
 
 ## Vérifier un chiffre dans les résultats
 
+Pour choisir un essai, commencez par le [guide des résultats](../../results/README.md). Le [lecteur hors ligne](../formation/resultats.html) pointe vers le rapport exact de chaque palier et, quand les données existent, vers le détail des envois.
+
 Prenez par exemple [le lot du 1,5B](../../results/2026-11-17-small-fp16-batch-class/). Chaque fichier répond à une question différente.
 
 | Fichier | Ce qu'il permet de vérifier |

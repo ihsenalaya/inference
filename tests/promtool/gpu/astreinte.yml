@@ -1,0 +1,207 @@
+# Cas simulés. Le test Python fournit les deux fichiers rendus pour Azure, deux T4.
+rule_files:
+  - lab-recording.yml
+  - lab-alerts.yml
+evaluation_interval: 30s
+tests:
+  - name: "Deux T4, deux GPU 0 et une carte vue depuis deux pods"
+    interval: 30s
+    input_series:
+      - series: 'kube_node_status_allocatable{resource="nvidia_com_gpu",node="a",instance="k1"}'
+        values: '1+0x30'
+      - series: 'kube_node_status_allocatable{resource="nvidia_com_gpu",node="a",instance="k2"}'
+        values: '1+0x30'
+      - series: 'kube_node_status_allocatable{resource="nvidia_com_gpu",node="b"}'
+        values: '1+0x30'
+      - series: 'DCGM_FI_DEV_GPU_TEMP{hostname="a",gpu="0",UUID="GPU-a",pod="ancien"}'
+        values: '60+0x30'
+      - series: 'DCGM_FI_DEV_GPU_TEMP{hostname="a",gpu="0",UUID="GPU-a",pod="nouveau"}'
+        values: '60+0x30'
+      - series: 'DCGM_FI_DEV_GPU_TEMP{hostname="b",gpu="0",UUID="GPU-b"}'
+        values: '54+0x30'
+      # Les deux séries de A décrivent une seule puissance et une seule dépense d’énergie.
+      - series: 'DCGM_FI_DEV_GPU_UTIL{hostname="a",gpu="0",UUID="GPU-a",pod="ancien"}'
+        values: '90+0x30'
+      - series: 'DCGM_FI_DEV_GPU_UTIL{hostname="a",gpu="0",UUID="GPU-a",pod="nouveau"}'
+        values: '90+0x30'
+      - series: 'DCGM_FI_DEV_GPU_UTIL{hostname="b",gpu="0",UUID="GPU-b"}'
+        values: '0+0x30'
+      - series: 'DCGM_FI_DEV_POWER_USAGE{hostname="a",gpu="0",UUID="GPU-a",pod="ancien"}'
+        values: '60+0x30'
+      - series: 'DCGM_FI_DEV_POWER_USAGE{hostname="a",gpu="0",UUID="GPU-a",pod="nouveau"}'
+        values: '60+0x30'
+      - series: 'DCGM_FI_DEV_POWER_USAGE{hostname="b",gpu="0",UUID="GPU-b"}'
+        values: '20+0x30'
+      - series: 'DCGM_FI_DEV_TOTAL_ENERGY_CONSUMPTION{hostname="a",gpu="0",UUID="GPU-a",pod="ancien"}'
+        values: '0+1800000x30'
+      - series: 'DCGM_FI_DEV_TOTAL_ENERGY_CONSUMPTION{hostname="a",gpu="0",UUID="GPU-a",pod="nouveau"}'
+        values: '0+1800000x30'
+      - series: 'DCGM_FI_DEV_TOTAL_ENERGY_CONSUMPTION{hostname="b",gpu="0",UUID="GPU-b"}'
+        values: '0+600000x30'
+      - series: 'vllm:generation_tokens_total{model_name="qwen"}'
+        values: '0+4800x30'
+      - series: 'vllm:request_success_total{model_name="qwen"}'
+        values: '0+60x30'
+    promql_expr_test:
+      - expr: lab:gpu_count
+        eval_time: 12m
+        exp_samples: [{labels: 'lab:gpu_count{}', value: 2}]
+      - expr: lab:gpu_used
+        eval_time: 12m
+        exp_samples: [{labels: 'lab:gpu_used{}', value: 1}]
+      - expr: lab:tokens_per_second_per_gpu
+        eval_time: 12m
+        exp_samples: [{labels: 'lab:tokens_per_second_per_gpu{}', value: 80}]
+      - expr: lab:tokens_per_joule
+        eval_time: 12m
+        exp_samples: [{labels: 'lab:tokens_per_joule{}', value: 2}]
+      - expr: lab:gpu_energy_per_request_joules
+        eval_time: 12m
+        exp_samples: [{labels: 'lab:gpu_energy_per_request_joules{}', value: 40}]
+      - expr: lab:gpu_visible
+        eval_time: 12m
+        exp_samples:
+          - labels: 'lab:gpu_visible{}'
+            value: 2
+      - expr: lab:gpu_allocatable
+        eval_time: 12m
+        exp_samples:
+          - labels: 'lab:gpu_allocatable{}'
+            value: 2
+    alert_rule_test:
+      - { eval_time: 12m, alertname: LabGPUMissing, exp_alerts: [] }
+      - { eval_time: 12m, alertname: LabGPUInventoryIncomplete, exp_alerts: [] }
+
+  - name: "Deux cartes annoncées, une seule visible, puis retour de la seconde"
+    interval: 30s
+    input_series:
+      - series: 'kube_node_status_allocatable{resource="nvidia_com_gpu",node="a"}'
+        values: '1+0x32'
+      - series: 'kube_node_status_allocatable{resource="nvidia_com_gpu",node="b"}'
+        values: '1+0x32'
+      - series: 'DCGM_FI_DEV_GPU_TEMP{hostname="a",gpu="0",UUID="GPU-a"}'
+        values: '53+0x32'
+      - series: 'DCGM_FI_DEV_GPU_TEMP{hostname="b",gpu="0",UUID="GPU-b"}'
+        values: '_x26 58+0x6'
+    alert_rule_test:
+      - { eval_time: 9m, alertname: LabGPUMissing, exp_alerts: [] }
+      - eval_time: 12m
+        alertname: LabGPUMissing
+        exp_alerts: &ecart
+          - exp_labels: { severity: warning, category: gpu, component: dcgm }
+            exp_annotations:
+              summary: "Écart de 1 GPU entre les inventaires Kubernetes et DCGM"
+              runbook_url: https://github.com/ihsenalaya/inference/blob/main/docs/runbooks/LabGPUMissing.md
+      - { eval_time: 12m, alertname: LabGPUInventoryIncomplete, exp_alerts: [] }
+      - { eval_time: 15m, alertname: LabGPUMissing, exp_alerts: [] }
+
+  - name: "DCGM voit une carte, l’inventaire Kubernetes est absent"
+    interval: 30s
+    input_series:
+      - series: 'DCGM_FI_DEV_GPU_TEMP{hostname="a",gpu="0",UUID="GPU-a"}'
+        values: '53+0x30'
+    alert_rule_test:
+      - { eval_time: 12m, alertname: LabGPUMissing, exp_alerts: *ecart }
+      - { eval_time: 12m, alertname: LabGPUInventoryIncomplete, exp_alerts: [] }
+
+  - name: "Un seul nœud dans les deux inventaires alors que deux sont attendus"
+    interval: 30s
+    input_series:
+      - series: 'kube_node_status_allocatable{resource="nvidia_com_gpu",node="a"}'
+        values: '1+0x30'
+      - series: 'DCGM_FI_DEV_GPU_TEMP{hostname="a",gpu="0",UUID="GPU-a"}'
+        values: '53+0x30'
+    alert_rule_test:
+      - { eval_time: 12m, alertname: LabGPUMissing, exp_alerts: [] }
+      - { eval_time: 9m, alertname: LabGPUInventoryIncomplete, exp_alerts: [] }
+      - eval_time: 12m
+        alertname: LabGPUInventoryIncomplete
+        exp_alerts:
+          - exp_labels: { severity: warning, category: gpu, component: dcgm }
+            exp_annotations:
+              summary: "Inventaires GPU incomplets (1/2). Vérifier les nœuds et la collecte."
+              runbook_url: https://github.com/ihsenalaya/inference/blob/main/docs/runbooks/LabGPUInventoryIncomplete.md
+
+  - name: "Perte simultanée des deux inventaires"
+    interval: 30s
+    input_series: []
+    alert_rule_test:
+      - { eval_time: 12m, alertname: LabGPUMissing, exp_alerts: [] }
+      - eval_time: 12m
+        alertname: LabGPUInventoryIncomplete
+        exp_alerts:
+          - exp_labels: { severity: warning, category: gpu, component: dcgm }
+            exp_annotations:
+              summary: "Inventaires GPU incomplets (0/2). Vérifier les nœuds et la collecte."
+              runbook_url: https://github.com/ihsenalaya/inference/blob/main/docs/runbooks/LabGPUInventoryIncomplete.md
+
+  - name: "Une carte peu active et une file sur un autre pod"
+    interval: 30s
+    input_series:
+      - series: 'DCGM_FI_DEV_GPU_UTIL{namespace="inference",pod="a",hostname="n1",gpu="0",UUID="GPU-1"}'
+        values: '2+0x30'
+      - series: 'DCGM_FI_DEV_GPU_UTIL{namespace="inference",pod="b",hostname="n2",gpu="0",UUID="GPU-2"}'
+        values: '30+0x30'
+      - series: 'vllm:num_requests_waiting{namespace="inference",pod="b"}'
+        values: '5+0x30'
+      - series: 'vllm:num_requests_waiting{namespace="autre",pod="a"}'
+        values: '5+0x30'
+    alert_rule_test:
+      - { eval_time: 12m, alertname: LabGPULowUtilWithQueue, exp_alerts: [] }
+
+  - name: "Une T4 à 98 % masque l’autre à 2 % avec une file sur son propre pod"
+    interval: 30s
+    input_series:
+      - series: 'DCGM_FI_DEV_GPU_UTIL{namespace="inference",pod="a",hostname="n1",gpu="0",UUID="GPU-1"}'
+        values: '2+0x30'
+      - series: 'DCGM_FI_DEV_GPU_UTIL{namespace="inference",pod="b",hostname="n2",gpu="0",UUID="GPU-2"}'
+        values: '98+0x30'
+      - series: 'vllm:num_requests_waiting{namespace="inference",pod="a",model_name="qwen"}'
+        values: '5+0x25 0+0x4'
+    alert_rule_test:
+      - { eval_time: 9m, alertname: LabGPULowUtilWithQueue, exp_alerts: [] }
+      - eval_time: 12m
+        alertname: LabGPULowUtilWithQueue
+        exp_alerts:
+          - exp_labels: { severity: warning, category: gpu, component: vllm, namespace: inference, pod: a, hostname: n1, gpu: "0", UUID: GPU-1 }
+            exp_annotations:
+              summary: "File non vide et faible activité GPU pour a sur n1. Vérifier le moteur et l’alimentation en requêtes."
+              runbook_url: https://github.com/ihsenalaya/inference/blob/main/docs/runbooks/LabGPULowUtilWithQueue.md
+      - { eval_time: 14m, alertname: LabGPULowUtilWithQueue, exp_alerts: [] }
+
+  - name: "Le XID 79 reste sur la même carte quand le pod change"
+    interval: 30s
+    input_series:
+      - series: 'DCGM_FI_DEV_XID_ERRORS{hostname="n1",gpu="0",UUID="GPU-1",err_code="79",pod="qwen",namespace="inference"}'
+        values: '79 stale _ _ _'
+      - series: 'DCGM_FI_DEV_XID_ERRORS{hostname="n1",gpu="0",UUID="GPU-1",err_code="79",pod="exporteur",namespace="gpu-operator"}'
+        values: '_ 79 79 79 0'
+    alert_rule_test:
+      - { eval_time: 30s, alertname: LabGPUXidError, exp_alerts: [] }
+      - eval_time: 1m
+        alertname: LabGPUXidError
+        exp_alerts:
+          - exp_labels: { severity: critical, category: gpu, component: dcgm, hostname: n1, gpu: "0", UUID: GPU-1, err_code: "79" }
+            exp_annotations:
+              summary: "Erreur XID 79 sur le GPU 0 (n1)"
+              runbook_url: https://github.com/ihsenalaya/inference/blob/main/docs/runbooks/LabGPUXidError.md
+      - { eval_time: 2m, alertname: LabGPUXidError, exp_alerts: [] }
+
+  - name: "Six minutes sans DCGM puis cinq minutes sans LiteLLM ne font pas dix minutes pour une même source"
+    interval: 30s
+    input_series:
+      - series: 'up{job="nvidia-dcgm-exporter"}'
+        values: '_x12 1+0x30'
+      - series: 'up{job="litellm"}'
+        values: '1+0x11 stale _x29'
+      - series: 'up{job="qwen-kserve-workload-svc",service="qwen-kserve-workload-svc",namespace="inference"}'
+        values: '1+0x41'
+    alert_rule_test:
+      - { eval_time: 11m, alertname: LabScrapeTargetMissing, exp_alerts: [] }
+      - eval_time: 17m
+        alertname: LabScrapeTargetMissing
+        exp_alerts:
+          - exp_labels: { severity: warning, category: platform, component: scrape, source: litellm }
+            exp_annotations:
+              summary: "Aucune cible de collecte pour litellm depuis 10 minutes"
+              runbook_url: https://github.com/ihsenalaya/inference/blob/main/docs/runbooks/LabScrapeTargetMissing.md

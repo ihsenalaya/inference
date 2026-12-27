@@ -1,4 +1,4 @@
-# Baseline du lab d'inférence (AKS, 1 x T4)
+# Mesures de référence de l’inférence sur AKS · Une ou deux T4
 
 **En une phrase.** Le point de départ chiffré du lab : ce que le cluster sait faire avant toute optimisation, avec les mesures réelles.
 
@@ -13,11 +13,11 @@
 > - Tous les mots : [glossaire](sre/GLOSSAIRE.md).
 <!-- /mots -->
 
-Mesures du 16-17/11/2026 sur le cluster déployé par `./lab.sh up` (région eastus, abonnement personnel).
-Rien n'a été optimisé : ce document décrit l'état initial et liste des pistes, classées par gain potentiel (section 9).
+**Combien de requêtes peut-on accepter ?** Le 7B répond aux 180 envois du palier à 2 requêtes par seconde. Pourtant, le délai de réponse complète atteint **94,54 s au p95**. Si vous exploitez un chat, vérifier uniquement que le modèle répond peut vous faire accepter une charge trop élevée.
 
-**Comment le lire.** C'est le « point de départ » chiffré du lab : combien de requêtes par seconde il tient, avec quels délais, combien de temps il met à démarrer, ce qui le limite. Les sections 1 à 4 décrivent ce qui tourne ; la 5 donne les résultats ; les 6 à 8 comparent des chemins ou des réglages ; la 9 liste les pistes d'amélioration ; la 10 les critères d'acceptation.
-Ces mesures datent du **premier cluster** (16-17/11). Les mesures du **second cluster** (17/11 : démarrage plus rapide, bruit du 1,5B, classes de charge, SLO) sont dans [module 6](formation/06-demarrage-a-froid.md), [module 1](formation/01-mesurer-sans-se-tromper.md) et [SLO.md](sre/SLO.md).
+Commencez par [les paliers de charge](#sweep-paliers-de-charge) ou [le guide de lecture des résultats](../results/README.md). Les sections 1 à 4 décrivent la plateforme et les démarrages. Les sections 5 à 8 expliquent les mesures et leurs limites. Les deux dernières sections distinguent les pistes à tester des contrôles déjà effectués.
+
+Ces observations viennent des installations du **16 et du 17 novembre 2026** en région `eastus`. Les comparaisons de [démarrage](formation/06-demarrage-a-froid.md), les [répétitions](formation/01-mesurer-sans-se-tromper.md) et les [classes de service](sre/SLO.md) n’ont pas toutes utilisé le même cluster. Le [TP de décembre](formation/tp-llmd-2t4.md) teste encore un autre trajet.
 
 ## 1. Versions exactes déployées
 
@@ -89,7 +89,7 @@ Lecture :
   (piste : pré-tirer l'image par un DaemonSet dès que le nœud est prêt).
 - vLLM : poids 21,7 s, torch.compile 19,8 s, graphes CUDA ~28 s, initialisation du moteur 72,8 s ; cache KV 130 512 tokens.
 - Redémarrage après `lab.sh stop` : `az aks start` 5 min 13, puis ~11 min de pods (les nœuds sont recréés : nouveau driver, nouvelle image).
-- Nœud supplémentaire (KEDA, 2e T4) : nœud prêt en 1 min 49, driver ~3 min, pod Ready ~7 min après la décision (voir section 7).
+- Lors de l’ajout manuel d’un nœud T4, le nœud a été prêt en 1 min 49 et l’installation du pilote a pris environ 3 min. L’essai KEDA de la section 7 commence avec les deux nœuds déjà présents.
 
 ### 3 bis. Même mesure sur le second cluster (17/11/2026), après les deux améliorations
 
@@ -108,18 +108,21 @@ Détail, calculs et réserves : [module 6 de la formation](formation/06-demarrag
 
 | Modèle | Mémoire GPU utilisée | Détail |
 |---|---|---|
-| `Qwen2.5-7B-Instruct-AWQ` (4 bits, Marlin) | **14 447 MiB** / 16 384 | poids 5,29 Gio, cache KV 6,97 Gio (130 512 tokens, 31,9x à 4096), graphes CUDA 0,35 Gio ; `--gpu-memory-utilization 0.90` |
-| `Qwen2.5-1.5B-Instruct` (FP16) | **14 860 MiB** / 16 384 | `0.90` réserve l'essentiel de la carte pour le cache KV, même pour un petit modèle |
+| `Qwen2.5-7B-Instruct-AWQ` (4 bits, Marlin) | **14 447 MiB** | Poids de 5,29 Gio, cache KV de 6,97 Gio (130 512 tokens), graphes CUDA de 0,35 Gio. |
+| `Qwen2.5-1.5B-Instruct` (FP16) | **14 860 MiB** | vLLM réserve aussi une grande partie de la mémoire pour le cache KV. |
 
-La mémoire utilisée dépend surtout de `gpu-memory-utilization`, pas du modèle : le 1,5B n'occupe pas moins de GPU, il a juste plus de cache KV (voir la piste 6).
+La mémoire occupée diffère de seulement **413 MiB** sur ces T4 de 16 Go nominaux. Les deux configurations utilisent `gpu-memory-utilization=0.90`. Une partie de cette mémoire reste réservée au cache même lorsqu’aucune requête ne s’exécute. Pour savoir si les demandes se bloquent faute de place, comparez le remplissage réel du cache, la file et les délais sur la même période. Le [lot 7B](sre/SLO.md#3-ce-que-les-mesures-disent) donne un exemple.
 
 ## 5. Résultats
 
-Charge : `inference-perf` v0.7.0 depuis le pool système, via LiteLLM (clé virtuelle `lab-bench`) sauf mention « gateway » (Gateway Istio directe).
-Profils synthétiques : prompts 128-1024 tokens (moyenne 512), sorties 64-256 (moyenne 128) ; `shared-prefix` : 4 préfixes de 1024 tokens x 16 utilisateurs ;
-`long-prompt` : 2 000 à 3 500 tokens. Le coût indicatif par million de tokens de sortie vaut (nombre de GPU × 0,526 $/h) / (tokens de sortie/s × 3 600) × 10⁶, hors nœud système. Les tokens/J sont estimés à partir du débit et de la puissance GPU moyenne (DCGM).
+Le banc `inference-perf` v0.7.0 tourne sur le pool système. Les essais ci-dessous passent par LiteLLM, sauf les lignes `gateway` qui commencent à la passerelle Istio. Les tailles des textes varient selon le profil. Comparez deux essais de même profil avant d’attribuer un écart au modèle ou au routage.
 
-[`tests/collect_baseline.py`](../tests/collect_baseline.py) lit le résumé complet des essais. Le débit en req/s correspond aux réponses réussies sur la durée du test et les latences aux succès. Pour comparer des paliers, lire leurs résultats séparément. La [mesure du goodput](sre/SLO.md) utilise une autre fenêtre et tient compte des délais fixés par classe.
+<details>
+<summary>Tableau technique des 14 essais initiaux, tous paliers réunis</summary>
+
+[`collect_baseline.py`](../tests/collect_baseline.py) utilise le résumé complet. Les latences portent sur les succès. Le débit servi divise les succès par la durée du test, dernières réponses comprises. La [mesure du débit utile](sre/SLO.md) tient aussi compte des délais fixés par classe.
+
+Le coût indicatif par million de tokens de sortie vaut `nombre de GPU × 0,526 ÷ (tokens de sortie/s × 3 600) × 1 000 000`, hors nœud système. Les tokens par joule divisent le débit par la puissance moyenne. La puissance et les accès au cache viennent de requêtes Prometheus agrégées sur le cluster, sur une période estimée à partir de la date de collecte. Le script suppose un GPU si le comptage manque. **Sans Prometheus, relancer le script ne reproduit donc pas les colonnes GPU, énergie et cache** de ces relevés.
 
 | Scénario | Profil | Cible | TTFT p50 (s) | TTFT p95 (s) | TPOT p50 (s) | TPOT p95 (s) | tok/s sortie | req/s | erreurs | GPU | $/M tokens | tokens/J | hit cache préfixes | W moyen | run |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -138,50 +141,70 @@ Profils synthétiques : prompts 128-1024 tokens (moyenne 512), sorties 64-256 (m
 | small-fp16 | steady | gateway | 0.201 | 0.480 | 0.030 | 0.04 | 422.76 | 2.94 | 0 | 1.00 | 0.35 | 6.91 | 0.00 | 61.22 | 2026-11-17-small-fp16-steady-gateway |
 | small-fp16 | sweep | litellm | 25.375 | 33.514 | 0.320 | 0.39 | 621.47 | 4.18 | 130 | 1.00 | 0.24 | 11.24 | 0.00 | 55.29 | 2026-11-17-small-fp16-sweep |
 
+</details>
+
 ### Sweep (paliers de charge)
 
-**baseline-7b (Qwen2.5-7B-Instruct-AWQ, 1 T4) - prompts 128-1024 tokens (moyenne 512), sorties 64-256 (moyenne 128)**
+On augmente la cadence par étapes. Chaque lien de la première colonne ouvre le rapport du palier. Le banc utilise des entrées de 128 à 1 024 tokens et des sorties de 64 à 256 tokens. Pour explorer ces chiffres, ouvrez le [lecteur hors ligne](formation/resultats.html#paliers) dans votre copie du dépôt.
 
-| Palier (req/s demandées) | Réussies | Échecs | TTFT p50 (s) | TTFT p95 (s) | TPOT p95 (s) | tok/s sortie | req/s servies |
-|---|---|---|---|---|---|---|---|
-| 0.5 | 45 | 0 | 0.52 | 1.63 | 0.05 | 63 | 0.47 |
-| 1.0 | 90 | 0 | 0.68 | 2.19 | 0.14 | 131 | 0.94 |
-| 1.5 | 135 | 0 | 1.02 | 3.38 | 0.27 | 186 | 1.30 |
-| 2.0 | 180 | 0 | 2.40 | 4.21 | 0.76 | 209 | 1.47 |
-| 3.0 | 270 | 0 | 19.19 | 39.19 | 1.54 | 222 | 1.54 |
-| 4.0 | 15 | 345 | 4.51 | 6.55 | 1.71 | 8 | 0.13 |
+- **Demandées** indique la consigne du banc. **Envoyées** divise le nombre d’envois par le temps nécessaire pour les émettre.
+- **Succès/s** inclut le temps de finir les réponses. L’écart entre envois/s et succès/s peut exister même sans erreur.
+- **Début** mesure le temps avant le premier token (TTFT). **Fin** inclut toute l’attente jusqu’à la réponse complète. Le p95 décrit ici les réponses réussies. Les deux p95 peuvent correspondre à des requêtes différentes.
 
-**small-fp16 (Qwen2.5-1.5B-Instruct FP16, 1 T4) - mêmes distributions**
+#### 7B AWQ · À quel palier le chat devient-il lent ?
 
-| Palier (req/s demandées) | Réussies | Échecs | TTFT p50 (s) | TTFT p95 (s) | TPOT p95 (s) | tok/s sortie | req/s servies |
-|---|---|---|---|---|---|---|---|
-| 2.0 | 0 | 120 | - | - | - | 0 | 0.00 |
-| 4.0 | 230 | 10 | 0.39 | 5.59 | 0.10 | 542 | 3.50 |
-| 8.0 | 480 | 0 | 1.40 | 15.17 | 0.37 | 765 | 5.05 |
-| 12.0 | 720 | 0 | 22.95 | 33.28 | 0.41 | 761 | 5.17 |
-| 16.0 | 960 | 0 | 26.53 | 33.34 | 0.40 | 754 | 5.11 |
-| 24.0 | 1440 | 0 | 29.19 | 34.98 | 0.39 | 746 | 5.03 |
+| Demandées/s | Envoyées/s | Succès / envois | Succès/s | Début p95 | Fin p95 |
+|---:|---:|---:|---:|---:|---:|
+| [0,5](../results/2026-11-17-baseline-7b-sweep/stage_0_lifecycle_metrics.json) | 0,50 | 45 / 45 | 0,47 | 1,63 s | 12,00 s |
+| [1](../results/2026-11-17-baseline-7b-sweep/stage_1_lifecycle_metrics.json) | 1,01 | 90 / 90 | 0,94 | 2,19 s | 16,63 s |
+| [1,5](../results/2026-11-17-baseline-7b-sweep/stage_2_lifecycle_metrics.json) | 1,51 | 135 / 135 | 1,30 | 3,38 s | 44,30 s |
+| [2](../results/2026-11-17-baseline-7b-sweep/stage_3_lifecycle_metrics.json) | 2,01 | 180 / 180 | 1,47 | 4,21 s | 94,54 s |
+| [3](../results/2026-11-17-baseline-7b-sweep/stage_4_lifecycle_metrics.json) | 3,06 | 270 / 270 | 1,54 | 39,19 s | 151,02 s |
+| [4](../results/2026-11-17-baseline-7b-sweep/stage_5_lifecycle_metrics.json) | 4,01 | 15 / 360 | 0,13 | 6,55 s | 110,95 s |
 
+**La fin se dégrade en premier.** En prenant les [repères du chat](sre/SLO.md) de 5 s pour le début et de 30 s pour la fin, les deux p95 restent sous ces bornes à 1 req/s. Dès 1,5 req/s, la fin atteint 44,30 s. À 2 req/s, le premier token arrive encore en 4,21 s au p95, alors que le p95 total dépasse une minute et demie.
 
-Lecture :
-- **7B AWQ.** Le palier à **2 req/s demandées** est le dernier avec un TTFT p95 inférieur à 5 s. Le banc mesure **1,47 succès/s** pour ce palier, en incluant la fin des réponses. À 3 req/s demandées, le débit servi monte à peine (1,54) et le TTFT p95 atteint 39,19 s. Au dernier palier, 345 requêtes sur 360 échouent.
-- **1,5B FP16.** Le débit servi plafonne vers 5 req/s (environ 750 tokens/s). Le [palier à 4 req/s](../results/2026-11-17-small-fp16-sweep/stage_1_lifecycle_metrics.json) dépasse le seuil de 5 s (TTFT p95 de **5,59 s**, 10 échecs et 3,50 succès/s). Le premier palier coïncide avec le redémarrage de LiteLLM et échoue entièrement. **Ce balayage ne détermine donc pas la capacité sous 5 s.** L'essai `steady` à 3 req/s a donné 2,97 succès/s et un TTFT p95 de 0,463 s dans d'autres conditions.
-- Pendant les balayages, l'activité du moteur graphique atteint 78 à 84 %, celle de la DRAM 16 à 22 %, et vLLM utilise au plus 1,1 cœur selon les relevés. Ces moyennes suggèrent d'étudier le calcul sur le GPU. Elles ne permettent pas d'identifier à elles seules le noyau limitant.
+**Entre 2 et 3 req/s**, demander 50 % de plus rapporte seulement 0,07 succès/s de plus. Le p95 de début est multiplié par 9,3. Au dernier palier, il semble redescendre à 6,55 s. Il reste seulement **15 succès sur 360**. Les 345 autres demandes se répartissent en 233 erreurs de réception du contenu et 112 erreurs de connexion.
 
-## 6. Surcoût de LiteLLM et de la Gateway
+**Décision à tester.** Resserrer les paliers entre 1 et 1,5 req/s avec le véritable profil de chat. Compter les requêtes à temps et suivre la file avant de fixer une limite. Le test synthétique donne une zone à explorer, sans établir le respect d’un objectif mensuel.
 
-| Scénario | TTFT p50 via LiteLLM | TTFT p50 direct Gateway | Écart | tokens/s sortie (LiteLLM / Gateway) |
-|---|---|---|---|---|
-| 7B AWQ, 1 req/s, 3 min | 0,628 s | 0,578 s | **+50 ms** | 146 / 140 |
-| 1,5B FP16, 3 req/s, 5 min / 3 min | 0,226 s | 0,201 s | **+25 ms** | 436 / 423 |
+#### 1,5B FP16 · Le banc a-t-il vraiment envoyé 24 req/s ?
 
-Les écarts de 50 et 25 ms portent sur un seul essai par trajet. Le 1,5B a même été mesuré sur des durées différentes. Pour estimer le surcoût propre à LiteLLM, répéter sur des durées et échauffements identiques. Le TPOT client plus faible via LiteLLM pourrait venir du regroupement des événements SSE, sans confirmation. LiteLLM consomme environ 1 Gio au repos (anomalie 3).
+| Demandées/s | Envoyées/s | Succès / envois | Succès/s | Début p95 | Fin p95 |
+|---:|---:|---:|---:|---:|---:|
+| [2](../results/2026-11-17-small-fp16-sweep/stage_0_lifecycle_metrics.json) | 2,05 | 0 / 120 | 0,00 | — | — |
+| [4](../results/2026-11-17-small-fp16-sweep/stage_1_lifecycle_metrics.json) | 4,01 | 230 / 240 | 3,50 | 5,59 s | 23,26 s |
+| [8](../results/2026-11-17-small-fp16-sweep/stage_2_lifecycle_metrics.json) | 8,02 | 480 / 480 | 5,05 | 15,17 s | 71,14 s |
+| [12](../results/2026-11-17-small-fp16-sweep/stage_3_lifecycle_metrics.json) | 7,49 | 720 / 720 | 5,17 | 33,28 s | 95,56 s |
+| [16](../results/2026-11-17-small-fp16-sweep/stage_4_lifecycle_metrics.json) | 6,87 | 960 / 960 | 5,11 | 33,34 s | 113,23 s |
+| [24](../results/2026-11-17-small-fp16-sweep/stage_5_lifecycle_metrics.json) | 6,07 | 1440 / 1440 | 5,03 | 34,98 s | 117,02 s |
 
-Le trajet `gateway` passe encore par Istio et le routeur. Le trajet `direct` désormais disponible vise le service de vLLM. Ce tableau ne mesure pas le surcoût d'Istio seul.
+À la dernière consigne, le banc devait envoyer 1 440 demandes en 60 s. Il a mis **237,34 s** à les émettre et **286,05 s** à terminer. De 8 à 24 req/s demandées, il sert autour de 5 succès/s. Le rythme réel d’envoi baisse de 8,02 à 6,07 req/s. Il faut vérifier le retard du générateur de charge en même temps que la file du serveur.
+
+Au premier palier, les 120 demandes ont reçu une erreur HTTP 503. Le journal de séance rapporte un redémarrage de LiteLLM à ce moment. Au deuxième, neuf erreurs 503 et une erreur de connexion subsistent. Le [test à débit constant](../results/2026-11-17-small-fp16-steady/stage_0_lifecycle_metrics.json) à 3 req/s a donné 2,97 succès/s et un TTFT p95 de 0,463 s dans d’autres conditions. **Rejouer les premiers paliers sur une plateforme stable** permettrait de mieux situer la limite.
+
+Pendant les balayages, l’activité du moteur graphique atteint 78 à 84 %, celle de la DRAM 16 à 22 %, et vLLM utilise au plus 1,1 cœur selon les relevés. Ces moyennes suggèrent d’étudier le calcul sur le GPU. Elles ne permettent pas d’identifier à elles seules le noyau limitant.
+
+## 6. Que change le passage par LiteLLM ?
+
+Les deux trajets empruntent Istio et le routeur. Le premier ajoute LiteLLM. Les écarts ci-dessous soustraient les mesures brutes de la passerelle à celles de LiteLLM, avant arrondi.
+
+| Charge | Début médian via LiteLLM | Via Istio sans LiteLLM | Écart des médianes | Écart des p95 |
+|---|---:|---:|---:|---:|
+| 7B, 1 req/s | [627,7 ms](../results/2026-11-17-baseline-7b-steady/stage_0_lifecycle_metrics.json) | [578,4 ms](../results/2026-11-17-baseline-7b-steady-gateway/stage_0_lifecycle_metrics.json) | +49 ms | +225 ms |
+| 1,5B, 3 req/s | [226,3 ms](../results/2026-11-17-small-fp16-steady/stage_0_lifecycle_metrics.json) | [200,6 ms](../results/2026-11-17-small-fp16-steady-gateway/stage_0_lifecycle_metrics.json) | +26 ms | −17 ms |
+
+**Le signe de l’écart dépend de la mesure.** Sur le 1,5B, la médiane est supérieure via LiteLLM et le p95 légèrement inférieur. Le 7B produit plus de tokens par seconde via LiteLLM (146 contre 140) pour un débit de réponses presque identique (0,962 contre 0,965 succès/s). Les réponses y sont aussi plus longues en moyenne, 152 tokens contre 145.
+
+Chaque trajet n’a été mesuré qu’une fois. Sur le 1,5B, les durées étaient même différentes (5 et 3 minutes). Pour isoler le coût de LiteLLM, rejouez les mêmes entrées et longueurs de sortie, avec un échauffement commun, en alternant l’ordre des trajets. Les [trois répétitions à configuration stable](sre/ETAT-DES-LIEUX.md) montrent pourquoi la dispersion compte.
 
 ## 7. KEDA (`baseline-7b-keda`, 1 à 2 réplicas, 2 nœuds T4)
 
-Profil `burst` (1 req/s pendant 60 s, puis 4 req/s pendant 240 s, puis 1 req/s). Chronologie (UTC, reconstruite depuis les événements Kubernetes et Prometheus) :
+Le [profil du pic](../results/2026-11-17-baseline-7b-keda-burst/config.yaml) prévoyait 1 req/s pendant 60 s, 4 req/s pendant 240 s, puis 1 req/s pendant 120 s. Le [palier central](../results/2026-11-17-baseline-7b-keda-burst/stage_1_lifecycle_metrics.json) compte **960 succès sur 960**. L’envoi a pris 279,66 s et le palier complet 368,67 s. Le débit servi descend à 2,60 succès/s et le p95 atteint **58,99 s pour commencer, 195,94 s pour finir**.
+
+**La seconde copie arrive-t-elle à temps ?** Après la décision, il lui faut 411 s pour être prête. Même une décision dès le début du pic aurait été trop tardive pour ses 240 s prévues avec ce temps de démarrage. Pour un pic annoncé, tester la mise en route préalable et compter les réponses à temps pendant le pic.
+
+Chronologie UTC reconstruite à partir des événements Kubernetes et de Prometheus.
 
 | Instant | Événement | Délai |
 |---|---|---|
@@ -194,7 +217,7 @@ Profil `burst` (1 req/s pendant 60 s, puis 4 req/s pendant 240 s, puis 1 req/s).
 | **01:06:30** | Le script détecte au moins deux séries avec `vllm:request_success_total > 0` | +10 s après Ready |
 | 01:09:15 | retour à 1 réplica (« All metrics below target ») | |
 
-Les deux nœuds étaient déjà présents. Le téléchargement de l'image représente 3 min 31 s sur les 6 min 51 s entre la décision et le pod prêt. Le [script de suivi](../tests/keda_timeline.sh) compte les séries positives du namespace sans les regrouper par pod. Son message « premier token » ne permet donc ni d'identifier le réplica ni de dater son premier token.
+Les deux nœuds étaient déjà présents. Le téléchargement de l'image représente 3 min 31 s sur les 6 min 51 s entre la décision et le pod prêt. Le [script de suivi](../tests/keda_timeline.sh) compte les séries positives du namespace sans les regrouper par pod. L’ancien message « premier token » désignait ce décompte. Il ne permet ni d’identifier le réplica ni de dater son premier token.
 
 Argo CD déploie [KEDA](services/keda.md). KServe crée le `ScaledObject` et KEDA crée le HPA qui ajuste le nombre de réplicas. Le [scénario](../gitops/scenarios/baseline-7b-keda.yaml) conserve au moins un réplica. Pour comprendre le retour de deux à un, consulter les événements du HPA. Le seul paramètre `cooldownPeriod: 300` ne suffit pas à en déduire le délai.
 
@@ -205,15 +228,16 @@ Argo CD déploie [KEDA](services/keda.md). KServe crée le `ScaledObject` et KED
 | profil par défaut de novembre | 0,137 s | 0,311 s | 97,9 % / 98,1 % | 277 / 299 |
 | charge seule (`token-load-scorer`) | 0,142 s | 0,322 s | 96,4 % / 95,4 % | 304 / 311 |
 
-Avec quatre préfixes qui tiennent en cache sur les deux pods, la médiane de TTFT diffère de 5 ms. Le taux de succès du cache augmente de 1,5 point sur le pod A et de 2,7 points sur le pod B. Une seule paire d'essais ne permet pas de confirmer un gain de latence.
+**Vérifiez les totaux avant de commenter la répartition.** Le client compte 600 succès [par défaut](../results/2026-11-17-baseline-7b-shared-prefix-2replicas-default/stage_0_lifecycle_metrics.json) et 600 [avec la charge seule](../results/2026-11-17-baseline-7b-load-only-shared-prefix-2replicas-load-only/stage_0_lifecycle_metrics.json). Les compteurs par pod donnent 576 et 615. Ils montrent que les deux pods travaillent. Il faut réaligner les périodes et le trafic inclus avant d’en déduire la part exacte des 600 requêtes de chaque essai.
+
+Avec quatre préfixes qui tiennent en cache sur les deux pods, les deux trajets donnent 1,98 succès/s. La médiane diffère de 5 ms et le p95 de 11 ms. Le taux de réutilisation augmente de 1,5 point sur le pod A et de 2,7 points sur le pod B avec le profil par défaut. Une seule paire d’essais ne suffit pas à attribuer un gain au cache.
 
 Le [relevé du 23 décembre](../results/2026-12-23-tp-llmd-2t4/configuration.json) montre que llm-d v0.10.0 a utilisé `prefix-cache-scorer` alors que le modèle de configuration KServe ne le mentionnait pas. Les arguments du routeur de novembre restent à confirmer. Pour tester l’effet du cache, on pourrait augmenter le nombre de préfixes jusqu’à dépasser la capacité d’un pod, en conservant les mêmes autres critères de routage.
 
-## 9. Anomalies et pistes d'optimisation observées (classées par gain potentiel ; état du 16/11, les points appliqués depuis sont signalés)
+## 9. Anomalies observées et pistes à vérifier
 
-1. **Lenteur du prefill sur T4.** Prompts de 2 000 à 3 500 tokens à 0,5 req/s sur le 7B, TTFT p50 de 102 s, 71 erreurs, débit de prefill d'environ 370 tokens/s. Le 1,5B donne un TTFT p50 de 2,8 s. Les pistes incluent l'[expérience V1](sre/EXPERIENCE-V1.md) sur les images, le budget de tokens par lot, le découpage du prefill et le choix du modèle. La cause exacte et le gain potentiel restent à établir.
-2. **Saturation brutale du 7B au-delà de 2 req/s** : à 3 req/s TTFT p50 19 s, à 4 req/s 96 % d'erreurs (`ClientPayloadError`, connexions réinitialisées).
-   Pistes : `max-num-seqs`, deuxième réplica (`gpu-scale 2` : 2 req/s servis sans file avec TTFT p50 0,14 s en `shared-prefix`, 288 tok/s), limiter la concurrence par équipe dans LiteLLM (rpm/tpm), timeouts.
+1. **Lecture des textes longs.** Sur les [150 envois du 7B à 0,5 req/s](../results/2026-11-17-baseline-7b-long-prompt/stage_0_lifecycle_metrics.json), 71 requêtes expirent. Le délai médian de début est de 102 s sur les 79 succès. Les 370,17 tokens/s rapportés additionnent 366,78 tokens d’entrée et 3,38 de sortie par seconde, avec un écart d’arrondi. Le calcul porte sur 596,95 s, attente comprise. Pour étudier le préremplissage seul, il faudrait mesurer cette phase dans le moteur. L’[expérience V1](sre/EXPERIENCE-V1.md) vise une charge de 0,1 req/s.
+2. **Saturation du 7B.** À 4 req/s demandées, 95,8 % des envois échouent. Pour mesurer l’apport d’un deuxième réplica, rejouer les mêmes paliers avec une puis deux copies prêtes en conservant le même profil. Les essais à préfixes communs du §8 posent une autre question.
 3. **LiteLLM OOMKilled** à 3-4 req/s (limite 1,25 Gio, ~1 Gio au repos) : limite portée à 2 Gio (D-24). Piste : mesurer l'empreinte mémoire par flux, plusieurs workers.
 4. **Capacité du cache KV.** Les 130 512 tokens correspondent à environ 31,9 contextes de 4 096 tokens. La concurrence réelle dépend de la longueur et du partage des préfixes. Le [test de lot du 7B](sre/SLO.md) a ensuite atteint 99,9 % d'occupation. Vérifier la file et l'occupation par classe avant de relever `max-num-seqs` ou `max-model-len`.
 5. **Pool système juste** : `D4as_v7` à 75 % des requests CPU et 51 % des requests mémoire, mais les limites mémoire sont en sur-allocation de 267 % (OOM du nœud observé une fois). Piste : `D8as_v7` (+0,18 $/h) si l'on ajoute des composants, ou réduire Prometheus/LiteLLM.
@@ -238,7 +262,7 @@ Le [relevé du 23 décembre](../results/2026-12-23-tp-llmd-2t4/configuration.jso
 | 7 | promtool, alerte de test jusqu'au récepteur, alerte de file | 10 tests lors de la séance SLO, dont 5 sur le burn rate. Le fichier contient ensuite 18 cas avec les tests GPU. Le récepteur a reçu les alertes TTFT/inter-token/GPU inactif le 16/11 puis `LabSLOBurnSlow` le 17/11. L'alerte rapide a été testée sur données synthétiques. |
 | 8 | Logs vLLM et événements dans Loki/Grafana | validé sur kind (Loki) ; dashboard 05 |
 | 9 | KEDA 1 -> 2 -> 1 avec délais | validé (section 7) |
-| 10 | Routage : hit ratio avec/sans affinité | validé (section 8) |
+| 10 | Routage et cache | Deux politiques observées. L’effet propre de l’affinité reste à isoler (§8). |
 | 11 | `stop`, `start`, `smoke` ; `down` ne laisse rien | validé ; `down` vérifié (groupes `inflab-rg` et `inflab-aks-nodes` supprimés) |
 | 12 | Contrôle gitleaks | Des clés virtuelles LiteLLM figuraient dans d'anciens résultats. Le banc masque désormais la clé. Le 23/12, les détections historiques connues ont été acceptées dans `.gitleaksignore`, sans réécriture de l'historique ([D-47](DECISIONS.md)). Les journaux `*.log` restent locaux. |
 

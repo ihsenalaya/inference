@@ -1,0 +1,39 @@
+rule_files:
+  - interview-gpu-showback.rules.yml
+evaluation_interval: 1m
+tests:
+  - name: "Deux cartes réservées, une mesure absente interdit de déclarer les deux inactives"
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_container_resource_requests{namespace="alpha",pod="job",container="a",resource="nvidia_com_gpu"}'
+        values: '2+0x40'
+      - series: 'kube_pod_status_phase{namespace="alpha",pod="job",phase="Running"}'
+        values: '1+0x40'
+      - series: 'DCGM_FI_DEV_GPU_UTIL{namespace="alpha",pod="job",hostname="n",UUID="A"}'
+        values: '0+0x40'
+    promql_expr_test:
+      - expr: interview:gpu_active_by_namespace
+        eval_time: 31m
+        exp_samples:
+          - labels: 'interview:gpu_active_by_namespace{namespace="alpha"}'
+            value: 0
+    alert_rule_test:
+      - { eval_time: 31m, alertname: InterviewGPUIdleReservation, exp_alerts: [] }
+  - name: "Une carte visible inactive, puis retour du travail"
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_container_resource_requests{namespace="alpha",pod="job",container="a",resource="nvidia_com_gpu"}'
+        values: '1+0x40'
+      - series: 'kube_pod_status_phase{namespace="alpha",pod="job",phase="Running"}'
+        values: '1+0x40'
+      - series: 'DCGM_FI_DEV_GPU_UTIL{namespace="alpha",pod="job",hostname="n",UUID="A"}'
+        values: '0+0x32 83+0x7'
+    alert_rule_test:
+      - { eval_time: 29m, alertname: InterviewGPUIdleReservation, exp_alerts: [] }
+      - eval_time: 31m
+        alertname: InterviewGPUIdleReservation
+        exp_alerts:
+          - exp_labels: {severity: info, namespace: alpha}
+            exp_annotations:
+              summary: "GPU réservé et activité observée faible. Contrôler la couverture de collecte et la file avant toute action."
+      - { eval_time: 35m, alertname: InterviewGPUIdleReservation, exp_alerts: [] }

@@ -23,7 +23,7 @@ Ce chapitre présente la carte, ce qu'elle ne sait pas faire, et comment lire se
 | Caractéristique | Valeur | Source |
 |---|---|---|
 | GPU | NVIDIA Tesla T4, architecture **Turing**, compute capability **7.5** | (observé) `nvidia-smi` : `Tesla T4`, `modelName` DCGM |
-| VRAM | 16 384 MiB (15,56 GiB utilisables vus par vLLM) | (observé) |
+| VRAM | 16 Go nominaux. Le [relevé du 17 novembre](../../results/gpu-2026-11-17-statique/nvidia-driver-daemonset-nssxp-nvidia-smi-q.txt) indique 15 360 MiB au total. | (observé) Vérifier le total de la carte mesurée avant de calculer sa part occupée. |
 | Bande passante mémoire | **320 Go/s** (la fiche NVIDIA de mars 2019 indique **300 Go/s**) | documents NVIDIA (doc) ; écart détaillé dans [docs/gpu/SOURCES.md](../gpu/SOURCES.md) |
 | Puissance maximale | 70 W, **réglable de 60 à 70 W** | (observé) `nvidia-smi -q -d POWER` ; la consommation en charge atteint 58 à 68 W en moyenne (pointes instantanées à 103 W), 31 W à vide (observé le 17/11) |
 | Horloges SM / mémoire | repos 585 MHz, **maximum 1 590 MHz** / 5 001 MHz | (observé) `nvidia-smi -q -d CLOCK` le 17/11 ; sous charge soutenue l'horloge reste vers 1 000-1 200 MHz : le plafond de puissance la limite |

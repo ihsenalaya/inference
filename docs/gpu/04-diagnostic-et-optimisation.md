@@ -1,6 +1,6 @@
 # 04 - Diagnostic et optimisation du GPU
 
-[Accueil GPU](README.md) · [Premier diagnostic](PREMIER-DIAGNOSTIC.md) · [Lire les tableaux de bord](03-dashboards.md)
+[Accueil GPU](README.md) · [Premier diagnostic](PREMIER-DIAGNOSTIC.md) · [Lire les tableaux de bord](03-dashboards.md) · [Prendre l’astreinte](ASTREINTE.md)
 
 **Quel est le problème à résoudre ?** Une alerte sur la carte et une réponse trop lente appellent des vérifications différentes. Ce guide vous entraîne à choisir la prochaine vérification à partir de deux essais archivés. Vous pouvez tout faire hors ligne.
 

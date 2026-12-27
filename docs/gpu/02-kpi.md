@@ -80,7 +80,15 @@ Les seuils ci-dessous sont ceux du lab. « Pendant 5 min » signifie que la cond
 | Page mémoire à retirer | `DCGM_FI_DEV_RETIRED_PENDING` = 1 pendant 5 min | [LabGPUPageRetirementPending](../runbooks/LabGPUPageRetirementPending.md) |
 | Dernier code XID | `DCGM_FI_DEV_XID_ERRORS` > 0 pendant 1 min. Datez l’événement dans le journal du noyau et consultez la [table XID](04-diagnostic-et-optimisation.md) | [LabGPUXidError](../runbooks/LabGPUXidError.md), critique |
 | Retransmissions sur le lien entre la carte et la machine | Hausse de `DCGM_FI_DEV_PCIE_REPLAY_COUNTER` sur les 10 dernières minutes, sans délai de maintien | [LabGPUPcieReplays](../runbooks/LabGPUPcieReplays.md) |
-| Écart de présence | Total des GPU allouables dans Kubernetes différent du nombre de séries de température DCGM (`lab:gpu_visible`) pendant 10 min | [LabGPUMissing](../runbooks/LabGPUMissing.md) |
+| Écart de présence | Pendant 10 min, Kubernetes et DCGM indiquent des nombres différents de GPU. La valeur de l’alerte donne la taille de l’écart. | [LabGPUMissing](../runbooks/LabGPUMissing.md) |
+| Inventaires incomplets | Pendant 10 min, les deux totaux sont égaux mais inférieurs au nombre de T4 prévu. | [LabGPUInventoryIncomplete](../runbooks/LabGPUInventoryIncomplete.md) |
+| File et faible activité | Pendant 10 min, la carte reste sous 20 % d’activité et des requêtes attendent sur le même pod vLLM. | [LabGPULowUtilWithQueue](../runbooks/LabGPULowUtilWithQueue.md) |
+| Mémoire utilisée | La mémoire utilisée divisée par la somme utilisée + libre dépasse 95 % pendant 5 min. | [LabGPUMemoryHigh](../runbooks/LabGPUMemoryHigh.md) |
+| Inactivité | La moyenne sur les 30 dernières minutes reste sous 1 % pendant 30 min. Ces durées sont ramenées à 5 min dans le scénario de santé GPU. | [LabGPUIdleCost](../runbooks/LabGPUIdleCost.md) |
+
+**Exemple sur deux T4.** Si Kubernetes annonce deux cartes et que DCGM en voit une, l’écart vaut 1. Si les deux sources en voient une, l’écart vaut 0 mais une carte attendue manque encore. Les deux règles comparent les nombres toutes les fois où le lab Azure prévoit des GPU exclusifs. Elles sont désactivées sur kind, à zéro nœud GPU et dans `gpu-sharing`, où une carte pourrait représenter plusieurs parts. Une mesure absente vaut zéro pour cette comparaison. [Retrouver les cartes une par une](ASTREINTE.md#suivre-une-carte-sur-deux-nœuds).
+
+La règle de faible activité relie les mesures par `namespace` et `pod`. Elle ne peut pas attribuer une file à une carte si l’une des étiquettes manque. Pour les XID, l’alerte suit la carte et son code, même quand le pod change. Les [tests du lab](../../tests/promtool/gpu/astreinte.yml) montrent ces deux situations.
 
 **Puissance et fréquence.** `lab:gpu_power_headroom_watts` soustrait la puissance mesurée de **70 W**, même quand la carte est réglée à 60 W. La marge peut devenir négative lors d’une pointe. Vérifiez la limite appliquée et la valeur de `lab:gpu_throttle_sw_power_cap`. Cette dernière vaut 1 quand le plafond logiciel réduit la fréquence (bit `0x4`). Ce phénomène courant sous charge ne déclenche pas `LabGPUThrottling`.
 
@@ -188,13 +196,15 @@ Les [règles Prometheus](../../gitops/observability/config/templates/rules.yaml)
 
 | Règle | Formule et limites |
 |---|---|
-| `lab:tokens_per_second_per_gpu` | Débit de sortie du serveur sur 5 min divisé par le nombre de séries `GPU_UTIL`. |
+| `lab:tokens_per_second_per_gpu` | Débit de sortie du serveur sur 5 min divisé par le nombre de cartes distinctes publiant `GPU_UTIL`. |
 | `lab:tokens_per_joule` | Débit de sortie sur 5 min divisé par le débit d’énergie en J/s sur les mêmes 5 min. La règle convertit les millijoules en joules. |
 | `lab:gpu_kwh_per_million_tokens` | (1 000 000 ÷ tokens/J) ÷ 3 600 000. Le calcul exige un rendement strictement positif. |
 | `lab:gpu_energy_per_request_joules` | Puissance instantanée des GPU divisée par le débit de succès sur 5 min. Cette estimation varie avec la charge et inclut la consommation entre les requêtes. |
-| `lab:cost_per_million_tokens_usd` | Nombre de séries `GPU_UTIL` × tarif horaire × 1 000 000 ÷ (tokens de sortie/s × 3 600). Le coût du nœud système reste à ajouter. |
+| `lab:cost_per_million_tokens_usd` | Nombre de cartes distinctes publiant `GPU_UTIL` × tarif horaire × 1 000 000 ÷ (tokens de sortie/s × 3 600). Sans débit positif, le coût par million est indéfini. Le coût du nœud système reste à ajouter. |
 | `lab:gpu_mbu` | Octets lus et écrits par seconde estimés par vLLM, divisés par 320 Go/s par GPU visible. Ce rapport estime l’utilisation de la bande passante mémoire. |
 | `lab:gpu_mfu` | Opérations par seconde estimées par vLLM, divisées par 65 mille milliards d’opérations par seconde par GPU visible. Ce rapport estime l’utilisation de la capacité de calcul. |
+
+Avant de comparer les coûts ou le rendement sur deux T4, vérifiez la collecte de **chaque** carte. Si une seule des deux publie son activité, le coût estimé peut être divisé par deux alors que les deux machines restent allumées. Pour éviter de compter plusieurs fois la même carte, les calculs de puissance et d’énergie retiennent une valeur par nœud, numéro et UUID. En cas de doublon, c’est le maximum des puissances ou des débits d’énergie observés.
 
 Les deux dernières règles utilisent des débits sur cinq minutes. Elles nécessitent l’option `--enable-mfu-metrics` du scénario [gpu-health](../../gitops/scenarios/gpu-health.yaml). Le [décodage S4 du 7B AWQ](../../results/2026-11-17-gpu-health-decode-only-direct-s4/server_window.json) donne un MBU de **0,104** contre **0,69** par [calcul simplifié, chapitre 01, §5](01-signaux-du-gpu.md). L’écart demeure inexpliqué. Vérifiez aussi l’activité mémoire, le temps par token et la concurrence. Le MFU de 0,0017 n’a pas fait l’objet d’une validation indépendante.
 
@@ -218,12 +228,12 @@ Pour comprendre ce que vous payez, distinguez quatre nombres.
 <details>
 <summary>Pourquoi le coût d’inactivité peut-il apparaître sans alerte ?</summary>
 
-`lab:gpu_capacity` et `lab:gpu_allocatable` viennent des ressources déclarées par les nœuds. `lab:gpu_allocated` additionne les demandes de GPU des conteneurs dont le pod est en cours d’exécution. `lab:gpu_used` compte les séries `GPU_UTIL` strictement supérieures à 5 %.
+`lab:gpu_capacity` et `lab:gpu_allocatable` retiennent une valeur par nœud puis additionnent les valeurs. `lab:gpu_allocated` additionne les demandes de GPU des conteneurs dont le pod est en cours d’exécution. `lab:gpu_used` compte les cartes dont l’activité dépasse 5 %. Les décomptes DCGM regroupent les séries par nœud, numéro local et UUID. Une même carte associée à deux pods compte ainsi une seule fois.
 
 - `lab:gpu_allocated_idle` calcule le maximum entre zéro et la différence **alloués − utilisés**. Ce total ne dit pas quelle carte reste inactive.
 - `lab:gpu_idle_cost_usd_per_hour` multiplie ce nombre par le [tarif du lab](../../gitops/observability/config/values.yaml). Pour une carte inactive, l’estimation vaut 0,526 $/h.
 - [LabGPUIdleCost](../runbooks/LabGPUIdleCost.md) évalue **chaque série d’activité indépendamment des réservations**. Par défaut, la moyenne de `GPU_UTIL` sur les 30 dernières minutes doit rester sous 1 % pendant 30 min. Dans [gpu-health](../../gitops/scenarios/gpu-health.yaml), la moyenne porte sur 5 min et la condition doit rester vraie pendant 5 min. Ces durées peuvent se chevaucher.
-- `lab:gpu_temp_spread_celsius` soustrait la température minimale de la maximale entre les cartes à un instant donné. Cette comparaison suppose plusieurs GPU sous charge comparable. Le lab a mesuré un seul T4 à la fois.
+- `lab:gpu_temp_spread_celsius` soustrait la température minimale de la maximale entre les cartes à un instant donné. Cette comparaison suppose plusieurs GPU sous charge comparable. Avec une seule carte visible, l’écart vaut aussi zéro.
 
 Par exemple, une carte réservée qui reste à 3 % d’activité compte comme inactive pour le coût. Sa moyenne de 3 % reste au-dessus du seuil d’alerte. Voir le [test d’inactivité, §7](07-resultats-seance.md).
 
