@@ -1,0 +1,25 @@
+{
+  "debut_utc": "2026-12-27T18:57:24.552097+00:00",
+  "commande": "python lab.py run --lab S02",
+  "erreurs": [],
+  "plateforme_collecteur": "Windows 11",
+  "architecture": "AMD64",
+  "cpu_logiques": 12,
+  "python": "3.13.14",
+  "module": "S02",
+  "id": "20261227T185724Z-0c5f514632b4",
+  "fin_utc": "2026-12-27T18:57:24.648806+00:00",
+  "duree_s": 0.021562900044955313,
+  "n": 10,
+  "type": "Simulation de placement et calculs sur archives T4 du 17/11/2026",
+  "parametres": {
+    "noeuds": [
+      "cpu",
+      "t4"
+    ],
+    "ttft_max_s": 5,
+    "e2e_max_s": 30,
+    "taint": "sku=gpu:NoSchedule",
+    "combinaisons": 8
+  }
+}

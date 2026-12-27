@@ -1,0 +1,73 @@
+{
+  "type": "Mesure locale CPU et stockage, délai artificiel",
+  "observations": 20,
+  "comparaisons": [
+    {
+      "nom": "Première lecture et relecture",
+      "avant": 0.2195,
+      "apres": 0.148,
+      "unite": "ms",
+      "source": "observations.lecture_ms, médiane des tours 1 à 3, première puis relecture",
+      "interpretation": "Les données viennent d’être écrites. Le cache est potentiellement déjà chaud.",
+      "alternative": "Une inspection antivirus peut influer sur la première ouverture.",
+      "test": "Comparer des blocs distincts préexistants avec lectures aléatoires sans purger les caches.",
+      "delta": -0.07150000000000001,
+      "ecart_absolu": 0.07150000000000001,
+      "relatif_pct": -32.57403189066059
+    },
+    {
+      "nom": "Lot avec attente injectée",
+      "avant": 0.3557,
+      "apres": 220.7344,
+      "unite": "ms",
+      "source": "observations.lot_ms, médiane des tours 1 à 3, relecture puis pause",
+      "interpretation": "La pause intervient après la fermeture du fichier.",
+      "alternative": "Une désélection du thread peut allonger cette attente.",
+      "test": "Comparer attente_ms à pause_demandee_ms puis mesurer le retour sans délai.",
+      "delta": 220.37869999999998,
+      "ecart_absolu": 220.37869999999998,
+      "relatif_pct": 61956.33961203261
+    },
+    {
+      "nom": "Lecture avant la pause",
+      "avant": 0.148,
+      "apres": 0.1489,
+      "unite": "ms",
+      "source": "observations.lecture_ms, médiane des tours 1 à 3, relecture puis pause",
+      "interpretation": "Ce chronomètre s’arrête à la fermeture du fichier.",
+      "alternative": "Un autre lecteur peut entrer en concurrence.",
+      "test": "Comparer la file disque et une seconde série sans concurrence.",
+      "delta": 0.0009000000000000119,
+      "ecart_absolu": 0.0009000000000000119,
+      "relatif_pct": 0.6081081081081162
+    },
+    {
+      "nom": "CPU du thread avec préparation accrue",
+      "avant": 0.0,
+      "apres": 46.875,
+      "unite": "ms",
+      "source": "observations.cpu_ms, médiane des tours 1 à 3, relecture puis préparation",
+      "interpretation": "Le contrôle du même bloc est répété, sans relire le fichier.",
+      "alternative": "Les autres processus peuvent retarder le thread sans consommer son temps CPU.",
+      "test": "Rapprocher preparation_ms et cpu_ms des limites CPU du conteneur.",
+      "delta": 46.875,
+      "ecart_absolu": 46.875,
+      "relatif_pct": null
+    },
+    {
+      "nom": "Retour au traitement de référence",
+      "avant": 220.7344,
+      "apres": 0.7701,
+      "unite": "ms",
+      "source": "observations.lot_ms, médiane des tours 1 à 3, pause puis retour",
+      "interpretation": "Le dernier lot utilise de nouveau un seul contrôle sans injection.",
+      "alternative": "Une baisse peut aussi venir du cache.",
+      "test": "Refaire les paires dans l’ordre inverse.",
+      "delta": -219.96429999999998,
+      "ecart_absolu": 219.96429999999998,
+      "relatif_pct": -99.65111917308765
+    }
+  ],
+  "conclusion": "Critères locaux atteints. Examiner séparément le temps de lecture et le temps du lot.",
+  "limites": "Trois blocs sur le même poste, aucun montage distant ni débit GPU validé. Cache froid non démontré."
+}

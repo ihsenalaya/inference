@@ -1,0 +1,34 @@
+{
+  "type": "Mesure HTTP en boucle locale, modèle factice et effet simulé",
+  "observations": 6,
+  "comparaisons": [
+    {
+      "nom": "Effets par demande",
+      "avant": 2,
+      "apres": 1,
+      "unite": "effets",
+      "source": "experience.py, essai, médiane de effets par protection (3 par bras)",
+      "interpretation": "Une clé commune protège le compteur local.",
+      "alternative": "Un registre isolé par région perdrait cette garantie.",
+      "test": "Tester deux registres et une écriture concurrente.",
+      "delta": -1,
+      "ecart_absolu": 1,
+      "relatif_pct": -50.0
+    },
+    {
+      "nom": "Reprise sur boucle locale",
+      "avant": 4.0899,
+      "apres": 3.9489,
+      "unite": "ms",
+      "source": "experience.py, essai, médiane de reprise_ms par protection (3 par bras)",
+      "interpretation": "Ce délai inclut la détection et la réponse de B.",
+      "alternative": "Le système peut retarder un thread.",
+      "test": "Répéter à charge contrôlée, sans conclure sur quelques millisecondes.",
+      "delta": -0.14100000000000001,
+      "ecart_absolu": 0.14100000000000001,
+      "relatif_pct": -3.4475170542067044
+    }
+  ],
+  "conclusion": "Critères locaux atteints. Une nouvelle requête remplace le flux incomplet.",
+  "limites": "Routage en mémoire à sonde immédiate, appels séquentiels, registre commun sans concurrence. Aucun Front Door ni GPU."
+}

@@ -6,26 +6,37 @@
 
 Vous prenez l’astreinte du lab. Une **astreinte** est une période où une personne surveille le service et intervient en cas de problème. Vous allez suivre la remise en route du 27 décembre 2026 jusqu’à la fermeture du lab. L’enjeu est de distinguer la santé des machines, la capacité à lancer un calcul et la qualité de la réponse reçue.
 
-## Première séance en 15 minutes
+## Une même machine peut être prête pour trois choses différentes
 
-1. **Pendant 3 minutes**, ouvrez [l’atelier](atelier.html) depuis la copie locale du dépôt, en gardant `mesures.js` à côté. Cherchez quand le premier nœud GPU devient prêt. Si vous lisez ce cours sur GitHub, utilisez la [chronologie en tableau](../../../results/2026-12-27-aks-t4/README.md).
-2. **Pendant 5 minutes**, notez le premier instant auquel vous accepteriez de dire « les deux cartes savent calculer », puis « les deux copies du modèle répondent ». Pour chaque phrase, citez une preuve.
-3. **Pendant 5 minutes**, vérifiez votre raisonnement avec [le chapitre 03](03-observer.md). Cherchez une conclusion impossible à tirer de cinq questions.
-4. **Pendant 2 minutes**, expliquez le résultat à une personne qui ne connaît pas les GPU. Enregistrez votre réponse si vous voulez la comparer après le parcours.
+Prenez le nœud A. C’est une machine virtuelle Azure à laquelle est attachée une carte NVIDIA T4. Sur cette machine, Kubernetes lance un **Pod**, l’unité qui contient ici le serveur de chat. Quand un collègue vous dit « c’est prêt », demandez-lui quel composant il regarde.
 
-Aucun compte cloud requis. L’atelier et le corrigé fonctionnent hors ligne. Les commandes de consultation d’une plateforme active sont facultatives. Si un outil manque, gardez le support écrit et les mesures fournies. Le [glossaire](../../sre/GLOSSAIRE.md) aide à retrouver un mot.
+```mermaid
+flowchart TB
+  N["09 h 17 min 02 s · nœud prêt"] -->|"386 s jusqu’au placement"| P["09 h 23 min 28 s · Pod Qwen placé"]
+  P -->|"48 s dont 43 s pour préparer les fichiers"| M["09 h 24 min 16 s · démarrage de vLLM"]
+  M -->|"142 s jusqu’au contrôle réussi"| R["09 h 26 min 38 s · Pod prêt"]
+  R --> V["Questions directes puis passage par LiteLLM"]
+```
 
-## Cinq chapitres, deux séances
+1. **La machine peut participer au cluster.** La carte doit encore être reconnue par le pilote, puis annoncée à Kubernetes. Plusieurs opérations avancent en parallèle. Le délai de 386 s couvre tout cet intervalle.
+2. **Kubernetes a trouvé une place pour Qwen.** Le Pod peut préparer les fichiers. Le logiciel vLLM doit encore charger le modèle et réussir ses contrôles. Cela ajoute 48 + 142 = **190 s**.
+3. **Le Pod accepte du trafic.** Sur A, la première question directe a produit du texte après 1,366 s. Ce délai commence à l’envoi de la question. Il ne comprend aucune des minutes de préparation précédentes.
 
-| Séance | Chapitre | Travail à produire | Durée indicative |
-|---|---|---|---:|
-| Comprendre | [01 · Architecture et responsabilités](01-architecture.md) | Dessiner une requête et nommer l’équipe à contacter à chaque étape | 20 min |
-| Comprendre | [02 · Implémentation de la plateforme](02-implementation.md) | Rendre la configuration Helm et prédire le placement avec une ou deux cartes | 35 min |
-| Comprendre | [03 · Observer le service](03-observer.md) | Relier la carte au pod, puis aux réponses du modèle | 35 min |
-| Prendre l’astreinte | [04 · Diagnostiquer les incidents](04-incidents.md) | Choisir le prochain contrôle et justifier une intervention ou une attente | 40 min |
-| Prendre l’astreinte | [05 · Reproduire le test et défendre la décision](05-entretien.md) | Recalculer les délais, contrôler les flux et présenter un bilan en 90 secondes | 35 min |
+Du nœud prêt au Pod prêt, on obtient **386 + 190 = 576 s**, soit **9 min 36 s** sur A. Pour la démonstration à deux copies, il faut aussi attendre B, prêt sept secondes après A. Le chiffre de **13 min 22 s** part de la demande de démarrage d’AKS à 09 h 13 min 23 s et se termine quand la seconde copie est prête. Ces deux chiffres répondent donc à deux questions différentes.
 
-**Prévoyez 2 h 45 pour les deux séances.** Vous pouvez refaire les exercices en changeant de rôle. Une personne joue le responsable du service, une autre montre les preuves et une troisième cherche une hypothèse alternative.
+[Suivre les états dans l’atelier du matin](atelier.html) · [Lire les événements originaux](../../../results/2026-12-27-aks-t4/README.md) · [Voir les cinq cas illustrés](../../../nvidia-devops-labs/cas-aks.html)
+
+## Du premier dessin à la décision d’astreinte
+
+| Chapitre | Question à savoir expliquer |
+|---|---|
+| [01 · Architecture](01-architecture.md) | Qui choisit la carte, qui choisit la copie et qui fait le calcul ? |
+| [02 · Configuration](02-implementation.md) | Que fait une ligne de YAML demandant deux copies ? |
+| [03 · Observations](03-observer.md) | Que disent les compteurs sur la personne qui attend le texte ? |
+| [04 · Incidents](04-incidents.md) | Quelle est la première étape qui manque et qui peut agir ? |
+| [05 · Entretien](05-entretien.md) | Que peut-on promettre au client après cinq appels ? |
+
+**Autre séance, autre question.** Le soir du 27 décembre, les deux copies de Qwen ont été suspendues pour observer directement la T4, puis provoquer une panne de communication. Poursuivez avec [le calcul CUDA](../../../nvidia-devops-labs/labs/S01/README.md), puis [la somme manquante sur les deux cartes](../../../nvidia-devops-labs/labs/S06/README.md). Les mesures du chat et les mesures de calcul ont été recueillies séparément.
 
 ## Les premiers mots à connaître
 

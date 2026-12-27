@@ -1,0 +1,9 @@
+# Fragment pour revue sur papier ou intégration locale, jamais envoyé.
+spec:
+  tolerations: []  # TODO accepter uniquement le taint du pool de référence
+  affinity: {}     # TODO cibler le label du pool
+  containers:
+    - name: test
+      resources:
+        requests: {cpu: 250m, memory: 512Mi}
+        limits: {cpu: 250m, memory: 512Mi}  # TODO réserver la carte

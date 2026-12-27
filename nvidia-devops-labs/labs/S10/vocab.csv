@@ -1,0 +1,8 @@
+terme;definition;distinction;exemple;phrase
+origin;Service régional cible du routeur;Le nom public désigne le point d'entrée;A et B répondent à deux ports distincts;Each origin serves the same model version.
+health probe;Requête périodique pour observer l'état d'une origine;Une vraie demande traverse davantage de composants;GET /ready/model-v1;What exactly does this probe check?
+readiness;Aptitude à accepter le travail attendu;La liveness décrit un processus encore vivant;HTTP 503 avant chargement;Readiness must include the model.
+failover;Transfert des nouvelles demandes vers un secours;Le failback indique le retour au primaire;La demande suivante arrive sur B;We measured failover from the client side.
+in-flight request;Requête commencée dont le résultat est incomplet;Le prochain appel peut emprunter une autre route;Trois octets sur les sept annoncés;How do we handle in-flight requests?
+idempotency key;Clé stable qui identifie une même intention métier lors des reprises;Un identifiant de tentative change à chaque essai;Deux appels utilisent req-1;Reuse the idempotency key when retrying.
+recovery time objective;Délai de reprise maximal visé;Le délai mesuré est une observation;Budget convenu avant le test;Can the backup meet our recovery time objective?

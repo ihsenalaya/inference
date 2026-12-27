@@ -1,0 +1,8 @@
+terme;definition;distinction;exemple;phrase
+taint;Marque qui écarte certains Pods;Un label décrit le nœud;sku=gpu:NoSchedule;This taint keeps unrelated jobs off the GPU pool.
+toleration;Permission de franchir un taint compatible;Une affinité exige ou préfère une cible;spec.tolerations;Which taint does this pod tolerate?
+node affinity;Règle portant sur les labels du nœud;Pod affinity rapproche des Pods;workload In inference;We require node affinity for this workload.
+allocatable;Quantité annoncée pour les Pods;La capacité libre tient compte des demandes déjà placées;Une T4 déjà réservée figure encore dans allocatable;Allocatable capacity includes the devices already assigned.
+device plugin;Composant qui annonce les cartes au kubelet et aide à les attribuer;Le pilote communique avec le matériel;nvidia.com/gpu dans le statut du nœud;Is the device plugin reporting healthy GPUs?
+scrape interval;Temps entre deux collectes Prometheus;La fenêtre de calcul peut contenir plusieurs collectes;15 s dans les valeurs GitOps;A brief spike may fall between two scrapes.
+goodput;Débit utile qui respecte les critères du service;Le débit brut inclut aussi les réponses trop lentes;Tokens à temps divisés par les secondes du test;Our goodput fell while raw throughput stayed flat.

@@ -1,0 +1,22 @@
+{
+  "debut_utc": "2026-12-27T18:57:28.849506+00:00",
+  "commande": "python lab.py run --lab S10",
+  "erreurs": [],
+  "plateforme_collecteur": "Windows 11",
+  "architecture": "AMD64",
+  "cpu_logiques": 12,
+  "python": "3.13.14",
+  "module": "S10",
+  "id": "20261227T185728Z-ab57b05952d8",
+  "fin_utc": "2026-12-27T18:57:29.376577+00:00",
+  "duree_s": 0.46144620003178716,
+  "n": 6,
+  "type": "Mesure HTTP en boucle locale, modèle factice et effet simulé",
+  "parametres": {
+    "repetitions": 3,
+    "octets": 7,
+    "timeout_s": 2,
+    "sonde": "GET /ready/model-v1",
+    "chauffe_exclue": 1
+  }
+}

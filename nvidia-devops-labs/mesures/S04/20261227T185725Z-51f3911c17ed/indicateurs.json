@@ -1,0 +1,34 @@
+{
+  "type": "Étude de conception, fenêtres synthétiques de mise à jour",
+  "observations": 10,
+  "comparaisons": [
+    {
+      "nom": "Deuxième fenêtre du scénario lent · réponses à temps",
+      "avant": 99,
+      "apres": 96,
+      "unite": "réponses sur 100",
+      "source": "latence, reference[1] et candidat[1]",
+      "interpretation": "Le seuil absolu tient, la baisse dépasse la tolérance de deux points.",
+      "alternative": "La distribution des longueurs de réponse pourrait avoir changé.",
+      "test": "Rejouer les mêmes entrées et sorties bornées sur témoin et candidat après chauffe.",
+      "delta": -3,
+      "ecart_absolu": 3,
+      "relatif_pct": -3.0303030303030303
+    },
+    {
+      "nom": "Capacité disponible après retrait de la carte témoin",
+      "avant": 6,
+      "apres": 5,
+      "unite": "req/s",
+      "source": "témoin puis pointe, restant_rps avec pointe_rps fixé à 5",
+      "interpretation": "La réserve de 20 % disparaît dans le second scénario.",
+      "alternative": "Une réduction temporaire de la charge pourrait rétablir la marge.",
+      "test": "Mesurer le débit utile du pool restant au trafic prévu et contrôler le SLO.",
+      "delta": -1,
+      "ecart_absolu": 1,
+      "relatif_pct": -16.666666666666668
+    }
+  ],
+  "conclusion": "Le test CUDA ne suffit pas pour garantir la continuité de service.",
+  "limites": "Hypothèses pédagogiques. Aucun entraînement interrompu, changement d’hôte ou test de pilote réel."
+}

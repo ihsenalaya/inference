@@ -1,0 +1,9 @@
+terme;definition;distinction;exemple;phrase
+driver;Pilote qui permet au système de dialoguer avec la carte;Le runtime CUDA est utilisé par le programme;580.95.05 dans les valeurs du dépôt;Who owns the driver on these nodes?
+kernel module;Code chargé dans le noyau Linux;Un noyau CUDA est une fonction sur GPU;Module nvidia dans lsmod;Does the module load on the new kernel?
+canary;Cible limitée utilisée pour vérifier un changement;Un déploiement progressif étend ensuite le périmètre;Un nœud isolé sur une version candidate;We will start with one canary node.
+blast radius;Étendue des conséquences possibles;La probabilité décrit la fréquence du risque;Un seul domaine de panne exposé;How can we limit the blast radius?
+drain;Évacuation contrôlée de charges sur un nœud;Cordon empêche de nouveaux placements ordinaires;Réplicas replacés ailleurs;Can we drain this node without dropping requests?
+rollback;Retour à une configuration éprouvée;Une correction en avant apporte une autre version;Restauration de l’image témoin;We must rehearse the rollback before the change.
+headroom;Réserve de capacité au-dessus du besoin;La capacité totale inclut aussi la charge utile;6 req/s disponibles pour une pointe à 5;We need more headroom during the upgrade.
+checkpoint;État sauvegardé pour reprendre le calcul;Une image de conteneur conserve le logiciel;Étape et optimiseur enregistrés;When did you last restore a checkpoint?

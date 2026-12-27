@@ -1,0 +1,86 @@
+{
+  "type": "Recalcul des archives de novembre et simulation distincte, aucun nouveau GPU",
+  "observations": 767,
+  "comparaisons": [
+    {
+      "nom": "Archive interactive, succès seuls puis tous les envois",
+      "avant": 100.0,
+      "apres": 100.0,
+      "unite": "%",
+      "source": "2026-11-17-baseline-7b-interactive-class/requests.csv, 300 départs sur 300 s, 0 erreurs, 300 conformes",
+      "interpretation": "Le second dénominateur inclut les erreurs. Les délais des demandes restent identiques.",
+      "alternative": "Une capture incomplète pourrait encore sous-estimer les échecs.",
+      "test": "Réconcilier chaque envoi avec les journaux côté client avant de fixer le SLO.",
+      "delta": 0.0,
+      "ecart_absolu": 0.0,
+      "relatif_pct": 0.0
+    },
+    {
+      "nom": "Archive batch, succès seuls puis tous les envois",
+      "avant": 98.96373056994818,
+      "apres": 44.31554524361949,
+      "unite": "%",
+      "source": "2026-11-17-baseline-7b-batch-class/requests.csv, 431 départs sur 300 s, 238 erreurs, 191 conformes",
+      "interpretation": "Le second dénominateur inclut les erreurs. Les délais des demandes restent identiques.",
+      "alternative": "Une capture incomplète pourrait encore sous-estimer les échecs.",
+      "test": "Réconcilier chaque envoi avec les journaux côté client avant de fixer le SLO.",
+      "delta": -54.648185326328694,
+      "ecart_absolu": 54.648185326328694,
+      "relatif_pct": -55.22041763341067
+    },
+    {
+      "nom": "Premier jeton médian",
+      "avant": 11.0,
+      "apres": 2.0,
+      "unite": "s",
+      "source": "experience.py, simuler, origine=simulation, interactive, commun/dedie, ttft_s",
+      "interpretation": "Une file dédiée retire les longues tâches devant le chat.",
+      "alternative": "Une autre durée de batch ou un ordonnanceur préemptif changerait la file.",
+      "test": "Réduire batch_s dans les deux bras, conserver chaque identifiant et comparer à nouveau.",
+      "delta": -9.0,
+      "ecart_absolu": 9.0,
+      "relatif_pct": -81.81818181818181
+    },
+    {
+      "nom": "Retard médian du batch",
+      "avant": 0.0,
+      "apres": 3.0,
+      "unite": "s",
+      "source": "experience.py, simuler, origine=simulation, batch, commun/dedie, retard_s",
+      "interpretation": "Avec une seule file batch dédiée, deux lots attendent leur tour.",
+      "alternative": "Une autre durée de batch ou un ordonnanceur préemptif changerait la file.",
+      "test": "Réduire batch_s dans les deux bras, conserver chaque identifiant et comparer à nouveau.",
+      "delta": 3.0,
+      "ecart_absolu": 3.0,
+      "relatif_pct": null
+    },
+    {
+      "nom": "Chats à temps",
+      "avant": 0.0,
+      "apres": 100.0,
+      "unite": "%",
+      "source": "experience.py, simuler, origine=simulation, interactive, commun/dedie, bon",
+      "interpretation": "Les deux limites sont testées sur chaque chat.",
+      "alternative": "Une autre durée de batch ou un ordonnanceur préemptif changerait la file.",
+      "test": "Réduire batch_s dans les deux bras, conserver chaque identifiant et comparer à nouveau.",
+      "delta": 100.0,
+      "ecart_absolu": 100.0,
+      "relatif_pct": null
+    },
+    {
+      "nom": "Lots à temps",
+      "avant": 100.0,
+      "apres": 50.0,
+      "unite": "%",
+      "source": "experience.py, simuler, origine=simulation, batch, commun/dedie, bon",
+      "interpretation": "Une capacité réservée au chat ne travaille plus pour le batch.",
+      "alternative": "Une autre durée de batch ou un ordonnanceur préemptif changerait la file.",
+      "test": "Réduire batch_s dans les deux bras, conserver chaque identifiant et comparer à nouveau.",
+      "delta": -50.0,
+      "ecart_absolu": 50.0,
+      "relatif_pct": -50.0
+    }
+  ],
+  "conclusion": "Comparer les deux classes séparément et négocier les priorités avant de dédier un serveur.",
+  "limites": "Archives de charges différentes. Simulation FIFO sans partage matériel, batching continu, chauffe ni panne. Aucune prévision de production."
+}

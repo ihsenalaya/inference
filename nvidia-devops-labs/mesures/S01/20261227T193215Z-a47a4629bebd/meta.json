@@ -1,0 +1,24 @@
+{
+  "debut_utc": "2026-12-27T19:32:15.490928+00:00",
+  "commande": "python labs/S01/campagne.py execute [cible vérifiée et masquée]",
+  "erreurs": [],
+  "plateforme_collecteur": "Windows 11",
+  "architecture": "AMD64",
+  "cpu_logiques": 12,
+  "python": "3.13.14",
+  "module": "S01",
+  "id": "20261227T193215Z-a47a4629bebd",
+  "fin_utc": "2026-12-27T19:32:54.735120+00:00",
+  "duree_s": 39.22316699998919,
+  "n": 12,
+  "type": "Mesure CUDA sur T4",
+  "parametres": {
+    "synthetique": false,
+    "dimension": 2048,
+    "cycles": 3,
+    "image": "vllm/vllm-openai@sha256:befccf0e7e4089aa23926bb6f887a85c0d46c2a99e6de5c5ffdf5cb7957c5b34",
+    "dtype": "float32",
+    "lot": 8,
+    "chauffe": "3 opérations exclues par cycle"
+  }
+}

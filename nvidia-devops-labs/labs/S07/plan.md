@@ -1,0 +1,7 @@
+# S07 · Protocole de localisation d’un retard
+
+**Question.** Quand le lot dépasse 200 ms, quelle étape consomme le délai ?  
+**Hypothèse réfutable.** Une seule attente artificielle de 220 ms ajoutée entre la lecture et la préparation doit faire dépasser 200 ms à la médiane du lot sans ajouter 20 ms à la médiane de lecture. En augmentant uniquement le travail de préparation, le temps CPU doit monter.  
+**Témoin et variable.** Même fichier local de 256 Kio, même contenu et même lecteur. Dans chaque bloc, première lecture après création puis relecture immédiate. Comparer à cette relecture trois conditions indépendantes, une pause injectée, une préparation CPU plus longue puis le retour au témoin. Ordre des deux perturbations alterné. Première lecture après écriture ne signifie pas cache froid.  
+**Constantes.** Même processus, un seul lot à la fois, ouverture et fermeture incluses dans le temps de lecture. Un bloc d’échauffement exclu, trois blocs avec fichier distinct. Durées monotones et temps CPU du thread en ms. Publier médianes et effectifs avec les valeurs individuelles.  
+**Risques et décision.** Cache du système, autres processus et antivirus peuvent influer. Si une phase est incomplète ou corrompue, la signaler et refuser le verdict. Aucun vidage du cache, aucun montage, aucune écriture à distance. Le test distant réel est séparé et bloqué sans deux fichiers identiques autorisés, un local et un sur montage distant. Un coût d’accès éventuel requiert accord préalable.

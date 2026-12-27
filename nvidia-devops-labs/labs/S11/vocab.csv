@@ -1,0 +1,8 @@
+terme;definition;distinction;exemple;phrase
+warm capacity;Capacité prête à traiter une demande;Une VM allouée peut encore charger son modèle;Une demande témoin aboutit;How much warm capacity do we need at night?
+cold start;Délai avant de pouvoir servir sans capacité déjà prête;Le temps au premier jeton concerne une demande particulière;Chargement du modèle après création du Pod;We included cold starts in our estimate.
+GPU-hour;Une carte allouée pendant une heure;Le pourcentage de calcul décrit une autre dimension;Deux cartes pendant trente minutes;We pay for GPU-hours even at low traffic.
+break-even point;Niveau auquel deux options ont le même coût total;Un plafond budgétaire est une contrainte distincte;Perte évitable égale au surcoût;What is our break-even point?
+avoidable loss;Part d'une perte qu'une option peut empêcher;La perte totale peut inclure des pannes communes;Seule une partie du manque à gagner disparaît;Only count the loss we can actually avoid.
+sensitivity analysis;Calcul répété en faisant varier une hypothèse;Une analyse de sensibilité ne donne pas une probabilité;Trois hypothèses de prix horaire;The sensitivity analysis covers three price points.
+trade-off;Choix entre des avantages et des contraintes;Un risque décrit un résultat incertain;Délai réduit contre coût fixe plus élevé;The trade-off is faster recovery at a higher fixed cost.

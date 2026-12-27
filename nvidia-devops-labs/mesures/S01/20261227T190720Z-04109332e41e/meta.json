@@ -1,0 +1,22 @@
+{
+  "debut_utc": "2026-12-27T19:07:20.030542+00:00",
+  "commande": "python lab.py run --lab S01",
+  "erreurs": [],
+  "plateforme_collecteur": "Linux 6.6.87.2-microsoft-standard-WSL2",
+  "architecture": "x86_64",
+  "cpu_logiques": 12,
+  "python": "3.10.12",
+  "module": "S01",
+  "id": "20261227T190720Z-04109332e41e",
+  "fin_utc": "2026-12-27T19:07:20.223645+00:00",
+  "duree_s": 0.05910257099458249,
+  "n": 12,
+  "type": "Simulation S01",
+  "parametres": {
+    "synthetique": true,
+    "dimension": 2048,
+    "cycles": 3,
+    "fenetre": "secondes fictives",
+    "chauffe": "3 opérations par cycle exclues"
+  }
+}

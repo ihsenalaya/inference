@@ -1,0 +1,71 @@
+{
+  "debut_utc": "2026-12-27T18:57:28.128775+00:00",
+  "commande": "python lab.py run --lab S08",
+  "erreurs": [],
+  "plateforme_collecteur": "Windows 11",
+  "architecture": "AMD64",
+  "cpu_logiques": 12,
+  "python": "3.13.14",
+  "module": "S08",
+  "id": "20261227T185728Z-3c684258b6a5",
+  "fin_utc": "2026-12-27T18:57:28.205463+00:00",
+  "duree_s": 0.012739699974190444,
+  "n": 16,
+  "type": "Simulation FinOps sur segments fictifs",
+  "parametres": {
+    "fenetre_h": 24,
+    "tarif_fictif_usd_gpu_h": 10,
+    "bilans": [
+      {
+        "jour": "A",
+        "tentatives": 2,
+        "relances": 0,
+        "reussis": 2,
+        "reserve_h": 6.0,
+        "echec_h": 0.0,
+        "actif_h": 5.0,
+        "inactif_reserve_h": 1.0,
+        "libre_h": 2.0,
+        "avec_pid_h": 0.0,
+        "parc_h": 8.0,
+        "usd_fictifs": 80.0,
+        "reserve_par_succes_h": 3.0
+      },
+      {
+        "jour": "B",
+        "tentatives": 4,
+        "relances": 2,
+        "reussis": 2,
+        "reserve_h": 8.0,
+        "echec_h": 2.0,
+        "actif_h": 6.0,
+        "inactif_reserve_h": 2.0,
+        "libre_h": 8.0,
+        "avec_pid_h": 3.0,
+        "parc_h": 16.0,
+        "usd_fictifs": 160.0,
+        "reserve_par_succes_h": 4.0
+      },
+      {
+        "jour": "C",
+        "tentatives": 2,
+        "relances": 0,
+        "reussis": 2,
+        "reserve_h": 6.0,
+        "echec_h": 0.0,
+        "actif_h": 5.0,
+        "inactif_reserve_h": 1.0,
+        "libre_h": 10.0,
+        "avec_pid_h": 3.0,
+        "parc_h": 16.0,
+        "usd_fictifs": 160.0,
+        "reserve_par_succes_h": 3.0
+      }
+    ],
+    "alertes": [
+      "NORMAL",
+      "VERIFIER_CAPACITE",
+      "VERIFIER_CAPACITE"
+    ]
+  }
+}

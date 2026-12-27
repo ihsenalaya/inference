@@ -1,0 +1,11 @@
+# Copier dans un fichier .tf d'un dossier local neuf à côté d'une copie de main.tf.
+# Le plan doit refuser un gestionnaire inconnu et deux gestionnaires simultanés.
+variable "gestionnaires" {
+  type    = set(string)
+  default = ["operator"]
+}
+
+output "proprietaire" {
+  value = var.gestionnaires
+  # TODO ajouter une precondition. Valeurs permises : image, aks ou operator.
+}

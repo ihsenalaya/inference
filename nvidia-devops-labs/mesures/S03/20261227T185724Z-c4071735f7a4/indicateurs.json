@@ -1,0 +1,60 @@
+{
+  "type": "Simulation FIFO et rejeu indépendant de mesures AKS du 27/12/2026",
+  "observations": 16,
+  "comparaisons": [
+    {
+      "nom": "Simulation · début de C, quota 1 puis 2",
+      "avant": 135,
+      "apres": 75,
+      "unite": "s",
+      "source": "job C, debut_calcul_s pour quota 1 puis 2",
+      "interpretation": "La seconde place autorise deux travaux simultanés.",
+      "alternative": "Une contrainte d’affinité pourrait également réduire le parallélisme.",
+      "test": "Comparer les conditions Admitted des Workloads et PodScheduled des Pods.",
+      "delta": -60,
+      "ecart_absolu": 60,
+      "relatif_pct": -44.44444444444444
+    },
+    {
+      "nom": "Simulation · début de C, quota 2 puis 3",
+      "avant": 75,
+      "apres": 75,
+      "unite": "s",
+      "source": "job C, debut_calcul_s pour quota 2 puis 3",
+      "interpretation": "C attend le placement au lieu de l’admission. Le début reste inchangé.",
+      "alternative": "Une contrainte d’affinité pourrait également réduire le parallélisme.",
+      "test": "Comparer les conditions Admitted des Workloads et PodScheduled des Pods.",
+      "delta": 0,
+      "ecart_absolu": 0,
+      "relatif_pct": 0.0
+    },
+    {
+      "nom": "Coût fictif des deux cartes, quotas 1 puis 2",
+      "avant": 0.1,
+      "apres": 0.06666666666666667,
+      "unite": "USD",
+      "source": "2 × max(fin_s) par quota × tarif_fictif_usd_h / 3600",
+      "interpretation": "Une file plus courte réduit ici la durée provisionnée jusqu’à extinction immédiate.",
+      "alternative": "Un pool qui reste allumé toute la journée coûterait autant dans les deux cas.",
+      "test": "Rapprocher les horaires réels des instances avec les quantités facturées par Azure.",
+      "delta": -0.03333333333333334,
+      "ecart_absolu": 0.03333333333333334,
+      "relatif_pct": -33.333333333333336
+    },
+    {
+      "nom": "Archive AKS · moyenne du premier texte, appels 1 puis 2",
+      "avant": 1.3675000000000002,
+      "apres": 0.47450000000000003,
+      "unite": "s",
+      "source": "results/2026-12-27-aks-t4/mesures.json → direct[].requests[].ttft_s, deux cartes par rang",
+      "interpretation": "Le second texte commence plus vite sur ces deux paires.",
+      "alternative": "Ordre de passage, cache du préfixe et tunnels influencent aussi la mesure.",
+      "test": "Alterner préfixe identique et nouveau après mise en température, sur trois séries indépendantes.",
+      "delta": -0.8930000000000001,
+      "ecart_absolu": 0.8930000000000001,
+      "relatif_pct": -65.30164533820842
+    }
+  ],
+  "conclusion": "Le plafond, la capacité et la disponibilité du modèle interviennent à des instants distincts.",
+  "limites": "Aucun contrôleur Kueue ni autoscaler exécuté. Un redémarrage AKS archivé, deux paires de requêtes directes. Taux fictif hors CPU, disques et réseau."
+}

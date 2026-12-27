@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="782" role="img">
+<rect width="100%" height="100%" fill="#fffdf7"/>
+<g font-family="Arial,sans-serif" fill="#123548" font-size="17">
+<text x="24" y="30" font-weight="bold">S01 · Mesure CUDA sur T4</text>
+<text x="24" y="60">Avant (bleu) et après (vert) · échelle propre à chaque indicateur</text>
+<text x="24" y="100" font-weight="bold">Multiplications terminées · repos → calcul</text>
+<text x="24" y="128">Avant</text>
+<rect x="106.0" y="113" width="0.0" height="16" fill="#15465f"/>
+<text x="702" y="128">0 matrices/s</text>
+<text x="24" y="156">Après</text>
+<rect x="106.0" y="141" width="580.0" height="16" fill="#087365"/>
+<text x="702" y="156">323,566 matrices/s</text>
+<text x="24" y="212" font-weight="bold">Activité de la carte · repos → calcul</text>
+<text x="24" y="240">Avant</text>
+<rect x="106.0" y="225" width="0.0" height="16" fill="#15465f"/>
+<text x="702" y="240">0 %</text>
+<text x="24" y="268">Après</text>
+<rect x="106.0" y="253" width="580.0" height="16" fill="#087365"/>
+<text x="702" y="268">100 %</text>
+<text x="24" y="324" font-weight="bold">Mémoire occupée · repos → calcul</text>
+<text x="24" y="352">Avant</text>
+<rect x="106.0" y="337" width="533.3668341708543" height="16" fill="#15465f"/>
+<text x="702" y="352">183 Mio</text>
+<text x="24" y="380">Après</text>
+<rect x="106.0" y="365" width="580.0" height="16" fill="#087365"/>
+<text x="702" y="380">199 Mio</text>
+<text x="24" y="436" font-weight="bold">Multiplications terminées · calcul → retour</text>
+<text x="24" y="464">Avant</text>
+<rect x="106.0" y="449" width="580.0" height="16" fill="#15465f"/>
+<text x="702" y="464">323,566 matrices/s</text>
+<text x="24" y="492">Après</text>
+<rect x="106.0" y="477" width="0.0" height="16" fill="#087365"/>
+<text x="702" y="492">0 matrices/s</text>
+<text x="24" y="548" font-weight="bold">Activité de la carte · calcul → retour</text>
+<text x="24" y="576">Avant</text>
+<rect x="106.0" y="561" width="580.0" height="16" fill="#15465f"/>
+<text x="702" y="576">100 %</text>
+<text x="24" y="604">Après</text>
+<rect x="106.0" y="589" width="0.0" height="16" fill="#087365"/>
+<text x="702" y="604">0 %</text>
+<text x="24" y="660" font-weight="bold">Mémoire occupée · calcul → retour</text>
+<text x="24" y="688">Avant</text>
+<rect x="106.0" y="673" width="580.0" height="16" fill="#15465f"/>
+<text x="702" y="688">199 Mio</text>
+<text x="24" y="716">Après</text>
+<rect x="106.0" y="701" width="580.0" height="16" fill="#087365"/>
+<text x="702" y="716">199 Mio</text>
+</g></svg>

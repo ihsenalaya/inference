@@ -6,19 +6,38 @@
 
 Le **SRE** (*Site Reliability Engineering*) est la pratique qui consiste à mesurer la fiabilité d’un service et à agir quand elle se dégrade. Ici, le service utilise un modèle de langage déjà entraîné pour générer des réponses. C’est **l’inférence**.
 
-## Commencer en quinze minutes
+## Commencez par un incident de notre AKS
 
-**Entretien NVIDIA.** Après les premiers diagnostics, entraînez-vous sur [14 incidents avec réponses orales](../../labs/07-interview/CASES.md). Le [parcours de plateforme GPU](../../labs/README.md) précise les exercices accessibles sans carte.
+Le 23 décembre, l’une de nos tâches finit en **56 secondes**. Son programme n’a pourtant tourné que **7 secondes**. Où sont passées les 49 secondes restantes ? Ouvrez [le cas KAI](../../nvidia-devops-labs/cas-aks.html#kai) et suivez la tâche B avant, pendant et après son placement.
+
+```mermaid
+flowchart LR
+   Q["Tâche B créée"] -->|"49 s · aucun nœud"| D["T4 attribuée, le conteneur démarre"]
+   D -->|"7 s · programme en cours"| F["Tâche terminée"]
+```
+
+Le délai est surtout dû à l’attente d’une place. Une T4 était réservée à Qwen. L’autre exécutait déjà le calcul A et la file de calcul n’avait droit qu’à un GPU. Même un programme instantané aurait laissé B attendre 49 secondes dans ces conditions. C’est pourquoi on commence par situer l’attente avant de choisir une solution. [Retrouver les heures et la règle de placement](tp-kai-2t4.md).
+
+### Choisissez la question qui vous intéresse
+
+| Si vous vous demandez… | Ouvrez cette explication |
+|---|---|
+| Comment une question devient-elle du texte ? | [Suivre une réponse du chat](00-premiers-pas.md) |
+| Deux machines sont prêtes. Pourquoi le chat attend-il encore ? | [Lire le démarrage des T4 sur AKS](aks-t4/README.md) |
+| Comment trois calculs peuvent-ils passer inaperçus à 0 % ? | [Observer CUDA sur une T4](../../nvidia-devops-labs/labs/S01/README.md) |
+| Deux cartes servent-elles deux clients ou un seul calcul ? | [Comparer réplicas et calcul collectif](aks-t4/01-architecture.md) |
+| Pourquoi la réponse habituelle arrive-t-elle plus vite alors que certaines personnes attendent davantage ? | [Lire les deux séries de 240 requêtes](tp-llmd-2t4.md) |
+| Comment expliquer une panne et défendre une décision en entretien ? | [Parcours NVIDIA en douze chapitres](../../nvidia-devops-labs/README.md) |
+
+Les [cinq cas illustrés](../../nvidia-devops-labs/cas-aks.html) se consultent en ouvrant le fichier local dans un navigateur. Les séances guidées ci-dessous expliquent ensuite les indicateurs du chat. Aucune connexion Azure n’est nécessaire.
+
+## Pour apprendre les bases du SRE dans l’ordre
 
 1. Ouvrez [le module 0 · Du clic au dernier mot](00-premiers-pas.md) et le [carnet de pratique](CARNET.md) côte à côte.
 2. Lisez une ligne réelle du fichier des requêtes. Calculez le temps avant le premier morceau de texte, puis la durée totale.
 3. Écrivez votre réponse dans vos notes avant de déplier le corrigé. Si vous savez expliquer pourquoi les deux temps diffèrent, passez au module 1.
 
 **Tout le parcours se fait hors ligne.** Il suffit des fichiers du dépôt, d’une calculatrice et de quoi prendre des notes. Aucune connaissance préalable de Kubernetes, de Python ou des GPU n’est nécessaire. Les manipulations avec du code et les vérifications sur un lab déjà actif sont facultatives et signalées.
-
-## Du démarrage d’AKS au premier texte sur deux T4
-
-Les trois machines sont prêtes et le chat reste muet. [Rejouez le démarrage](aks-t4/atelier.html) étape par étape et essayez les six questions. Le [cours pratique en cinq chapitres](aks-t4/README.md) explique le rôle des composants, la configuration, les mesures et la démarche d’astreinte. Il complète les quatre séances ci-dessous. Le [compte rendu](../../results/2026-12-27-aks-t4/README.md) contient les observations et les limites du test réel.
 
 ## Explorer les résultats à votre rythme
 

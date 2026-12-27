@@ -1,0 +1,21 @@
+{
+  "type": "Contrôle local des scénarios, sans candidat",
+  "observations": 14,
+  "comparaisons": [
+    {
+      "nom": "Questions disponibles après restauration du dernier cas",
+      "avant": 13,
+      "apres": 14,
+      "unite": "cas",
+      "source": "observations, q distincts issus de entretiens/cas.csv",
+      "interpretation": "Le contrôle rejette la copie incomplète et accepte le jeu entier.",
+      "alternative": "Deux formulations distinctes pourraient tester exactement le même raisonnement.",
+      "test": "Faire reformuler la décision sur la variante sans montrer le premier passage.",
+      "delta": 1,
+      "ecart_absolu": 1,
+      "relatif_pct": 7.6923076923076925
+    }
+  ],
+  "conclusion": "Le jeu comporte trois entretiens et deux formulations par question.",
+  "limites": "Seule la structure est testée. Les 14 réponses, l’anglais et la capacité à conseiller restent non évalués."
+}

@@ -1,0 +1,29 @@
+{
+  "debut_utc": "2026-12-27T18:57:25.647698+00:00",
+  "commande": "python lab.py run --lab S05",
+  "erreurs": [],
+  "plateforme_collecteur": "Windows 11",
+  "architecture": "AMD64",
+  "cpu_logiques": 12,
+  "python": "3.13.14",
+  "module": "S05",
+  "id": "20261227T185725Z-3286f4dfdf58",
+  "fin_utc": "2026-12-27T18:57:25.761552+00:00",
+  "duree_s": 0.035125099995639175,
+  "n": 12,
+  "type": "Mesure CPU sur données synthétiques, interruption simulée",
+  "parametres": {
+    "graines": [
+      12,
+      13,
+      14
+    ],
+    "chauffe": 11,
+    "lot": 16,
+    "pas": 12,
+    "lr": 0.1,
+    "momentum": 0.6,
+    "reprise_depuis_pas": 6,
+    "arret_apres_pas": 7
+  }
+}

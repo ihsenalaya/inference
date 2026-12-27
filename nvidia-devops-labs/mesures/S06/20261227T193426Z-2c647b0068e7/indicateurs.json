@@ -1,0 +1,99 @@
+{
+  "type": "Mesure GPU sur deux T4 par PyTorch et NCCL, défaut limité aux processus",
+  "observations": 22,
+  "comparaisons": [
+    {
+      "nom": "AllReduce 8 Kio, témoin et retour",
+      "avant": 0.516304,
+      "apres": 0.56621,
+      "unite": "ms",
+      "source": "observations, kind=measurement, block_B=8192, ns, médiane des 15 maxima des deux rangs",
+      "interpretation": "Les deux cartes reçoivent la même somme après réinitialisation du groupe. L’écart de délai reste descriptif.",
+      "alternative": "Les processus, les ports de rendez-vous et le trafic ambiant ont changé entre les deux séries.",
+      "test": "Répéter plusieurs groupes indépendants à configuration valide et alterner les tailles.",
+      "delta": 0.049906000000000006,
+      "ecart_absolu": 0.049906000000000006,
+      "relatif_pct": 9.666010722365119
+    },
+    {
+      "nom": "AllReduce 1 Mio, témoin et retour",
+      "avant": 2.686803,
+      "apres": 4.406016,
+      "unite": "ms",
+      "source": "observations, kind=measurement, block_B=1048576, ns, médiane des 15 maxima des deux rangs",
+      "interpretation": "Les deux cartes reçoivent la même somme après réinitialisation du groupe. L’écart de délai reste descriptif.",
+      "alternative": "Les processus, les ports de rendez-vous et le trafic ambiant ont changé entre les deux séries.",
+      "test": "Répéter plusieurs groupes indépendants à configuration valide et alterner les tailles.",
+      "delta": 1.7192130000000003,
+      "ecart_absolu": 1.7192130000000003,
+      "relatif_pct": 63.98731131385518
+    },
+    {
+      "nom": "AllReduce 16 Mio, témoin et retour",
+      "avant": 33.853525,
+      "apres": 36.702739,
+      "unite": "ms",
+      "source": "observations, kind=measurement, block_B=16777216, ns, médiane des 15 maxima des deux rangs",
+      "interpretation": "Les deux cartes reçoivent la même somme après réinitialisation du groupe. L’écart de délai reste descriptif.",
+      "alternative": "Les processus, les ports de rendez-vous et le trafic ambiant ont changé entre les deux séries.",
+      "test": "Répéter plusieurs groupes indépendants à configuration valide et alterner les tailles.",
+      "delta": 2.8492140000000035,
+      "ecart_absolu": 2.8492140000000035,
+      "relatif_pct": 8.416299336627437
+    },
+    {
+      "nom": "Durée de 1 à 16 Mio, temoin",
+      "avant": 2.686803,
+      "apres": 33.853525,
+      "unite": "ms",
+      "source": "observations, case=temoin, block_B=1048576 puis 16777216, médiane des maxima de ns",
+      "interpretation": "Comparer la variation du délai au facteur 16 du volume.",
+      "alternative": "La taille peut faire changer l’algorithme de communication.",
+      "test": "Mesurer des tailles intermédiaires et relever les algorithmes pour chaque rang.",
+      "delta": 31.166721999999996,
+      "ecart_absolu": 31.166721999999996,
+      "relatif_pct": 1159.9928241854723
+    },
+    {
+      "nom": "Débit logique de 1 à 16 Mio, temoin",
+      "avant": 0.3902690297725587,
+      "apres": 0.49558254273373303,
+      "unite": "Go/s",
+      "source": "observations, case=temoin, block_B divisé par la médiane des maxima de ns",
+      "interpretation": "Les octets utiles par nanoseconde donnent des Go/s décimaux.",
+      "alternative": "Les octets effectivement transportés dépendent du protocole et de la topologie.",
+      "test": "Comparer les compteurs d’interface et le volume logique sans supposer leur égalité.",
+      "delta": 0.10531351296117436,
+      "ecart_absolu": 0.10531351296117436,
+      "relatif_pct": 26.984850174391
+    },
+    {
+      "nom": "Durée de 1 à 16 Mio, retour",
+      "avant": 4.406016,
+      "apres": 36.702739,
+      "unite": "ms",
+      "source": "observations, case=retour, block_B=1048576 puis 16777216, médiane des maxima de ns",
+      "interpretation": "Comparer la variation du délai au facteur 16 du volume.",
+      "alternative": "La taille peut faire changer l’algorithme de communication.",
+      "test": "Mesurer des tailles intermédiaires et relever les algorithmes pour chaque rang.",
+      "delta": 32.296723,
+      "ecart_absolu": 32.296723,
+      "relatif_pct": 733.0142014917785
+    },
+    {
+      "nom": "Débit logique de 1 à 16 Mio, retour",
+      "avant": 0.2379873336819476,
+      "apres": 0.45711073497811705,
+      "unite": "Go/s",
+      "source": "observations, case=retour, block_B divisé par la médiane des maxima de ns",
+      "interpretation": "Les octets utiles par nanoseconde donnent des Go/s décimaux.",
+      "alternative": "Les octets effectivement transportés dépendent du protocole et de la topologie.",
+      "test": "Comparer les compteurs d’interface et le volume logique sans supposer leur égalité.",
+      "delta": 0.21912340129616945,
+      "ecart_absolu": 0.21912340129616945,
+      "relatif_pct": 92.07355614522392
+    }
+  ],
+  "conclusion": "La sélection de l’interface inexistante a empêché le groupe de terminer la somme. Les rangs ont de nouveau calculé 23 après retrait de cette sélection. Observations des rangs 0 et 1 pendant le défaut : interface_absente, pair_interrompu.",
+  "limites": "Transport Socket, une paire de machines et deux groupes sains. Les quinze tours sont internes à chaque taille. Aucun test de nccl-tests, de RDMA ni du chat."
+}

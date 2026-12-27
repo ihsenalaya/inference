@@ -1,0 +1,23 @@
+{
+  "debut_utc": "2026-12-27T19:30:37.806175+00:00",
+  "commande": "python labs/S06/campagne_paire.py [deux cibles vérifiées et masquées]",
+  "erreurs": [
+    "RuntimeError"
+  ],
+  "plateforme_collecteur": "Windows 11",
+  "architecture": "AMD64",
+  "cpu_logiques": 12,
+  "python": "3.13.14",
+  "module": "S06",
+  "id": "20261227T193037Z-1a9a3cdf345d",
+  "fin_utc": "2026-12-27T19:30:56.836045+00:00",
+  "duree_s": 19.01677170000039,
+  "n": 22,
+  "parametres": {
+    "profil": "paire_nccl",
+    "etat": "incomplet",
+    "type": "post-mortem",
+    "deux_hotes": true
+  },
+  "type": "Essai incomplet · deux T4 · échec de classification sur le rang 1"
+}

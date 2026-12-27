@@ -1,0 +1,34 @@
+{
+  "type": "Profil PyTorch CPU sous Linux, modèle synthétique",
+  "observations": 3,
+  "comparaisons": [
+    {
+      "nom": "Micro-lot de 16 puis de 4",
+      "avant": 19.774515996687114,
+      "apres": 31.74041900638258,
+      "unite": "ms",
+      "source": "observations[*].runs[0 et 1].elapsed_ms, médianes de trois processus après chauffe",
+      "interpretation": "Le second bras prend plus de temps sur ce poste.",
+      "alternative": "Ordre fixe, caches et charge de WSL peuvent déplacer la médiane.",
+      "test": "Alterner les ordres à nombre de fils égal, puis comparer les paires par processus.",
+      "delta": 11.965903009695467,
+      "ecart_absolu": 11.965903009695467,
+      "relatif_pct": 60.511736477899895
+    },
+    {
+      "nom": "Pas sans puis avec recalcul",
+      "avant": 19.774515996687114,
+      "apres": 10.81646000238834,
+      "unite": "ms",
+      "source": "observations[*].runs[0 et 2].elapsed_ms, médianes de trois processus après chauffe",
+      "interpretation": "Le second bras prend moins de temps sur ce poste.",
+      "alternative": "Ordre fixe, caches et charge de WSL peuvent déplacer la médiane.",
+      "test": "Alterner les ordres à nombre de fils égal, puis comparer les paires par processus.",
+      "delta": -8.958055994298775,
+      "ecart_absolu": 8.958055994298775,
+      "relatif_pct": -45.30101265588268
+    }
+  ],
+  "conclusion": "Écart absolu maximal de perte ou de norme de gradient, bras micro-lot : 5.9604645e-08. Tolérance de 0,00001 respectée.",
+  "limites": "Trois processus et un seul pas mesuré par bras. Le profil indépendant est hors fenêtre. Aucun résultat de performance GPU."
+}

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="670" role="img">
+<rect width="100%" height="100%" fill="#fffdf7"/>
+<g font-family="Arial,sans-serif" fill="#123548" font-size="17">
+<text x="24" y="30" font-weight="bold">S07 · Mesure locale CPU et stockage, délai artificiel</text>
+<text x="24" y="60">Avant (bleu) et après (vert) · échelle propre à chaque indicateur</text>
+<text x="24" y="100" font-weight="bold">Première lecture et relecture</text>
+<text x="24" y="128">Avant</text>
+<rect x="106.0" y="113" width="580.0" height="16" fill="#15465f"/>
+<text x="702" y="128">0,2195 ms</text>
+<text x="24" y="156">Après</text>
+<rect x="106.0" y="141" width="391.07061503416855" height="16" fill="#087365"/>
+<text x="702" y="156">0,148 ms</text>
+<text x="24" y="212" font-weight="bold">Lot avec attente injectée</text>
+<text x="24" y="240">Avant</text>
+<rect x="106.0" y="225" width="0.9346345653418769" height="16" fill="#15465f"/>
+<text x="702" y="240">0,3557 ms</text>
+<text x="24" y="268">Après</text>
+<rect x="106.0" y="253" width="580.0" height="16" fill="#087365"/>
+<text x="702" y="268">220,734 ms</text>
+<text x="24" y="324" font-weight="bold">Lecture avant la pause</text>
+<text x="24" y="352">Avant</text>
+<rect x="106.0" y="337" width="576.4942914707857" height="16" fill="#15465f"/>
+<text x="702" y="352">0,148 ms</text>
+<text x="24" y="380">Après</text>
+<rect x="106.0" y="365" width="580.0" height="16" fill="#087365"/>
+<text x="702" y="380">0,1489 ms</text>
+<text x="24" y="436" font-weight="bold">CPU du thread avec préparation accrue</text>
+<text x="24" y="464">Avant</text>
+<rect x="106.0" y="449" width="0.0" height="16" fill="#15465f"/>
+<text x="702" y="464">0 ms</text>
+<text x="24" y="492">Après</text>
+<rect x="106.0" y="477" width="580.0" height="16" fill="#087365"/>
+<text x="702" y="492">46,875 ms</text>
+<text x="24" y="548" font-weight="bold">Retour au traitement de référence</text>
+<text x="24" y="576">Avant</text>
+<rect x="106.0" y="561" width="580.0" height="16" fill="#15465f"/>
+<text x="702" y="576">220,734 ms</text>
+<text x="24" y="604">Après</text>
+<rect x="106.0" y="589" width="2.0235087960915923" height="16" fill="#087365"/>
+<text x="702" y="604">0,7701 ms</text>
+</g></svg>

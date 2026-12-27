@@ -1,0 +1,8 @@
+# S06 · Protocole de relecture et test négatif
+
+**Question.** L’échange fonctionne-t-il sur les deux rangs et comment change son délai quand le message grandit ? Un rang silencieux suffit-il à faire attendre son pair ?  
+**Hypothèse réfutable.** Dans l’archive, 16 Mio par rang prennent plus de temps en médiane que 1 Mio. Dans la maquette indépendante, un message manquant doit interrompre la réception bornée tandis que la correction permet de relire la somme.  
+**Témoin et variable.** Relire les deux T4 de l’essai PyTorch sur AKS, 8 Kio, 1 Mio puis 16 Mio, même somme FP32, même paire de machines, mêmes trois échauffements exclus. Prendre le maximum des deux durées synchronisées à chaque tour puis la médiane des 15 maxima par taille. La fenêtre UTC est celle des événements archivés. Une seule session GPU avec mesures répétées et ordre fixe. Le protocole décrit une réanalyse a posteriori.  
+**Maquette locale.** Deux extrémités d’une paire de sockets privées. Référence, défaut de participation, retour au réglage initial. Trois répétitions neuves par condition après un tour de chauffe. Seule la présence du second message change. Le délai limite de 30 ms est artificiel.  
+**Risque et critère.** Échec si série incomplète, résultat invalide ou transport non documenté. Les échecs de réception attendus restent visibles. Aucune mesure RDMA ou de débit physique déduite.  
+**Nouvel essai bloqué.** Sur deux hôtes dédiés autorisés, même exécutable nccl-tests sans MPI, une T4 par hôte, trois lancements à interface valide, un essai à interface absente puis retour témoin. Rejeter le test si le témoin échoue, si la vérification numérique échoue ou si l’erreur n’est pas attribuable à l’interface. Voir le cahier pour les limites de temps et de ressources.

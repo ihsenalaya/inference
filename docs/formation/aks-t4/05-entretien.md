@@ -4,6 +4,18 @@
 
 **Épreuve de 35 minutes.** Votre responsable veut ouvrir le service à 10 h. Le tableau de bord affiche deux T4 et les machines sont prêtes. Vous devez proposer une heure de démarrage, choisir les contrôles de réouverture et justifier ce que vous pouvez promettre. Toutes les réponses se trouvent dans [l’archive](../../../results/2026-12-27-aks-t4/mesures.json).
 
+## Ce que le client doit entendre
+
+**« Est-ce que cela marche ? »** Demandez quel usage il compte ouvrir. Les observations du lab permettent trois réponses différentes.
+
+| Attente du client | Fait vérifiable | Réponse à donner |
+|---|---|---|
+| Ouvrir la démonstration du matin | Chaque copie a terminé deux appels et LiteLLM en a terminé un | « Nous avons vérifié ces chemins pendant cette séance. » |
+| Garantir le délai à tous les utilisateurs | Le matin du 27, un seul appel traverse LiteLLM | « Il nous faut une série représentative de vos questions et de vos pics. » |
+| Confirmer la reprise après les calculs du soir | La configuration est restaurée, puis AKS est arrêté | « Je peux confirmer la configuration et l’arrêt. Nous n’avons pas envoyé de nouvelle question après restauration. » |
+
+Retrouvez les [cinq flux du matin](../../../results/2026-12-27-aks-t4/README.md) et les [derniers événements du soir](../../../nvidia-devops-labs/formateur/chronologie.json). Pour l’entretien, commencez par une seule phrase fondée sur le besoin du client. Gardez les horaires, le rôle de chaque composant et l’incertitude pour sa relance. [Travailler la version anglaise](../../../nvidia-devops-labs/labs/S12/README.md).
+
 ## 1. Calculer le temps de préparation · 8 min
 
 Une **sonde** est un petit test qui vérifie un comportement. Un pod prêt a passé les contrôles de préparation configurés. Un utilisateur peut encore attendre si une passerelle, le routage ou une autre dépendance échoue. Prenez une feuille et écrivez quatre heures pour la carte B, puis calculez les écarts.

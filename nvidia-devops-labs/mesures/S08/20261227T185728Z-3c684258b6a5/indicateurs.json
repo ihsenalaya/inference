@@ -1,0 +1,60 @@
+{
+  "type": "Simulation FinOps sur segments fictifs",
+  "observations": 16,
+  "comparaisons": [
+    {
+      "nom": "Parc A puis B",
+      "avant": 80.0,
+      "apres": 160.0,
+      "unite": "USD",
+      "source": "intervalles.csv, segments A/B (usd_fictifs), C dérivé de B sans échec, duree_s / 3600",
+      "interpretation": "Le temps du parc double à prix fixe.",
+      "alternative": "En réel le tarif ou les remises peuvent changer.",
+      "test": "Comparer quantité et prix effectif de la même référence.",
+      "delta": 80.0,
+      "ecart_absolu": 80.0,
+      "relatif_pct": 100.0
+    },
+    {
+      "nom": "Coût en temps des tentatives",
+      "avant": 3.0,
+      "apres": 4.0,
+      "unite": "GPU-h/job",
+      "source": "intervalles.csv, segments A/B (reserve_par_succes_h), C dérivé de B sans échec, duree_s / 3600",
+      "interpretation": "Les échecs augmentent le temps réservé à livraisons constantes.",
+      "alternative": "Des succès plus longs auraient aussi cet effet.",
+      "test": "Séparer les durées par état et par job.",
+      "delta": 1.0,
+      "ecart_absolu": 1.0,
+      "relatif_pct": 33.333333333333336
+    },
+    {
+      "nom": "Parc hors tentatives",
+      "avant": 2.0,
+      "apres": 8.0,
+      "unite": "GPU-h",
+      "source": "intervalles.csv, segments A/B (libre_h), C dérivé de B sans échec, duree_s / 3600",
+      "interpretation": "Du temps reste alloué sans job.",
+      "alternative": "Une réserve peut protéger un délai de réponse.",
+      "test": "Relier les créneaux à une demande et à un objectif.",
+      "delta": 6.0,
+      "ecart_absolu": 6.0,
+      "relatif_pct": 300.0
+    },
+    {
+      "nom": "Retrait des échecs seul",
+      "avant": 160.0,
+      "apres": 160.0,
+      "unite": "USD",
+      "source": "intervalles.csv, segments B/C (usd_fictifs), C dérivé de B sans échec, duree_s / 3600",
+      "interpretation": "La capacité reste allouée.",
+      "alternative": "Un autre mécanisme pourrait la libérer automatiquement.",
+      "test": "Observer la fin de facturation côté fournisseur.",
+      "delta": 0.0,
+      "ecart_absolu": 0.0,
+      "relatif_pct": 0.0
+    }
+  ],
+  "conclusion": "Signal B : VERIFIER_CAPACITE. Examiner les segments libres et le propriétaire des processus avant toute action.",
+  "limites": "Segments et prix inventés. Le drapeau PID ne prouve ni calcul, ni fuite, ni cause de maintien du nœud."
+}

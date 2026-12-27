@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deux T4 sur AKS · Le diagnostic pas à pas</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#152e43;--text:#344d5e;--teal:#086859;--line:#c7d7da;--amber:#914111;--cloud:#f2f6f7}
+body{margin:0;color:var(--ink);background:#f7f8f6;font:17px/1.53 "Segoe UI",system-ui,sans-serif}
+main,header>div{max-width:1070px;margin:auto;padding:0 clamp(16px,4vw,48px)}
+header{background:#102e41;color:#fff;padding:22px 0 0}
+header p,.kicker{font-size:.77rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700}
+header p{margin:0;color:#9be0ca}
+h1{font-size:clamp(1.55rem,4vw,2.1rem);letter-spacing:-.03em;margin:4px 0 15px}
+nav{display:flex;flex-wrap:wrap;gap:4px}
+nav a{font-size:.94rem;text-decoration:none;padding:11px 15px;border-bottom:4px solid transparent;color:#dae6ec}
+nav a:hover,nav a[aria-current]{background:#244759;border-color:#76dfbe;color:white}
+button,a{font:inherit;cursor:pointer}
+a{color:var(--teal);text-underline-offset:3px}
+:focus-visible{outline:3px solid #df8d3f;outline-offset:3px}
+.kicker{margin:26px 0 4px;color:var(--teal)}
+h2{font-size:clamp(1.5rem,4vw,2rem);line-height:1.18;margin:5px 0 12px;letter-spacing:-.026em}
+#lead{max-width:86ch;margin:0 0 20px;color:var(--text)}
+#steps{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
+button{color:var(--ink);background:white;border:1px solid #aebfc6;border-radius:6px;padding:8px 14px;min-height:44px;font-weight:600;font-size:.95rem}
+button[aria-pressed=true],button:hover{background:var(--teal);border-color:var(--teal);color:white}
+figure{margin:0;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+figcaption{background:var(--cloud);color:var(--text);padding:11px 20px;font-size:.9rem}
+#graph{padding:22px clamp(14px,3vw,34px)}
+.flow{display:flex;align-items:stretch;justify-content:center;gap:10px}
+.node{flex:1;background:#edf3f7;border-radius:6px;min-width:0;padding:14px 8px;text-align:center;display:flex;flex-direction:column;justify-content:center}
+.node span{font-size:.86rem;color:var(--text)}
+.node b{font-size:1.18rem;line-height:1.23;margin:4px 0;overflow-wrap:anywhere}
+.ok{background:#def4eb;color:#075c4f}
+.wait{background:#fff0df;color:var(--amber)}
+.arrow{align-self:center;font-weight:600;font-size:1.4rem;color:#436079}
+.arrow:before{content:'→'}
+.dual:before{content:'↔'}
+.balance:before{content:'+'}
+.balance:last-of-type:before{content:'='}
+.measures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px}
+.measure{font-size:.89rem}
+.track{height:11px;background:#e6edef;border-radius:3px;margin-top:5px;overflow:hidden}
+.track i{display:block;height:100%;background:#127665}
+.track i.orange{background:#c66c2a}
+.barname{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+#finding{padding:16px 3px 4px;font-size:1.08rem}
+#finding p{margin:4px 0 11px}
+#finding strong{color:var(--teal)}
+#limit{color:var(--text);font-size:1rem}
+footer{padding:14px 0 26px;margin-top:10px;border-top:1px solid var(--line);display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px;align-items:baseline}
+#sources{display:flex;gap:14px;font-size:.88rem;flex-wrap:wrap}
+#next{font-weight:bold}
+@media(max-width:680px){
+nav a,button{padding:9px 10px;font-size:.9rem}
+.flow{flex-direction:column;gap:3px}
+.node{padding:9px}
+.node b{font-size:1.05rem}
+.arrow{line-height:1;transform:rotate(90deg)}
+.balance{transform:none}
+.measures{grid-template-columns:1fr;gap:10px}
+#graph{padding:16px}
+}
+</style>
+</head>
+<body>
+<header><div>
+<p>Formation SRE GPU &nbsp; / &nbsp; Archives du lab Azure</p>
+<h1>Deux T4 sur AKS, cinq situations à comprendre</h1>
+<nav aria-label="Cas réels">
+<a href="#demarrage">1 · Démarrage</a><a href="#cuda">2 · CUDA</a><a href="#kai">3 · KAI</a><a href="#routage">4 · llm-d</a><a href="#nccl">5 · NCCL</a>
+</nav>
+</div></header>
+<main>
+<noscript>Pour la lecture sans JavaScript, ouvre le <a href="README.md">cours en Markdown</a>.</noscript>
+<section aria-labelledby="question">
+<p class="kicker" id="stamp"></p>
+<h2 id="question"></h2>
+<p id="lead"></p>
+<div id="steps" role="group" aria-label="Changer l’observation"></div>
+<div aria-live="polite" aria-atomic="true">
+<figure><div id="graph"></div><figcaption id="caption"></figcaption></figure>
+<div id="finding"><p id="deduction"></p><p id="limit"></p></div>
+</div>
+</section>
+<footer><div id="sources"></div><a id="next"></a></footer>
+</main>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const node=(who,value,extra='',kind='')=>
+  `<div class="node ${kind}"><span>${who}</span><b>${value}</b><span>${extra}</span></div>`;
+const flow=(items,dual=false)=>'<div class="flow">'+items.join('<span aria-hidden="true" class="arrow'+(dual?' dual':'')+'"></span>')+'</div>';
+const balance=(a,b,total)=>'<div class="flow">'+a+'<span aria-hidden="true" class="arrow balance"></span>'+b+'<span aria-hidden="true" class="arrow balance"></span>'+total+'</div>';
+const bars=items=>'<div class="measures">'+items.map(([name,value,pct,style=''])=>
+  `<div class="measure"><div class="barname"><span>${name}</span><b>${value}</b></div><div class="track" aria-hidden="true"><i class="${style}" style="width:${pct}%"></i></div></div>`).join('')+'</div>';
+const archive='../results/2026-12-27-aks-t4/';
+const routing='../results/2026-12-23-tp-llmd-2t4/';
+const queue='../results/2026-12-23-tp-kai-2t4/';
+const lessons={
+demarrage:{
+  stamp:'27 décembre 2026 · Matin · Nœud A · UTC',
+  title:'La machine est prête. Pourquoi le chat reste-t-il muet ?',
+  lead:'Sur AKS, une machine virtuelle est un nœud. Un Pod est l’unité que Kubernetes y place. Notre Pod contient vLLM, le programme qui exécute le modèle Qwen. Suis le démarrage de la première copie du modèle.',
+  links:[['Chronologie',archive+'README.md'],['Données',archive+'mesures.json'],['Cours S03','labs/S03/README.md']],
+  frames:[
+    ['Nœud prêt',flow([node('Azure','09 h 13 min 23 s','Démarrage demandé'),node('Nœud A','09 h 17 min 02 s','Ready','ok'),node('T4','Pilote en préparation','Le Pod attend','wait')]),
+    'Ready décrit ici le nœud. Le pilote NVIDIA est le logiciel qui permet au système de commander la T4.',
+    'La machine a mis 3 min 39 s à devenir prête. Je ne peux pas encore en déduire que Kubernetes peut donner la carte au modèle.',
+    'Avant d’ajouter une machine, je regarde si la carte est annoncée et si le Pod a déjà une machine attribuée.'],
+    ['Carte annoncée',flow([node('Pilote prêt','09 h 22 min 43 s','Nœud A','ok'),node('Device plugin prêt','09 h 23 min 27 s','Annonce les GPU','ok'),node('Placement','09 h 23 min 28 s','Qwen sur A','ok')]),
+    'Le device plugin indique les cartes disponibles à l’agent Kubernetes du nœud. Le planificateur peut ensuite choisir ce nœud.',
+    'Entre le nœud prêt et le placement de Qwen, 386 secondes se sont écoulées. Des téléchargements et la préparation du pilote ont pu avoir lieu en même temps.',
+    'Une fois le Pod placé, la question change. Il faut regarder le démarrage de l’application et de ses conteneurs.'],
+    ['Modèle prêt',flow([node('Placement','09 h 23 min 28 s'),node('Serveur lancé','09 h 24 min 16 s','48 s plus tard'),node('Pod prêt','09 h 26 min 38 s','Encore 142 s','ok')]),
+    'Sur A, 48 + 142 = 190 s. Sur B, le Pod devient prêt à 09 h 26 min 45 s, sept secondes après A.',
+    'Les deux copies sont prêtes 13 min 22 s après le démarrage demandé. C’est la dernière copie qui fixe cette échéance.',
+    'Une sonde de préparation dit que le serveur accepte le trafic. Pour juger du service, je suis maintenant une vraie question jusqu’à la fin du texte.'],
+    ['Texte reçu',flow([node('Client du lab','Question','Via LiteLLM'),node('Premiers mots','0,935 s','Attente initiale','ok'),node('Fin du flux','2,391 s','63 tokens et [DONE]','ok')]),
+    'LiteLLM est la porte d’entrée du chat. Un token est un morceau de texte. Le marqueur [DONE] signale la fin du flux.',
+    'Le reste du flux prend 2,391 − 0,935 = 1,456 s. Le temps total comprend déjà le délai du premier texte.',
+    'Quatre appels directs et un via LiteLLM confirment une réponse sur ces chemins. Cinq réponses ne permettent pas de promettre le même délai en pointe.']
+  ]
+},
+cuda:{
+  stamp:'27 décembre 2026 · Soir · T4 A · Pod 1, cycle 1',
+  title:'Une lecture à 0 % peut-elle manquer un calcul ?',
+  lead:'Qwen est suspendu. Un programme Python multiplie des tableaux de nombres sur la T4 grâce à CUDA. Change de phase pour comparer ce que compte le programme et ce que voit le pilote de la carte.',
+  links:[['Mesures des trois cycles','mesures/S01/20261227T192930Z-b8b4192331c3/rapport.md'],['Sonde Python','labs/S01/sonde_cuda.py'],['Cours S01','labs/S01/README.md']],
+  frames:[
+    ['Repos','2,060 s','0',0,0,'Le programme dort','Le Pod a une T4 à sa disposition et ne lui a encore confié aucun produit.','Le placement du Pod indique où le programme peut s’exécuter. Son compteur de travail indique ce qu’il a fait.'],
+    ['Chauffe','33,88 ms','3',0,183,'Résultat contrôlé à 2 048','Le relevé du pilote a été pris après une très courte série. Il peut manquer un calcul. Le programme a attendu la fin des trois produits et vérifié le résultat sur deux cases.','Une lecture à zéro, prise seule, ne justifie pas un redémarrage. Je cherche aussi le travail terminé sur la même carte pendant cette phase.'],
+    ['Calcul','4,01974 s','1 368',100,183,'Résultat contrôlé à 2 048','1 368 produits divisés par 4,01974 secondes donnent 340,32 produits par seconde. La chauffe est exclue de ce débit.','Le 100 % concerne l’activité pendant la fenêtre du pilote. Il ne garantit ni le meilleur débit possible ni la vitesse de Qwen.'],
+    ['Retour','2,071 s','0',0,183,'Le programme attend','La carte conserve 183 Mio de mémoire occupée alors que le nombre de nouveaux produits est nul. Les données peuvent rester en mémoire entre deux calculs.','Pour examiner une fuite, je suivrais plusieurs cycles à charge identique et distinguerais données utilisées, mémoire réservée par PyTorch et mémoire totale occupée.']
+  ].map(([label,time,count,util,mem,note,deduction,limit])=>[label,
+    flow([node('Durée de la phase',time,label),node('Produits terminés',count,note,'ok'),node('Activité lue',util+' %','Une lecture du pilote')])+
+    bars([['Temps actif dans la fenêtre',util+' %',util],['Mémoire occupée',mem+' Mio',100*mem/200,'orange']]),
+    'Échelles distinctes de 0 à 100 % et de 0 à 200 Mio. La seconde zoome sur la mémoire utilisée par cette expérience. Un Mio vaut 1 048 576 octets.',deduction,limit])
+},
+kai:{
+  stamp:'23 décembre 2026 · File de calcul KAI · UTC',
+  title:'Il y a deux cartes. Pourquoi le deuxième calcul attend-il ?',
+  lead:'KAI Scheduler est le programme qui choisit où lancer les deux tâches du lab. Une file regroupe les tâches qui partagent une règle de capacité. Ici, la file peut utiliser une seule carte entière à la fois.',
+  links:[['État de la file',queue+'file.json'],['Événements KAI',queue+'evenements.json'],['Cours S02','labs/S02/README.md']],
+  frames:[
+    ['A occupe la carte',balance(node('Nœud 000002','Qwen','1 T4 réservée'),node('Nœud 000003','Calcul A','1 T4 réservée'),node('Bilan du cluster','2 T4 sur 2','Déjà attribuées','wait')),
+    'À 16 h 20 min 33 s, A est en cours et B attend. Le modèle Qwen a un emplacement même si son Pod n’est pas encore prêt.',
+    'Chaque machine possède une seule carte. Avec Qwen sur la première et A sur la seconde, il ne reste aucune T4 entière pour B.',
+    'La réservation suffit à expliquer le manque de capacité physique. L’événement suivant nous apprend quelle règle KAI a effectivement signalée.'],
+    ['KAI refuse B',flow([node('A et B demandent','2 GPU','1 par tâche'),node('File inflab-batch','Plafond de 1 GPU','Déjà atteint','wait'),node('B reste en attente','OverLimit','Aucun nœud attribué','wait')]),
+    'À 16 h 20 min 49 s, le message OverLimit indique que placer B dépasserait le plafond de la file.',
+    'Même si une troisième carte était disponible, le plafond actuel empêcherait A et B de tourner ensemble. Inversement, lever le plafond seul ne libérerait pas la carte de Qwen.',
+    'Je vérifie séparément le droit d’utiliser une carte et la présence d’une carte libre. Chercher une lenteur CUDA de B serait prématuré.'],
+    ['B se termine',flow([node('Création de B','16 h 20 min 24 s'),node('Placement et début','16 h 21 min 13 s','49 s d’attente','wait'),node('Fin de B','16 h 21 min 20 s','7 s en exécution','ok')])+
+    bars([['Attente sur 56 s','87,5 %',87.5,'orange'],['Exécution sur 56 s','12,5 %',12.5]]),
+    'A se termine à 16 h 21 min 10 s. B démarre trois secondes plus tard. Le conteneur inclut des pauses volontaires.',
+    'Sur les 56 s de B, 49 s précèdent son démarrage. Même en réduisant de moitié ses 7 s d’exécution, on ne gagnerait que 3,5 s si l’attente restait identique.',
+    'Pour réduire le délai global, je commence par l’attente. Je vérifie avec le client quelle tâche peut être décalée sans retarder une livraison.']
+  ]
+},
+routage:{
+  stamp:'23 décembre 2026 · Deux séries de 240 requêtes',
+  title:'Le chat démarre plus vite. Est-ce vrai pour tout le monde ?',
+  lead:'Deux copies de Qwen sont déjà prêtes. Chaque question est traitée par une seule copie. Dans le parcours avec passerelle, llm-d choisit la destination. Dans le parcours direct, le client utilise le service Kubernetes.',
+  links:[['Via la passerelle',routing+'gateway.json'],['Accès direct',routing+'direct.json'],['Comparaison','../docs/formation/tp-llmd-2t4.md'],['Cours S09','labs/S09/README.md']],
+  frames:[
+    ['Trajet avec llm-d',flow([node('Passerelle Istio','240 demandes','Deux minutes'), node('llm-d','240 sélections','Compteur de 3 à 243'),node('Réponses de Qwen','118 sur A · 122 sur B','240 réussites','ok')]),
+    'Les compteurs de réponses sont cumulatifs. A passe de 3 à 121, soit 118 réponses. B passe de 0 à 122.',
+    'Les deux copies ont reçu du travail. Le compteur de choix de llm-d augmente de 240. C’est la trace du passage par le routeur.',
+    'Un partage proche de 50/50 ne prouve pas à lui seul que le routeur a choisi les destinations. Regarde le trajet direct.'],
+    ['Trajet direct',flow([node('Service Kubernetes','240 demandes','Deux minutes'),node('llm-d contourné','0 sélection','Compteur de 243 à 243'),node('Réponses de Qwen','123 sur A · 117 sur B','240 réussites','ok')]),
+    'Le second trajet conserve les mêmes copies. A passe de 121 à 244 et B de 122 à 239.',
+    'Les deux copies ont servi des demandes sur les deux trajets. Le compteur de llm-d reste stable en direct. Pour juger de l’expérience, il faut passer à l’horloge du client.',
+    'Chaque série réussit 240 fois. Cela ne dit pas encore si les utilisateurs ont reçu le premier texte assez tôt.'],
+    ['Attente typique',bars([['Avec passerelle','126 ms',100*126/250],['Direct','233 ms',100*233/250]]),
+    'Délai médian avant le premier texte, sur une échelle de 0 à 250 ms. La médiane partage les valeurs triées en deux moitiés.',
+    'Au milieu de la distribution, le trajet avec passerelle gagne 107 ms. Par rapport aux 233 ms en direct, cela représente environ 46 % de réduction.',
+    'Ce résultat décrit le milieu de chaque série. Pour les personnes qui attendent le plus, passe au p95.'],
+    ['Attentes longues',bars([['Avec passerelle','1 929 ms',100*1929/2000,'orange'],['Direct','816 ms',100*816/2000]]),
+    'Délai p95 avant le premier texte, sur une échelle de 0 à 2 000 ms. Environ 95 % des observations sont au-dessous de ce seuil.',
+    'Au p95, l’attente avec passerelle dépasse le direct de 1 113 ms. Une requête met même 5,499 s à commencer pour une limite de 5 s. Elle réussit et arrive trop tard.',
+    'Le bilan est de 239 réponses à temps sur 240 via la passerelle et 240 sur 240 en direct. L’ordre des séries et l’état du cache peuvent intervenir. Je comparerais des séries alternées avant de changer la route de tous les clients.']
+  ]
+},
+nccl:{
+  stamp:'27 décembre 2026 · Soir · Deux Pods de calcul sur deux nœuds',
+  title:'Les deux T4 calculent. Pourquoi la somme manque-t-elle ?',
+  lead:'Cette fois, les deux programmes ont besoin l’un de l’autre. Chacun a un numéro, son rang. La bibliothèque NVIDIA NCCL organise les échanges. L’opération AllReduce additionne ici les deux résultats et rend la somme à chaque rang.',
+  links:[['Relevés de la paire','mesures/S06/20261227T193310Z-b6fb81050a81/rapport.md'],['Analyse des trois essais','formateur/SEANCE-AZURE.md'],['Cours S06','labs/S06/README.md']],
+  frames:[
+    ['Avant la panne',flow([node('Rang 0 · T4 A','2 × 4 = 8','Reçoit 23','ok'),node('AllReduce SUM','8 + 15 = 23','Socket sur eth0'),node('Rang 1 · T4 B','3 × 5 = 15','Reçoit 23','ok')],true),
+    'eth0 est le nom de l’interface réseau observée dans les Pods. Chaque rang calcule sa part localement avant la somme commune.',
+    'Les cartes ont produit des valeurs différentes puis reçu la même somme. Cela vérifie le calcul et la communication pour ce groupe.',
+    'Deux réplicas qui servent des chats indépendants n’ont pas besoin de cette somme pour chaque requête. Ici, les deux rangs doivent participer.'],
+    ['Défaut volontaire',flow([node('Rang 0 · calcule 8','no socket interface','Aucune interface correspondante','wait'),node('Échange impossible','Aucune somme','Le groupe ne se forme pas','wait'),node('Rang 1 · calcule 15','got 0 bytes','Identifiant commun non reçu','wait')],true),
+    'Dans les processus de l’essai, le réglage NCCL_SOCKET_IFNAME sélectionne une interface inexistante. Le réseau des machines est resté inchangé.',
+    'Le rang 1 attend un identifiant pour rejoindre le groupe. Il voit une lecture vide. Le rang 0 signale le défaut de sélection de l’interface. Les deux valeurs locales restent correctes.',
+    'En lisant seulement le rang 1, on pourrait accuser le réseau Azure. Je rapproche les messages des deux rangs et je vérifie le réglage commun.'],
+    ['Après correction',flow([node('Rang 0 · T4 A','23 reçu','Résultat attendu','ok'),node('Interface retrouvée','eth0','Socket'),node('Rang 1 · T4 B','23 reçu','Résultat attendu','ok')],true),
+    'Après retrait du réglage fautif, deux nouveaux processus refont le même calcul. La somme revient sur les deux rangs.',
+    'Le même enchaînement a été observé sur trois campagnes complètes. On a rétabli cette opération collective.',
+    'Ce résultat ne mesure ni RDMA ni la vitesse du chat. Pour le service Qwen, je demanderais une nouvelle réponse complète après restauration.']
+  ]
+}
+};
+function show(){
+  const ids=Object.keys(lessons);
+  const id=ids.includes(location.hash.slice(1))?location.hash.slice(1):ids[0];
+  const lesson=lessons[id];
+  document.querySelectorAll('nav a').forEach(link=>{
+    if(link.hash==='#'+id) link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  });
+  byId('question').textContent=lesson.title;
+  byId('stamp').textContent=lesson.stamp;
+  byId('lead').textContent=lesson.lead;
+  const steps=byId('steps');
+  function select(index){
+    const [,diagram,caption,reason,limit]=lesson.frames[index];
+    Array.from(steps.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
+    byId('graph').innerHTML=diagram;
+    byId('caption').textContent=caption;
+    byId('deduction').replaceChildren(Object.assign(document.createElement('strong'),{textContent:'Ce que j’en déduis. '}),reason);
+    byId('limit').textContent=limit;
+  }
+  steps.replaceChildren(...lesson.frames.map(([label],i)=>{
+    const b=document.createElement('button');
+    b.type='button';
+    b.textContent=(i+1)+' · '+label;
+    b.onclick=()=>select(i);
+    return b;
+  }));
+  select(0);
+  byId('sources').replaceChildren(...lesson.links.map(([textContent,href])=>
+    Object.assign(document.createElement('a'),{href,textContent})));
+  const next=ids[ids.indexOf(id)+1];
+  byId('next').href=next?'#'+next:'README.md';
+  byId('next').textContent=next?'Situation suivante →':'Revenir au cours →';
+}
+window.addEventListener('hashchange',()=>{show();window.scrollTo(0,0)});
+show();
+</script>
+</body>
+</html>

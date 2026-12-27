@@ -4,6 +4,20 @@
 
 **Atelier de 35 minutes.** Vous devez décider si le chat peut rouvrir. Une collègue vous montre deux nœuds prêts. Une autre voit 0 % d’activité GPU. Que manque-t-il pour prendre une décision ?
 
+## Que voit réellement une personne devant le chat ?
+
+Le [premier appel direct sur A](../../../results/2026-12-27-aks-t4/README.md) a duré 2,630 s. Le texte a commencé au bout de 1,366 s. Pour comparer ce délai au suivant, séparons ce qui se passe **avant le premier texte** et **pendant la suite de la réponse**.
+
+```mermaid
+flowchart LR
+   A["Envoi 1"] -->|"1,366 s"| B["Premier texte"] -->|"1,264 s"| C["Fin à 2,630 s"]
+   D["Envoi 2"] -->|"0,482 s"| E["Premier texte"] -->|"1,332 s"| F["Fin à 1,814 s"]
+```
+
+Pour le premier appel, 2,630 − 1,366 donne **1,264 s** après le début du texte. Faites de même pour le second. Le début a avancé de **884 ms** mais la suite a pris **68 ms de plus**. Le gain total est donc de **816 ms**. Les deux réponses déclarent chacune 63 tokens.
+
+Cette différence oriente l’enquête vers la période qui précède le premier texte. Elle comprend le transport, l’attente éventuelle et le traitement de la question par le modèle, appelé *prefill*. Le modèle génère ensuite la réponse progressivement, c’est le *decode*. On ne connaît pas la durée de chaque opération du GPU à partir de ces deux chronomètres client. Pour départager les causes, il manque notamment la file du moteur et les réutilisations de données entre les deux questions.
+
 ## 1. Partir de la requête
 
 Commencez hors ligne avec le [compte rendu du 27 décembre 2026](../../../results/2026-12-27-aks-t4/README.md) et les [mesures de la séance](../../../results/2026-12-27-aks-t4/mesures.json). Depuis la racine du dépôt sous Linux ou WSL, lancez le rejeu.

@@ -1,0 +1,109 @@
+{
+  "debut_utc": "2026-12-27T18:57:26.096261+00:00",
+  "commande": "python lab.py run --lab S06",
+  "erreurs": [],
+  "plateforme_collecteur": "Windows 11",
+  "architecture": "AMD64",
+  "cpu_logiques": 12,
+  "python": "3.13.14",
+  "module": "S06",
+  "id": "20261227T185726Z-166032e01f86",
+  "fin_utc": "2026-12-27T18:57:26.335319+00:00",
+  "duree_s": 0.1784689999767579,
+  "n": 102,
+  "type": "Réanalyse d’une archive GPU et maquette locale CPU séparée",
+  "parametres": {
+    "source": "aks-allreduce-20261227.json",
+    "archive": [
+      {
+        "local": {
+          "at": "2026-12-27T11:03:11.150+00:00",
+          "rank": 0,
+          "kind": "local",
+          "gpu": "Tesla T4",
+          "torch": "2.13.0+cu130",
+          "cuda": "13.0",
+          "nccl": [
+            2,
+            29,
+            7
+          ],
+          "visible": 1,
+          "result": [
+            8
+          ]
+        },
+        "somme": {
+          "at": "2026-12-27T11:03:24.158+00:00",
+          "rank": 0,
+          "kind": "sum",
+          "backend": "nccl",
+          "world": 2,
+          "input": 8,
+          "output": 23
+        },
+        "fin": {
+          "at": "2026-12-27T11:03:26.935+00:00",
+          "rank": 0,
+          "kind": "finish",
+          "status": "PASSED"
+        },
+        "transport": {
+          "rank": 0,
+          "channel_socket": 4,
+          "network_socket": 1,
+          "net_channels": [
+            "NET/Socket"
+          ]
+        }
+      },
+      {
+        "local": {
+          "at": "2026-12-27T11:03:18.523+00:00",
+          "rank": 1,
+          "kind": "local",
+          "gpu": "Tesla T4",
+          "torch": "2.13.0+cu130",
+          "cuda": "13.0",
+          "nccl": [
+            2,
+            29,
+            7
+          ],
+          "visible": 1,
+          "result": [
+            15
+          ]
+        },
+        "somme": {
+          "at": "2026-12-27T11:03:24.119+00:00",
+          "rank": 1,
+          "kind": "sum",
+          "backend": "nccl",
+          "world": 2,
+          "input": 15,
+          "output": 23
+        },
+        "fin": {
+          "at": "2026-12-27T11:03:26.895+00:00",
+          "rank": 1,
+          "kind": "finish",
+          "status": "PASSED"
+        },
+        "transport": {
+          "rank": 1,
+          "channel_socket": 4,
+          "network_socket": 1,
+          "net_channels": [
+            "NET/Socket"
+          ]
+        }
+      }
+    ],
+    "chauffe_gpu": 3,
+    "tours_gpu": 15,
+    "chauffe_cpu_tour": 0,
+    "repetitions_cpu": 3,
+    "timeout_cpu_ms": 30
+  }
+}

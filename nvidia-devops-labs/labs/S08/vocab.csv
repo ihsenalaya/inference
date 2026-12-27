@@ -1,0 +1,8 @@
+terme;definition;distinction;exemple;phrase
+attempt;Une exécution, réussie ou échouée;Un job peut avoir plusieurs tentatives;Deux segments avec le même job;Count every attempt, including the failed ones.
+retry;Nouvelle tentative après un échec;Une reprise depuis un checkpoint peut éviter de tout refaire;Le même job réapparaît avec un nouveau segment;How many retries did we allow?
+allocated time;Durée pendant laquelle la capacité est allouée;Un GPU alloué peut rester inactif;Somme des durées du parc;We still pay for allocated capacity.
+idle time;Temps sans calcul observé;Un créneau sans job et une pause dans un job diffèrent;Durée réservée moins secondes actives;Idle time increased after the rollout.
+orphan process;Processus qui n'a plus de propriétaire métier identifié;Un PID résiduel demande une vérification;Un PID est visible après la fin du dernier job;Can we link this process to a live workload?
+billing meter;Unité de consommation suivie par le fournisseur;Le prix par unité est une information distincte;Heures de la référence de VM dans un export;Check the billing meter before estimating savings.
+unit cost;Coût par résultat utile;Le coût total dépend aussi du volume;GPU-heures par job distinct livré;Our unit cost went up while output stayed flat.

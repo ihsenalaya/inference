@@ -1,0 +1,47 @@
+{
+  "type": "Mesure CPU sur données synthétiques, interruption simulée",
+  "observations": 12,
+  "comparaisons": [
+    {
+      "nom": "Travail avec interruption",
+      "unite": "exemples",
+      "avant": 192,
+      "apres": 208,
+      "source": "observations.computed_examples, médiane des trois graines, continu puis reprise16",
+      "interpretation": "Le travail perdu est exécuté une seconde fois après relecture du fichier.",
+      "alternative": "Une répétition pourrait aussi venir du chargeur de données.",
+      "test": "Aligner trace.cursor et restart_cursor avec les identifiants des exemples.",
+      "delta": 16,
+      "ecart_absolu": 16,
+      "relatif_pct": 8.333333333333334
+    },
+    {
+      "nom": "Exemples par calcul après reprise",
+      "unite": "exemples",
+      "avant": 16,
+      "apres": 4,
+      "source": "observations.post_restart_peak, médiane des trois graines, reprise16 puis reprise4",
+      "interpretation": "Chaque calcul conserve moins de résidus intermédiaires à la fois.",
+      "alternative": "Sur GPU le modèle et son optimiseur peuvent dominer le pic.",
+      "test": "Relever max_memory_allocated sur le même pas, puis profiler les opérateurs.",
+      "delta": -12,
+      "ecart_absolu": 12,
+      "relatif_pct": -75.0
+    },
+    {
+      "nom": "Erreur quadratique au dernier pas",
+      "unite": "unité²",
+      "avant": 0.21274108604401828,
+      "apres": 0.2127410860440183,
+      "source": "observations.final_mse, médiane des trois graines, continu puis reprise4",
+      "interpretation": "Comparer aussi les poids et la vitesse graine par graine.",
+      "alternative": "Une médiane stable peut cacher deux trajectoires divergentes.",
+      "test": "Vérifier trace.weight et trace.velocity à chaque curseur validé.",
+      "delta": 2.7755575615628914e-17,
+      "ecart_absolu": 2.7755575615628914e-17,
+      "relatif_pct": 1.3046645634725209e-14
+    }
+  ],
+  "conclusion": "Toutes les trajectoires finales respectent la tolérance CPU.",
+  "limites": "Arrêt contrôlé en mémoire, stockage temporaire local. Aucun pic VRAM, crash machine ou délai de réplication mesuré."
+}

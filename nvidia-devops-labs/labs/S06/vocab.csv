@@ -1,0 +1,9 @@
+terme;definition;distinction;exemple;phrase
+rank;Numéro d’un processus dans son groupe;Le rang local se rapporte à une seule machine;Les deux machines peuvent avoir local_rank égal à zéro;Which rank entered the collective first?
+world size;Nombre de processus attendus;Le nombre de machines peut être différent;world vaut deux dans l’archive;Both workers must agree on the world size.
+collective;Opération coordonnée entre tous les membres du groupe;Un échange point à point peut concerner un seul couple;Comparer ordre et taille pour chaque rang;Every rank must call the same collective.
+AllReduce;Réduction dont tous les participants reçoivent le résultat;Reduce remet le total au seul destinataire choisi;Comparer les sorties des deux rangs;Each GPU receives the reduced tensor.
+bootstrap;Étape où les processus se découvrent pour établir le groupe;Le chemin de données transporte ensuite les messages;Le rang zéro fournit le point de rendez-vous;Bootstrap succeeded before the first transfer.
+network interface;Point de connexion réseau visible par le processus;Un protocole décrit la communication sur ce chemin;Comparer le nom demandé au nom visible dans le Pod;Which network interface did this worker select?
+straggler;Participant qui retarde les autres;Un rang qui attend peut avoir terminé son propre calcul;Comparer les instants d’entrée par étape;One slow worker can delay the whole group.
+logical bandwidth;Volume utile divisé par la durée de l’opération;La bande passante physique compte les octets réels sur le lien;block_B divisé par des nanosecondes donne des Go/s;Logical bandwidth depends on message size.

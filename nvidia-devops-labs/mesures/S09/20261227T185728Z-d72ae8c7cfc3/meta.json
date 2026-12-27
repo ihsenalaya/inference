@@ -1,0 +1,59 @@
+{
+  "debut_utc": "2026-12-27T18:57:28.472166+00:00",
+  "commande": "python lab.py run --lab S09",
+  "erreurs": [],
+  "plateforme_collecteur": "Windows 11",
+  "architecture": "AMD64",
+  "cpu_logiques": 12,
+  "python": "3.13.14",
+  "module": "S09",
+  "id": "20261227T185728Z-d72ae8c7cfc3",
+  "fin_utc": "2026-12-27T18:57:28.562810+00:00",
+  "duree_s": 0.030610999965574592,
+  "n": 767,
+  "type": "Recalcul des archives de novembre et simulation distincte, aucun nouveau GPU",
+  "parametres": {
+    "archives": [
+      {
+        "requests": 300,
+        "errors": 0,
+        "good": 300,
+        "window_s": 300,
+        "classe": "interactive",
+        "fichier": "2026-11-17-baseline-7b-interactive-class/requests.csv",
+        "fin_exclue_s": 22158.118741514,
+        "ttft_n": 300,
+        "ttft_mediane_s": 0.3143308854996576,
+        "hors_fenetre": 60,
+        "a_heure_pct": 100.0
+      },
+      {
+        "requests": 431,
+        "errors": 238,
+        "good": 191,
+        "window_s": 300,
+        "classe": "batch",
+        "fichier": "2026-11-17-baseline-7b-batch-class/requests.csv",
+        "fin_exclue_s": 23305.004795648,
+        "ttft_n": 193,
+        "ttft_mediane_s": 146.14535957499902,
+        "hors_fenetre": 469,
+        "a_heure_pct": 44.31554524361949
+      }
+    ],
+    "simulation": {
+      "intervalle_arrivees_s": [
+        0,
+        120
+      ],
+      "vagues": 3,
+      "batch_s": 12,
+      "chat_s": 2,
+      "seuil_batch_s": 18,
+      "seuil_chat_s": [
+        5,
+        30
+      ]
+    }
+  }
+}

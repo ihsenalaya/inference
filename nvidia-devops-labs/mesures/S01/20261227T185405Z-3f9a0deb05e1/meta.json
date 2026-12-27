@@ -1,0 +1,22 @@
+{
+  "debut_utc": "2026-12-27T18:54:05.791751+00:00",
+  "commande": "python lab.py run --lab S01",
+  "erreurs": [],
+  "plateforme_collecteur": "Windows 11",
+  "architecture": "AMD64",
+  "cpu_logiques": 12,
+  "python": "3.13.14",
+  "module": "S01",
+  "id": "20261227T185405Z-3f9a0deb05e1",
+  "fin_utc": "2026-12-27T18:54:05.921781+00:00",
+  "duree_s": 0.02937890001339838,
+  "n": 12,
+  "type": "Simulation S01",
+  "parametres": {
+    "synthetique": true,
+    "dimension": 2048,
+    "cycles": 3,
+    "fenetre": "secondes fictives",
+    "chauffe": "3 opérations par cycle exclues"
+  }
+}

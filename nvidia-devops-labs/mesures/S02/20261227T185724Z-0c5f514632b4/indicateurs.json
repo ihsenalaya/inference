@@ -1,0 +1,47 @@
+{
+  "type": "Simulation de placement et calculs sur archives T4 du 17/11/2026",
+  "observations": 10,
+  "comparaisons": [
+    {
+      "nom": "Nœuds éligibles avec affinité et limite GPU, ajout de la tolérance",
+      "avant": 0,
+      "apres": 1,
+      "unite": "nœuds",
+      "source": "Grille synthétique, candidats des lignes 4 et 8",
+      "interpretation": "La tolérance ouvre le filtre du taint dans la simulation.",
+      "alternative": "Une autre demande peut déjà réserver la carte.",
+      "test": "Relancer candidats(True, True, True, libre=False) et vérifier le filtre de capacité.",
+      "delta": 1,
+      "ecart_absolu": 1,
+      "relatif_pct": null
+    },
+    {
+      "nom": "Archives 7B puis 1,5B · activité",
+      "avant": 94.4444,
+      "apres": 100.0,
+      "unite": "%",
+      "source": "Observations 9 et 10, activite_pct sous les deux chemins source. server_window.json, gpu_util",
+      "interpretation": "Le second essai montre une activité et un débit utile supérieurs.",
+      "alternative": "Modèle, précision et rythme envoyé diffèrent. Les fenêtres client et serveur aussi.",
+      "test": "Fixer le modèle, rejouer les mêmes prompts à deux rythmes et aligner les fenêtres UTC.",
+      "delta": 5.555599999999998,
+      "ecart_absolu": 5.555599999999998,
+      "relatif_pct": 5.882402768189536
+    },
+    {
+      "nom": "Archives 7B puis 1,5B · débit utile",
+      "avant": 129.77,
+      "apres": 283.63,
+      "unite": "tokens/s",
+      "source": "Observations 9 et 10, tokens_utiles_s sous les deux chemins source. requests.csv, output_tokens dans les délais divisés par goodput.json, window_s",
+      "interpretation": "Le second essai montre une activité et un débit utile supérieurs.",
+      "alternative": "Modèle, précision et rythme envoyé diffèrent. Les fenêtres client et serveur aussi.",
+      "test": "Fixer le modèle, rejouer les mêmes prompts à deux rythmes et aligner les fenêtres UTC.",
+      "delta": 153.85999999999999,
+      "ecart_absolu": 153.85999999999999,
+      "relatif_pct": 118.56361254527238
+    }
+  ],
+  "conclusion": "Le placement filtre les nœuds. Le client permet de vérifier le travail utile.",
+  "limites": "Aucun Pod créé. Un résumé par essai, sans jointure temporelle par requête. Voir les CSV d’origine pour chaque appel."
+}

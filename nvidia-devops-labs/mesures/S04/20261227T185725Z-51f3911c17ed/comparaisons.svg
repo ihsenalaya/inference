@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="334" role="img">
+<rect width="100%" height="100%" fill="#fffdf7"/>
+<g font-family="Arial,sans-serif" fill="#123548" font-size="17">
+<text x="24" y="30" font-weight="bold">S04 · Étude de conception, fenêtres synthétiques de mise à jour</text>
+<text x="24" y="60">Avant (bleu) et après (vert) · échelle propre à chaque indicateur</text>
+<text x="24" y="100" font-weight="bold">Deuxième fenêtre du scénario lent · réponses à temps</text>
+<text x="24" y="128">Avant</text>
+<rect x="106.0" y="113" width="580.0" height="16" fill="#15465f"/>
+<text x="702" y="128">99 réponses sur 100</text>
+<text x="24" y="156">Après</text>
+<rect x="106.0" y="141" width="562.4242424242425" height="16" fill="#087365"/>
+<text x="702" y="156">96 réponses sur 100</text>
+<text x="24" y="212" font-weight="bold">Capacité disponible après retrait de la carte témoin</text>
+<text x="24" y="240">Avant</text>
+<rect x="106.0" y="225" width="580.0" height="16" fill="#15465f"/>
+<text x="702" y="240">6 req/s</text>
+<text x="24" y="268">Après</text>
+<rect x="106.0" y="253" width="483.33333333333337" height="16" fill="#087365"/>
+<text x="702" y="268">5 req/s</text>
+</g></svg>

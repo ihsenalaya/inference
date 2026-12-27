@@ -1,0 +1,9 @@
+terme;definition;distinction;exemple;phrase
+assumption;Point tenu pour vrai provisoirement;Evidence est une preuve;Tarif fictif de S11;Our estimate depends on one assumption.
+trade-off;Choix entre avantages et coûts;Une contrainte fixe une limite;Délai et facture;The trade-off is between response time and idle capacity.
+outcome;Effet concret pour le client;Output est ce que le système produit;Réponse à temps;Which outcome matters most to your users?
+scope;Périmètre couvert par le test;Scale décrit la taille;Deux cartes dans une région;The pilot has a limited scope.
+fallback;Solution de secours;Rollback rétablit une version antérieure;Seconde origine du test local;We need a fallback if the model fails to load.
+acceptance criteria;Conditions mesurables pour accepter une solution;Une moyenne reste une observation;Seuil et fenêtre convenus;Can we agree on the acceptance criteria first?
+evidence;Éléments observables qui étayent un propos;Opinion est un jugement;Ligne datée dans le rapport;The available evidence supports a small pilot.
+accountability;Responsabilité du résultat;Execution désigne la réalisation de l’action;Responsable identifié dans la décision;Who is accountable for the final decision?

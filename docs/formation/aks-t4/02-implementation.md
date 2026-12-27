@@ -4,6 +4,22 @@
 
 **TP de 35 minutes sur votre poste.** Vous devez expliquer à un collègue où changer le nombre de copies du modèle et pourquoi une modification de fichier pourrait laisser un pod en attente. Vous allez produire les configurations qui correspondent à une T4 puis à deux T4, sans appeler Azure.
 
+## Suivre une valeur du fichier jusqu’au client
+
+Le [scénario du lab](../../../gitops/scenarios/baseline-7b.yaml) demande deux copies de Qwen. La ligne `replicas: 2` exprime l’objectif de l’équipe. Pour savoir si le service le réalise, suivez cette valeur dans le sens des flèches.
+
+```mermaid
+flowchart LR
+   F["Git · 2 copies voulues"] --> Y["Helm · 2 copies déclarées si gpuNodes vaut 2"]
+   Y --> K["Kubernetes · un Pod par nœud GPU"]
+   K --> A["A termine 2 réponses directes"]
+   K --> B["B termine 2 réponses directes"]
+```
+
+Les deux premières cases décrivent le projet de déploiement. Les trois dernières correspondent à des [observations du 27 décembre au matin](../../../results/2026-12-27-aks-t4/README.md). Pour les retrouver, le fichier des mesures contient le nœud de chaque Pod puis les appels directs. Un seul appel à l’adresse commune aurait pu réussir avec une seule copie disponible. Les appels ciblés lèvent ce doute.
+
+**Exemple de décision.** Si le fichier demande deux copies mais qu’une seule apparaît dans le rendu, commencez par le paramètre `gpuNodes`. Si le rendu en contient deux et que la seconde n’a reçu aucun nœud, examinez les événements de placement. Relancer le moteur de la première copie n’expliquerait aucun de ces deux écarts.
+
 ## 1. Partir d’une page blanche
 
 Depuis la racine du dépôt sous Linux ou WSL, ouvrez un terminal Bash. Il faut Helm, kubectl et les utilitaires usuels du shell. Les commandes de ce chapitre lisent les fichiers locaux. Elles n’ont besoin ni d’un cluster ni d’une identité Azure.

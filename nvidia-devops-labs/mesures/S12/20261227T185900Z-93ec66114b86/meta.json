@@ -1,0 +1,19 @@
+{
+  "debut_utc": "2026-12-27T18:59:00.897475+00:00",
+  "commande": "python lab.py run --lab S12",
+  "erreurs": [],
+  "plateforme_collecteur": "Windows 11",
+  "architecture": "AMD64",
+  "cpu_logiques": 12,
+  "python": "3.13.14",
+  "module": "S12",
+  "id": "20261227T185900Z-93ec66114b86",
+  "fin_utc": "2026-12-27T18:59:00.998065+00:00",
+  "duree_s": 0.013739899965003133,
+  "n": 14,
+  "type": "Contrôle local des scénarios, sans candidat",
+  "parametres": {
+    "source": "entretiens/cas.csv",
+    "temoin": "retrait du dernier cas en mémoire"
+  }
+}

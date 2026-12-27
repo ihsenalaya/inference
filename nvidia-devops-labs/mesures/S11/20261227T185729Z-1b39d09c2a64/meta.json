@@ -1,0 +1,64 @@
+{
+  "debut_utc": "2026-12-27T18:57:29.686201+00:00",
+  "commande": "python lab.py run --lab S11",
+  "erreurs": [],
+  "plateforme_collecteur": "Windows 11",
+  "architecture": "AMD64",
+  "cpu_logiques": 12,
+  "python": "3.13.14",
+  "module": "S11",
+  "id": "20261227T185729Z-1b39d09c2a64",
+  "fin_utc": "2026-12-27T18:57:29.764643+00:00",
+  "duree_s": 0.010541299998294562,
+  "n": 6,
+  "type": "Calcul déterministe sur hypothèses tarifaires fictives",
+  "parametres": {
+    "tarifs": "fictifs",
+    "devise": "USD",
+    "periode": "30 jours",
+    "seuils": [
+      {
+        "observation": 1,
+        "heures_base": 240.0,
+        "heures_chaud": 1440.0,
+        "seuil_usd": 36000.0,
+        "incidents_min": 18
+      },
+      {
+        "observation": 2,
+        "heures_base": 255.0,
+        "heures_chaud": 1440.0,
+        "seuil_usd": 35550.0,
+        "incidents_min": 18
+      },
+      {
+        "observation": 3,
+        "heures_base": 240.0,
+        "heures_chaud": 1440.0,
+        "seuil_usd": 42000.0,
+        "incidents_min": 21
+      },
+      {
+        "observation": 4,
+        "heures_base": 255.0,
+        "heures_chaud": 1440.0,
+        "seuil_usd": 41475.0,
+        "incidents_min": 21
+      },
+      {
+        "observation": 5,
+        "heures_base": 240.0,
+        "heures_chaud": 1440.0,
+        "seuil_usd": 48000.0,
+        "incidents_min": 24
+      },
+      {
+        "observation": 6,
+        "heures_base": 255.0,
+        "heures_chaud": 1440.0,
+        "seuil_usd": 47400.0,
+        "incidents_min": 24
+      }
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+terme;definition;distinction;exemple;phrase
+read latency;Temps de lecture d’une demande selon une frontière définie;Le temps du lot comprend aussi la préparation;lecture_ms couvre ouverture, lecture et fermeture;Where does your read latency measurement start?
+page cache;Copies de données conservées en mémoire par le système;Un cache applicatif est piloté par le programme;Une relecture peut éviter la lecture physique;The page cache can hide storage latency.
+queue depth;Nombre de demandes simultanément en attente ou en vol selon le compteur;La durée d’attente se mesure en temps;Relever la file du périphérique pendant le ralentissement;Did the queue depth increase during the incident?
+throughput;Volume de données ou de lots traité par unité de temps;Une latence est attachée à une opération;Diviser les octets lus par la durée de la fenêtre;What throughput do we need per worker?
+prefetch;Préparation du prochain lot pendant le calcul courant;Le cache réutilise une donnée déjà chargée;Comparer le temps d’attente du consommateur avec un lot en avance;Prefetching can reduce idle time.
+wall-clock time;Durée perçue entre deux événements;Le temps CPU exclut le sommeil du thread;lot_ms et cpu_ms peuvent diverger;The wall-clock time includes waiting.
+server latency;Temps passé côté service de stockage;Le délai de bout en bout inclut d’autres éléments;Confronter SuccessServerLatency et SuccessE2ELatency;The server latency stayed low.
+throttling;Ralentissement imposé quand une limite est atteinte;Une saturation matérielle a une autre cause;Vérifier la progression de nr_throttled dans cpu.stat;Did CPU throttling delay the next batch?

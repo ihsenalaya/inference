@@ -1,0 +1,7 @@
+# Q13 · Protocole avant panne locale
+Le nom public doit rester stable. Deux origines HTTP factices sur 127.0.0.1, une fonction de routage locale unique et un registre d'effets en mémoire. Hypothèse réfutable, une relance après interruption suffit à préserver à la fois le texte et une facturation unique.
+
+- Pour chaque bras, initialiser les deux origines. Vérifier que B répond au test de vie alors que son modèle est indisponible. Charger B simulé, sonder les deux, terminer un appel de chauffe exclu. Couper un flux sur A après un fragment et un effet métier, observer la panne, sonder, puis rejouer vers B avec la même clé. Rétablir A et vérifier sa priorité.
+- Témoin sans déduplication et variante avec déduplication des effets. Seul changement, l'usage de la clé côté serveur. Les deux clients remplacent le texte interrompu à la reprise. Même taille, même origine prioritaire et même protocole. Trois répétitions avec serveurs et registre neufs par bras, ordre alterné.
+- Mesurer du défaut injecté au dernier octet de la première réponse complète avec horloge monotone. Publier les six durées et leur médiane par bras. Critères fonctionnels, panne détectée, texte final complet, effet unique pour la variante, priorité restaurée. Un dépassement de délai est un échec.
+- Chaque connexion expire après 2 s. Ports dynamiques sur boucle locale uniquement, fermeture dans un bloc protégé. Ne pas interroger un vrai endpoint. Une disponibilité HTTP locale ne garantit ni capacité GPU ni délai de reprise Azure.

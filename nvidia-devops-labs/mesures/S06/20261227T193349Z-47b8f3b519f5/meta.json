@@ -1,0 +1,29 @@
+{
+  "debut_utc": "2026-12-27T19:33:49.009667+00:00",
+  "commande": "python labs/S06/campagne_paire.py [deux cibles vérifiées et masquées]",
+  "erreurs": [],
+  "plateforme_collecteur": "Windows 11",
+  "architecture": "AMD64",
+  "cpu_logiques": 12,
+  "python": "3.13.14",
+  "module": "S06",
+  "id": "20261227T193349Z-47b8f3b519f5",
+  "fin_utc": "2026-12-27T19:34:07.315453+00:00",
+  "duree_s": 18.28107560001081,
+  "n": 22,
+  "type": "Mesure GPU sur deux T4 par PyTorch et NCCL, défaut limité aux processus",
+  "parametres": {
+    "profil": "paire_nccl",
+    "image": "vllm/vllm-openai@sha256:befccf0e7e4089aa23926bb6f887a85c0d46c2a99e6de5c5ffdf5cb7957c5b34",
+    "noeuds_distincts": true,
+    "rangs": 2,
+    "repetitions": 15,
+    "chauffe": 3,
+    "transport": "Socket",
+    "tailles_octets": [
+      8192,
+      1048576,
+      16777216
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+terme;definition;distinction;exemple;phrase
+allocation;Ressource accordée au conteneur;Utilization mesure l’activité;Une unité nvidia.com/gpu dans les limites;I checked which device the container was allocated.
+device plugin;Composant qui annonce des périphériques au kubelet;Le pilote commande la carte;Une unité allocatable sur le nœud;The device plugin advertises a GPU to the kubelet.
+driver;Logiciel du système qui dialogue avec la carte;Runtime désigne ici les fonctions utilisées par l’application;driver_version dans la sortie NVIDIA;I checked the host driver before changing the image.
+device UUID;Identifiant d’une carte physique;L’index local peut être renuméroté;Même UUID sur les trois phases;I matched the device UUID across samples.
+process ID;Numéro local d’un processus;Un UID Kubernetes désigne un objet;Deux numéros peuvent différer entre hôte et Pod;Which PID namespace are we looking at?
+warm-up;Travail préalable à la mesure;Le démarrage à froid inclut aussi l’initialisation;Trois opérations écartées;I excluded the warm-up from the timing.
+synchronization;Attente de la fin des opérations déjà lancées;Enqueue signifie déposer dans une file;Horloge arrêtée après synchronize;I waited for the GPU to finish before stopping the timer.
+throughput;Quantité de travail terminée par unité de temps;Latency suit la durée d’une opération;Multiplications terminées par seconde;We measured throughput during the active phase.

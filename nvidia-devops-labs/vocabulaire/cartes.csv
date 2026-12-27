@@ -1,0 +1,91 @@
+﻿module;recto;verso
+S01;allocation;Ressource accordée au conteneur · Utilization mesure l’activité · Une unité nvidia.com/gpu dans les limites · I checked which device the container was allocated.
+S01;device plugin;Composant qui annonce des périphériques au kubelet · Le pilote commande la carte · Une unité allocatable sur le nœud · The device plugin advertises a GPU to the kubelet.
+S01;driver;Logiciel du système qui dialogue avec la carte · Runtime désigne ici les fonctions utilisées par l’application · driver_version dans la sortie NVIDIA · I checked the host driver before changing the image.
+S01;device UUID;Identifiant d’une carte physique · L’index local peut être renuméroté · Même UUID sur les trois phases · I matched the device UUID across samples.
+S01;process ID;Numéro local d’un processus · Un UID Kubernetes désigne un objet · Deux numéros peuvent différer entre hôte et Pod · Which PID namespace are we looking at?
+S01;warm-up;Travail préalable à la mesure · Le démarrage à froid inclut aussi l’initialisation · Trois opérations écartées · I excluded the warm-up from the timing.
+S01;synchronization;Attente de la fin des opérations déjà lancées · Enqueue signifie déposer dans une file · Horloge arrêtée après synchronize · I waited for the GPU to finish before stopping the timer.
+S01;throughput;Quantité de travail terminée par unité de temps · Latency suit la durée d’une opération · Multiplications terminées par seconde · We measured throughput during the active phase.
+S02;taint;Marque qui écarte certains Pods · Un label décrit le nœud · sku=gpu:NoSchedule · This taint keeps unrelated jobs off the GPU pool.
+S02;toleration;Permission de franchir un taint compatible · Une affinité exige ou préfère une cible · spec.tolerations · Which taint does this pod tolerate?
+S02;node affinity;Règle portant sur les labels du nœud · Pod affinity rapproche des Pods · workload In inference · We require node affinity for this workload.
+S02;allocatable;Quantité annoncée pour les Pods · La capacité libre tient compte des demandes déjà placées · Une T4 déjà réservée figure encore dans allocatable · Allocatable capacity includes the devices already assigned.
+S02;device plugin;Composant qui annonce les cartes au kubelet et aide à les attribuer · Le pilote communique avec le matériel · nvidia.com/gpu dans le statut du nœud · Is the device plugin reporting healthy GPUs?
+S02;scrape interval;Temps entre deux collectes Prometheus · La fenêtre de calcul peut contenir plusieurs collectes · 15 s dans les valeurs GitOps · A brief spike may fall between two scrapes.
+S02;goodput;Débit utile qui respecte les critères du service · Le débit brut inclut aussi les réponses trop lentes · Tokens à temps divisés par les secondes du test · Our goodput fell while raw throughput stayed flat.
+S03;admission;Autorisation donnée à une charge par la file · Le placement choisit un nœud · Condition Admitted de Workload · The job is still waiting for admission.
+S03;nominal quota;Volume de ressources accordé à une file · La capacité physique dépend des nœuds disponibles · Deux unités GPU dans une ClusterQueue · Does the queue have enough nominal quota?
+S03;backlog;Travail accumulé en attente · Le débit compte les sorties par seconde · Trois tâches soumises et deux en cours · How quickly can we clear the backlog?
+S03;scale-up;Ajout de capacité · La création de Pods change le nombre de répliques · Une troisième machine devient prête · We need to separate scale-up time from model loading.
+S03;cold start;Démarrage sans certains éléments déjà prêts · Un appel à chaud réutilise le service initialisé · Premier démarrage d’un serveur de modèle · A cold start can outlast the traffic spike.
+S03;readiness;État autorisant le service de trafic selon la sonde · Liveness vérifie si le processus doit redémarrer · Condition Ready du Pod · Does the readiness probe exercise the model?
+S03;time to first token;Durée avant la première unité générée · Le premier fragment reçu inclut le transport et peut contenir plusieurs tokens · ttft_s est ici le délai du premier texte côté client · We measured time to first text at the client.
+S04;driver;Pilote qui permet au système de dialoguer avec la carte · Le runtime CUDA est utilisé par le programme · 580.95.05 dans les valeurs du dépôt · Who owns the driver on these nodes?
+S04;kernel module;Code chargé dans le noyau Linux · Un noyau CUDA est une fonction sur GPU · Module nvidia dans lsmod · Does the module load on the new kernel?
+S04;canary;Cible limitée utilisée pour vérifier un changement · Un déploiement progressif étend ensuite le périmètre · Un nœud isolé sur une version candidate · We will start with one canary node.
+S04;blast radius;Étendue des conséquences possibles · La probabilité décrit la fréquence du risque · Un seul domaine de panne exposé · How can we limit the blast radius?
+S04;drain;Évacuation contrôlée de charges sur un nœud · Cordon empêche de nouveaux placements ordinaires · Réplicas replacés ailleurs · Can we drain this node without dropping requests?
+S04;rollback;Retour à une configuration éprouvée · Une correction en avant apporte une autre version · Restauration de l’image témoin · We must rehearse the rollback before the change.
+S04;headroom;Réserve de capacité au-dessus du besoin · La capacité totale inclut aussi la charge utile · 6 req/s disponibles pour une pointe à 5 · We need more headroom during the upgrade.
+S04;checkpoint;État sauvegardé pour reprendre le calcul · Une image de conteneur conserve le logiciel · Étape et optimiseur enregistrés · When did you last restore a checkpoint?
+S05;checkpoint;État durable permettant de repartir après un arrêt · Un export pour l’inférence peut ne contenir que les poids · step, weight et velocity dans saved · Which checkpoint can we restore safely?
+S05;optimizer state;Mémoire de la règle de mise à jour des poids · Les poids seuls décrivent ce que le modèle prédit · velocity mémorise une partie du gradient précédent · We restored the optimizer state before the next update.
+S05;micro-batch;Nombre d’exemples traités simultanément sur un rang · Le lot global couvre toute une mise à jour · micro vaut 4 ou 16 dans trace · Can we fit a smaller micro-batch on this card?
+S05;gradient accumulation;Somme des contributions de plusieurs calculs avant la mise à jour · Une nouvelle mise à jour par morceau change la trajectoire · Comparer le nombre de curseurs validés · We accumulate gradients over four passes.
+S05;allocated memory;Mémoire que PyTorch impute aux tenseurs actifs · La réservation comprend aussi le cache · allocated_B dans le rapport CUDA · Allocated memory grows with each step.
+S05;reserved memory;Mémoire gérée par l’allocateur PyTorch · La mémoire libre vue par le pilote a une autre portée · reserved_B et peak_B expriment deux notions distinctes · How much memory is held by the allocator?
+S05;fragmentation;Espace libre réparti en blocs difficiles à réutiliser · Une fuite retient des objets qui devraient être libérés · inactive_split_B avec l’allocateur natif donne un indice · We need an allocation trace to confirm fragmentation.
+S05;recovery point objective;Perte de travail maximale que le client accepte · Le RTO concerne la durée de reprise · Écart entre le dernier pas et le dernier état disponible · How many minutes of training can we afford to lose?
+S06;rank;Numéro d’un processus dans son groupe · Le rang local se rapporte à une seule machine · Les deux machines peuvent avoir local_rank égal à zéro · Which rank entered the collective first?
+S06;world size;Nombre de processus attendus · Le nombre de machines peut être différent · world vaut deux dans l’archive · Both workers must agree on the world size.
+S06;collective;Opération coordonnée entre tous les membres du groupe · Un échange point à point peut concerner un seul couple · Comparer ordre et taille pour chaque rang · Every rank must call the same collective.
+S06;AllReduce;Réduction dont tous les participants reçoivent le résultat · Reduce remet le total au seul destinataire choisi · Comparer les sorties des deux rangs · Each GPU receives the reduced tensor.
+S06;bootstrap;Étape où les processus se découvrent pour établir le groupe · Le chemin de données transporte ensuite les messages · Le rang zéro fournit le point de rendez-vous · Bootstrap succeeded before the first transfer.
+S06;network interface;Point de connexion réseau visible par le processus · Un protocole décrit la communication sur ce chemin · Comparer le nom demandé au nom visible dans le Pod · Which network interface did this worker select?
+S06;straggler;Participant qui retarde les autres · Un rang qui attend peut avoir terminé son propre calcul · Comparer les instants d’entrée par étape · One slow worker can delay the whole group.
+S06;logical bandwidth;Volume utile divisé par la durée de l’opération · La bande passante physique compte les octets réels sur le lien · block_B divisé par des nanosecondes donne des Go/s · Logical bandwidth depends on message size.
+S07;read latency;Temps de lecture d’une demande selon une frontière définie · Le temps du lot comprend aussi la préparation · lecture_ms couvre ouverture, lecture et fermeture · Where does your read latency measurement start?
+S07;page cache;Copies de données conservées en mémoire par le système · Un cache applicatif est piloté par le programme · Une relecture peut éviter la lecture physique · The page cache can hide storage latency.
+S07;queue depth;Nombre de demandes simultanément en attente ou en vol selon le compteur · La durée d’attente se mesure en temps · Relever la file du périphérique pendant le ralentissement · Did the queue depth increase during the incident?
+S07;throughput;Volume de données ou de lots traité par unité de temps · Une latence est attachée à une opération · Diviser les octets lus par la durée de la fenêtre · What throughput do we need per worker?
+S07;prefetch;Préparation du prochain lot pendant le calcul courant · Le cache réutilise une donnée déjà chargée · Comparer le temps d’attente du consommateur avec un lot en avance · Prefetching can reduce idle time.
+S07;wall-clock time;Durée perçue entre deux événements · Le temps CPU exclut le sommeil du thread · lot_ms et cpu_ms peuvent diverger · The wall-clock time includes waiting.
+S07;server latency;Temps passé côté service de stockage · Le délai de bout en bout inclut d’autres éléments · Confronter SuccessServerLatency et SuccessE2ELatency · The server latency stayed low.
+S07;throttling;Ralentissement imposé quand une limite est atteinte · Une saturation matérielle a une autre cause · Vérifier la progression de nr_throttled dans cpu.stat · Did CPU throttling delay the next batch?
+S08;attempt;Une exécution, réussie ou échouée · Un job peut avoir plusieurs tentatives · Deux segments avec le même job · Count every attempt, including the failed ones.
+S08;retry;Nouvelle tentative après un échec · Une reprise depuis un checkpoint peut éviter de tout refaire · Le même job réapparaît avec un nouveau segment · How many retries did we allow?
+S08;allocated time;Durée pendant laquelle la capacité est allouée · Un GPU alloué peut rester inactif · Somme des durées du parc · We still pay for allocated capacity.
+S08;idle time;Temps sans calcul observé · Un créneau sans job et une pause dans un job diffèrent · Durée réservée moins secondes actives · Idle time increased after the rollout.
+S08;orphan process;Processus qui n'a plus de propriétaire métier identifié · Un PID résiduel demande une vérification · Un PID est visible après la fin du dernier job · Can we link this process to a live workload?
+S08;billing meter;Unité de consommation suivie par le fournisseur · Le prix par unité est une information distincte · Heures de la référence de VM dans un export · Check the billing meter before estimating savings.
+S08;unit cost;Coût par résultat utile · Le coût total dépend aussi du volume · GPU-heures par job distinct livré · Our unit cost went up while output stayed flat.
+S09;service level indicator;Mesure du service observé · Un objectif fixe le niveau attendu · Fraction des demandes terminées à temps · Our indicator includes failed requests.
+S09;service level objective;Cible quantifiée sur une population et une fenêtre · Un SLA peut ajouter des conséquences contractuelles · 95 % à l'heure sur une fenêtre · Which objective protects the user experience?
+S09;time to first token;Durée entre envoi et premier jeton reçu · La durée totale inclut aussi la suite · Champ ttft en secondes · We measure time to first token at the client.
+S09;deadline;Échéance pour remettre le résultat · Un timeout arrête une attente · Fin attendue au plus tard 18 s après soumission · The batch missed its deadline.
+S09;tardiness;Retard positif au-delà de l'échéance · Le temps en file précède le début du travail · Une fin à 20 s pour un budget de 18 s donne 2 s · What is the worst batch tardiness?
+S09;goodput;Résultats conformes par unité de temps · Le débit brut inclut les résultats tardifs · Nombre à temps divisé par la fenêtre en secondes · Higher throughput may come with lower goodput.
+S09;head-of-line blocking;Attente derrière une tâche longue en tête de file · La saturation du GPU est un signal différent · Un chat court attend derrière un batch · Could head-of-line blocking explain this delay?
+S10;origin;Service régional cible du routeur · Le nom public désigne le point d'entrée · A et B répondent à deux ports distincts · Each origin serves the same model version.
+S10;health probe;Requête périodique pour observer l'état d'une origine · Une vraie demande traverse davantage de composants · GET /ready/model-v1 · What exactly does this probe check?
+S10;readiness;Aptitude à accepter le travail attendu · La liveness décrit un processus encore vivant · HTTP 503 avant chargement · Readiness must include the model.
+S10;failover;Transfert des nouvelles demandes vers un secours · Le failback indique le retour au primaire · La demande suivante arrive sur B · We measured failover from the client side.
+S10;in-flight request;Requête commencée dont le résultat est incomplet · Le prochain appel peut emprunter une autre route · Trois octets sur les sept annoncés · How do we handle in-flight requests?
+S10;idempotency key;Clé stable qui identifie une même intention métier lors des reprises · Un identifiant de tentative change à chaque essai · Deux appels utilisent req-1 · Reuse the idempotency key when retrying.
+S10;recovery time objective;Délai de reprise maximal visé · Le délai mesuré est une observation · Budget convenu avant le test · Can the backup meet our recovery time objective?
+S11;warm capacity;Capacité prête à traiter une demande · Une VM allouée peut encore charger son modèle · Une demande témoin aboutit · How much warm capacity do we need at night?
+S11;cold start;Délai avant de pouvoir servir sans capacité déjà prête · Le temps au premier jeton concerne une demande particulière · Chargement du modèle après création du Pod · We included cold starts in our estimate.
+S11;GPU-hour;Une carte allouée pendant une heure · Le pourcentage de calcul décrit une autre dimension · Deux cartes pendant trente minutes · We pay for GPU-hours even at low traffic.
+S11;break-even point;Niveau auquel deux options ont le même coût total · Un plafond budgétaire est une contrainte distincte · Perte évitable égale au surcoût · What is our break-even point?
+S11;avoidable loss;Part d'une perte qu'une option peut empêcher · La perte totale peut inclure des pannes communes · Seule une partie du manque à gagner disparaît · Only count the loss we can actually avoid.
+S11;sensitivity analysis;Calcul répété en faisant varier une hypothèse · Une analyse de sensibilité ne donne pas une probabilité · Trois hypothèses de prix horaire · The sensitivity analysis covers three price points.
+S11;trade-off;Choix entre des avantages et des contraintes · Un risque décrit un résultat incertain · Délai réduit contre coût fixe plus élevé · The trade-off is faster recovery at a higher fixed cost.
+S12;assumption;Point tenu pour vrai provisoirement · Evidence est une preuve · Tarif fictif de S11 · Our estimate depends on one assumption.
+S12;trade-off;Choix entre avantages et coûts · Une contrainte fixe une limite · Délai et facture · The trade-off is between response time and idle capacity.
+S12;outcome;Effet concret pour le client · Output est ce que le système produit · Réponse à temps · Which outcome matters most to your users?
+S12;scope;Périmètre couvert par le test · Scale décrit la taille · Deux cartes dans une région · The pilot has a limited scope.
+S12;fallback;Solution de secours · Rollback rétablit une version antérieure · Seconde origine du test local · We need a fallback if the model fails to load.
+S12;acceptance criteria;Conditions mesurables pour accepter une solution · Une moyenne reste une observation · Seuil et fenêtre convenus · Can we agree on the acceptance criteria first?
+S12;evidence;Éléments observables qui étayent un propos · Opinion est un jugement · Ligne datée dans le rapport · The available evidence supports a small pilot.
+S12;accountability;Responsabilité du résultat · Execution désigne la réalisation de l’action · Responsable identifié dans la décision · Who is accountable for the final decision?

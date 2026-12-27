@@ -45,6 +45,18 @@ Les cinq pièces suivantes sont présentées dans l’ordre des événements. Le
 | 18 h 26 min 08 s | [Deuxième diagnostic, carte libre](../../results/session-gpu-2026-11-17/dcgm/diag-r3-gpu-libre.txt) | `targeted_power = Pass`, `memory = Pass`, `nvbandwidth = Skip` |
 | Après le deuxième diagnostic | [Surveillance finale](../../results/session-gpu-2026-11-17/dcgm/health-apres-diag-libre.txt) | `Overall Health = Failure`, XID 79 |
 
+### Comment lire deux rapports apparemment contradictoires
+
+```mermaid
+flowchart TB
+  A["18 h 14 · diagnostic avec modèle chargé"] --> B["Allocation de 256 Mio refusée"]
+  B --> C["Le contrôle de puissance signale Fail"]
+  I["18 h 20 · injection volontaire de XID 79"] --> F["Le rapport de santé conserve une erreur"]
+  D["18 h 26 · nouveau diagnostic sur carte libre"] --> E["Le contrôle de puissance réussit"]
+```
+
+Lisez les flèches comme des relations de cause à effet. Le premier programme voulait réserver une zone de mémoire avant sa mesure. Le rapport de santé, lui, conserve un historique d’événements. Notez sur votre feuille quel outil a produit chaque ligne, à quelle heure et dans quel état se trouvait la carte. Pour comparer avec un autre cas, [le pilote du 27 décembre](../../nvidia-devops-labs/labs/S04/README.md) a signalé une erreur pendant sa préparation. Cherchez quelle observation faite après le message permet de juger de ses conséquences.
+
 **À vous.** Rédigez une réponse au premier message avant de déplier le corrigé.
 
 1. Le code 79 peut-il expliquer l’échec du premier test ?

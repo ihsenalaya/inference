@@ -1,0 +1,86 @@
+{
+  "type": "Calcul déterministe sur hypothèses tarifaires fictives",
+  "observations": 6,
+  "comparaisons": [
+    {
+      "nom": "Planifié +0 min ou continu à 30 USD/GPU-h",
+      "avant": 7200.0,
+      "apres": 43200.0,
+      "unite": "USD",
+      "source": "experience.py, hypothèse 1, gpu × jours × minutes quotidiennes / 60 × tarif_usd_gpu_h",
+      "interpretation": "Le surcoût est de 36000 USD. 18 incidents évitables pour couvrir la différence.",
+      "alternative": "Une capacité maintenue chaude pourrait aussi tomber en panne.",
+      "test": "Mesurer la perte réellement évitée avec deux calendriers sur un trafic comparable.",
+      "delta": 36000.0,
+      "ecart_absolu": 36000.0,
+      "relatif_pct": 500.0
+    },
+    {
+      "nom": "Planifié +15 min ou continu à 30 USD/GPU-h",
+      "avant": 7650.0,
+      "apres": 43200.0,
+      "unite": "USD",
+      "source": "experience.py, hypothèse 2, gpu × jours × minutes quotidiennes / 60 × tarif_usd_gpu_h",
+      "interpretation": "Le surcoût est de 35550 USD. 18 incidents évitables pour couvrir la différence.",
+      "alternative": "Une capacité maintenue chaude pourrait aussi tomber en panne.",
+      "test": "Mesurer la perte réellement évitée avec deux calendriers sur un trafic comparable.",
+      "delta": 35550.0,
+      "ecart_absolu": 35550.0,
+      "relatif_pct": 464.70588235294116
+    },
+    {
+      "nom": "Planifié +0 min ou continu à 35 USD/GPU-h",
+      "avant": 8400.0,
+      "apres": 50400.0,
+      "unite": "USD",
+      "source": "experience.py, hypothèse 3, gpu × jours × minutes quotidiennes / 60 × tarif_usd_gpu_h",
+      "interpretation": "Le surcoût est de 42000 USD. 21 incidents évitables pour couvrir la différence.",
+      "alternative": "Une capacité maintenue chaude pourrait aussi tomber en panne.",
+      "test": "Mesurer la perte réellement évitée avec deux calendriers sur un trafic comparable.",
+      "delta": 42000.0,
+      "ecart_absolu": 42000.0,
+      "relatif_pct": 500.0
+    },
+    {
+      "nom": "Planifié +15 min ou continu à 35 USD/GPU-h",
+      "avant": 8925.0,
+      "apres": 50400.0,
+      "unite": "USD",
+      "source": "experience.py, hypothèse 4, gpu × jours × minutes quotidiennes / 60 × tarif_usd_gpu_h",
+      "interpretation": "Le surcoût est de 41475 USD. 21 incidents évitables pour couvrir la différence.",
+      "alternative": "Une capacité maintenue chaude pourrait aussi tomber en panne.",
+      "test": "Mesurer la perte réellement évitée avec deux calendriers sur un trafic comparable.",
+      "delta": 41475.0,
+      "ecart_absolu": 41475.0,
+      "relatif_pct": 464.70588235294116
+    },
+    {
+      "nom": "Planifié +0 min ou continu à 40 USD/GPU-h",
+      "avant": 9600.0,
+      "apres": 57600.0,
+      "unite": "USD",
+      "source": "experience.py, hypothèse 5, gpu × jours × minutes quotidiennes / 60 × tarif_usd_gpu_h",
+      "interpretation": "Le surcoût est de 48000 USD. 24 incidents évitables pour couvrir la différence.",
+      "alternative": "Une capacité maintenue chaude pourrait aussi tomber en panne.",
+      "test": "Mesurer la perte réellement évitée avec deux calendriers sur un trafic comparable.",
+      "delta": 48000.0,
+      "ecart_absolu": 48000.0,
+      "relatif_pct": 500.0
+    },
+    {
+      "nom": "Planifié +15 min ou continu à 40 USD/GPU-h",
+      "avant": 10200.0,
+      "apres": 57600.0,
+      "unite": "USD",
+      "source": "experience.py, hypothèse 6, gpu × jours × minutes quotidiennes / 60 × tarif_usd_gpu_h",
+      "interpretation": "Le surcoût est de 47400 USD. 24 incidents évitables pour couvrir la différence.",
+      "alternative": "Une capacité maintenue chaude pourrait aussi tomber en panne.",
+      "test": "Mesurer la perte réellement évitée avec deux calendriers sur un trafic comparable.",
+      "delta": 47400.0,
+      "ecart_absolu": 47400.0,
+      "relatif_pct": 464.70588235294116
+    }
+  ],
+  "conclusion": "Comparer la perte réellement évitable au surcoût. À égalité, les deux budgets se valent.",
+  "limites": "Ni devis Azure, ni historique de demande, ni preuve de disponibilité. Aucune dépense engagée."
+}

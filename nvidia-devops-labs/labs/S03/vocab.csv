@@ -1,0 +1,8 @@
+terme;definition;distinction;exemple;phrase
+admission;Autorisation donnée à une charge par la file;Le placement choisit un nœud;Condition Admitted de Workload;The job is still waiting for admission.
+nominal quota;Volume de ressources accordé à une file;La capacité physique dépend des nœuds disponibles;Deux unités GPU dans une ClusterQueue;Does the queue have enough nominal quota?
+backlog;Travail accumulé en attente;Le débit compte les sorties par seconde;Trois tâches soumises et deux en cours;How quickly can we clear the backlog?
+scale-up;Ajout de capacité;La création de Pods change le nombre de répliques;Une troisième machine devient prête;We need to separate scale-up time from model loading.
+cold start;Démarrage sans certains éléments déjà prêts;Un appel à chaud réutilise le service initialisé;Premier démarrage d’un serveur de modèle;A cold start can outlast the traffic spike.
+readiness;État autorisant le service de trafic selon la sonde;Liveness vérifie si le processus doit redémarrer;Condition Ready du Pod;Does the readiness probe exercise the model?
+time to first token;Durée avant la première unité générée;Le premier fragment reçu inclut le transport et peut contenir plusieurs tokens;ttft_s est ici le délai du premier texte côté client;We measured time to first text at the client.

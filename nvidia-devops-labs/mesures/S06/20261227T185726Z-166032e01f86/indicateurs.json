@@ -1,0 +1,47 @@
+{
+  "type": "Réanalyse d’une archive GPU et maquette locale CPU séparée",
+  "observations": 102,
+  "comparaisons": [
+    {
+      "nom": "AllReduce de 8 Kio à 1 Mio",
+      "avant": 0.625868,
+      "apres": 3.015042,
+      "unite": "ms",
+      "source": "aks-allreduce-20261227.json, detail[].ns → observations.ns, médiane de 15 maxima par tour, 8192 puis 1048576 octets",
+      "interpretation": "Le délai croît avec le volume sur cette paire.",
+      "alternative": "Les tailles ont été essayées dans un ordre fixe, un voisin bruyant peut intervenir.",
+      "test": "Alterner les tailles sur trois lancements et comparer les durées des deux rangs.",
+      "delta": 2.389174,
+      "ecart_absolu": 2.389174,
+      "relatif_pct": 381.7376827062576
+    },
+    {
+      "nom": "AllReduce de 1 à 16 Mio",
+      "avant": 3.015042,
+      "apres": 37.667964,
+      "unite": "ms",
+      "source": "aks-allreduce-20261227.json, detail[].ns → observations.ns, médiane de 15 maxima par tour, 1048576 puis 16777216 octets",
+      "interpretation": "Le délai croît avec le volume sur cette paire.",
+      "alternative": "Les tailles ont été essayées dans un ordre fixe, un voisin bruyant peut intervenir.",
+      "test": "Alterner les tailles sur trois lancements et comparer les durées des deux rangs.",
+      "delta": 34.652922,
+      "ecart_absolu": 34.652922,
+      "relatif_pct": 1149.3346361344218
+    },
+    {
+      "nom": "Débit logique de 1 à 16 Mio",
+      "avant": 0.3477815566084983,
+      "apres": 0.44539747356666265,
+      "unite": "Go/s",
+      "source": "aks-allreduce-20261227.json, observations.block_B / médiane des maxima de observations.ns",
+      "interpretation": "Le volume utile par seconde inclut les frais de synchronisation.",
+      "alternative": "Le protocole de communication peut changer avec la taille.",
+      "test": "Relever les traces de sélection NCCL et les octets transmis sur chaque interface.",
+      "delta": 0.09761591695816435,
+      "ecart_absolu": 0.09761591695816435,
+      "relatif_pct": 28.068169545877243
+    }
+  ],
+  "conclusion": "Archive des deux T4 vérifiée. Maquette de non-participation conforme.",
+  "limites": "Une session PyTorch archivée. Les sockets locales ne testent ni NCCL ni la liaison Azure. Nouveau test nccl-tests et RDMA en attente."
+}

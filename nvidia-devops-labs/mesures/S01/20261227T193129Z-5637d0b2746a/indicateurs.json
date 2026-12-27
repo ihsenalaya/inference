@@ -1,0 +1,86 @@
+{
+  "type": "Mesure CUDA sur T4",
+  "observations": 12,
+  "comparaisons": [
+    {
+      "nom": "Multiplications terminées · repos → calcul",
+      "avant": 0.0,
+      "apres": 326.48862506015126,
+      "unite": "matrices/s",
+      "source": "observations, médiane de operations / duree_s par phase, cycles 1 à 3, hors chauffe",
+      "interpretation": "Le compteur attend la fin du calcul et contrôle deux cellules.",
+      "alternative": "Un lot très petit ferait surtout apparaître le coût de lancement.",
+      "test": "Refaire avec une autre taille de lot, durée fixe.",
+      "delta": 326.48862506015126,
+      "ecart_absolu": 326.48862506015126,
+      "relatif_pct": null
+    },
+    {
+      "nom": "Activité de la carte · repos → calcul",
+      "avant": 0,
+      "apres": 100,
+      "unite": "%",
+      "source": "observations, médiane de gpu_pct par phase, cycles 1 à 3, hors chauffe",
+      "interpretation": "Un échantillon indique une occupation dans la fenêtre du pilote.",
+      "alternative": "Un voisin peut avoir exécuté un noyau.",
+      "test": "Croiser PID, cgroup et UUID côté hôte sur une carte isolée.",
+      "delta": 100,
+      "ecart_absolu": 100,
+      "relatif_pct": null
+    },
+    {
+      "nom": "Mémoire occupée · repos → calcul",
+      "avant": 183,
+      "apres": 199,
+      "unite": "Mio",
+      "source": "observations, médiane de mem_mio par phase, cycles 1 à 3, hors chauffe",
+      "interpretation": "La mémoire est observée sur la carte entière.",
+      "alternative": "Le contexte et le cache peuvent persister au repos.",
+      "test": "Observer après sortie du processus et contrôler les autres clients.",
+      "delta": 16,
+      "ecart_absolu": 16,
+      "relatif_pct": 8.743169398907105
+    },
+    {
+      "nom": "Multiplications terminées · calcul → retour",
+      "avant": 326.48862506015126,
+      "apres": 0.0,
+      "unite": "matrices/s",
+      "source": "observations, médiane de operations / duree_s par phase, cycles 1 à 3, hors chauffe",
+      "interpretation": "Le compteur attend la fin du calcul et contrôle deux cellules.",
+      "alternative": "Un lot très petit ferait surtout apparaître le coût de lancement.",
+      "test": "Refaire avec une autre taille de lot, durée fixe.",
+      "delta": -326.48862506015126,
+      "ecart_absolu": 326.48862506015126,
+      "relatif_pct": -100.0
+    },
+    {
+      "nom": "Activité de la carte · calcul → retour",
+      "avant": 100,
+      "apres": 0,
+      "unite": "%",
+      "source": "observations, médiane de gpu_pct par phase, cycles 1 à 3, hors chauffe",
+      "interpretation": "Un échantillon indique une occupation dans la fenêtre du pilote.",
+      "alternative": "Un voisin peut avoir exécuté un noyau.",
+      "test": "Croiser PID, cgroup et UUID côté hôte sur une carte isolée.",
+      "delta": -100,
+      "ecart_absolu": 100,
+      "relatif_pct": -100.0
+    },
+    {
+      "nom": "Mémoire occupée · calcul → retour",
+      "avant": 199,
+      "apres": 199,
+      "unite": "Mio",
+      "source": "observations, médiane de mem_mio par phase, cycles 1 à 3, hors chauffe",
+      "interpretation": "La mémoire est observée sur la carte entière.",
+      "alternative": "Le contexte et le cache peuvent persister au repos.",
+      "test": "Observer après sortie du processus et contrôler les autres clients.",
+      "delta": 0,
+      "ecart_absolu": 0,
+      "relatif_pct": 0.0
+    }
+  ],
+  "conclusion": "Sur trois fenêtres de calcul, 0 présentent uniquement le même numéro de PID que l’application. Les opérations sont terminées et vérifiées durant la charge. Les UUID CUDA et NVIDIA concordent. Les tenseurs de ce processus occupent une médiane de 40.12 Mio en calcul. L’intervalle médian entre événements CUDA est de 4012.00 ms. ",
+  "limites": "Un PID numérique peut désigner autre chose dans un autre espace de noms. Pas de part individuelle déduite des compteurs globaux. Les cycles partagent le même processus. Un intervalle entre événements CUDA inclut les éventuels temps morts du flux. Il ne mesure pas l’activité exclusive des unités de calcul."
+}

@@ -1,0 +1,23 @@
+{
+  "debut_utc": "2026-12-27T19:06:53.933832+00:00",
+  "commande": "python labs/S05/profil_cpu.py",
+  "erreurs": [],
+  "plateforme_collecteur": "Linux 6.6.87.2-microsoft-standard-WSL2",
+  "architecture": "x86_64",
+  "cpu_logiques": 12,
+  "python": "3.10.12",
+  "module": "S05",
+  "id": "20261227T190653Z-01b24d16fdf0",
+  "fin_utc": "2026-12-27T19:07:08.778886+00:00",
+  "duree_s": 14.644739424998988,
+  "n": 3,
+  "type": "Profil PyTorch CPU sous Linux, modèle synthétique",
+  "parametres": {
+    "profil": "pytorch_cpu_s05",
+    "chauffe_par_bras": 1,
+    "processus": 3,
+    "threads": 1,
+    "graine": 17,
+    "commande": "python ../labs/02-cuda/memory.py --device cpu --batch 16 --artifacts DOSSIER_TEMPORAIRE"
+  }
+}

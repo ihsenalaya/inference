@@ -1,0 +1,8 @@
+terme;definition;distinction;exemple;phrase
+service level indicator;Mesure du service observé;Un objectif fixe le niveau attendu;Fraction des demandes terminées à temps;Our indicator includes failed requests.
+service level objective;Cible quantifiée sur une population et une fenêtre;Un SLA peut ajouter des conséquences contractuelles;95 % à l'heure sur une fenêtre;Which objective protects the user experience?
+time to first token;Durée entre envoi et premier jeton reçu;La durée totale inclut aussi la suite;Champ ttft en secondes;We measure time to first token at the client.
+deadline;Échéance pour remettre le résultat;Un timeout arrête une attente;Fin attendue au plus tard 18 s après soumission;The batch missed its deadline.
+tardiness;Retard positif au-delà de l'échéance;Le temps en file précède le début du travail;Une fin à 20 s pour un budget de 18 s donne 2 s;What is the worst batch tardiness?
+goodput;Résultats conformes par unité de temps;Le débit brut inclut les résultats tardifs;Nombre à temps divisé par la fenêtre en secondes;Higher throughput may come with lower goodput.
+head-of-line blocking;Attente derrière une tâche longue en tête de file;La saturation du GPU est un signal différent;Un chat court attend derrière un batch;Could head-of-line blocking explain this delay?

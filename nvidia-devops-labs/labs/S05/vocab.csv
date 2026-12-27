@@ -1,0 +1,9 @@
+terme;definition;distinction;exemple;phrase
+checkpoint;État durable permettant de repartir après un arrêt;Un export pour l’inférence peut ne contenir que les poids;step, weight et velocity dans saved;Which checkpoint can we restore safely?
+optimizer state;Mémoire de la règle de mise à jour des poids;Les poids seuls décrivent ce que le modèle prédit;velocity mémorise une partie du gradient précédent;We restored the optimizer state before the next update.
+micro-batch;Nombre d’exemples traités simultanément sur un rang;Le lot global couvre toute une mise à jour;micro vaut 4 ou 16 dans trace;Can we fit a smaller micro-batch on this card?
+gradient accumulation;Somme des contributions de plusieurs calculs avant la mise à jour;Une nouvelle mise à jour par morceau change la trajectoire;Comparer le nombre de curseurs validés;We accumulate gradients over four passes.
+allocated memory;Mémoire que PyTorch impute aux tenseurs actifs;La réservation comprend aussi le cache;allocated_B dans le rapport CUDA;Allocated memory grows with each step.
+reserved memory;Mémoire gérée par l’allocateur PyTorch;La mémoire libre vue par le pilote a une autre portée;reserved_B et peak_B expriment deux notions distinctes;How much memory is held by the allocator?
+fragmentation;Espace libre réparti en blocs difficiles à réutiliser;Une fuite retient des objets qui devraient être libérés;inactive_split_B avec l’allocateur natif donne un indice;We need an allocation trace to confirm fragmentation.
+recovery point objective;Perte de travail maximale que le client accepte;Le RTO concerne la durée de reprise;Écart entre le dernier pas et le dernier état disponible;How many minutes of training can we afford to lose?

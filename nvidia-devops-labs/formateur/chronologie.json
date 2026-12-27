@@ -1,0 +1,412 @@
+{
+  "zone": "eastus",
+  "demande_utc": "2026-12-27T19:17:47+00:00",
+  "aks_running_utc": "2026-12-27T19:23:09+00:00",
+  "stop_utc": "2026-12-27T19:35:27+00:00",
+  "tarif_public_usd_h": {
+    "cpu": 0.182,
+    "t4": 0.526
+  },
+  "configuration": {
+    "cpu": 1,
+    "t4": 2,
+    "autoscaling": false
+  },
+  "source": "Azure CLI aks show, vmss list, vmss list-instances. API Kubernetes nodes, état conteneurs et journaux. Observations horodatées côté poste, états côté cluster.",
+  "releves": [
+    {
+      "utc": "2026-12-27T19:23:48+00:00",
+      "cartes_libres": 0
+    },
+    {
+      "utc": "2026-12-27T19:24:21+00:00",
+      "cartes_libres": 0
+    },
+    {
+      "utc": "2026-12-27T19:24:43+00:00",
+      "cartes_libres": 0
+    },
+    {
+      "utc": "2026-12-27T19:25:05+00:00",
+      "cartes_libres": 0
+    },
+    {
+      "utc": "2026-12-27T19:25:27+00:00",
+      "cartes_libres": 0
+    },
+    {
+      "utc": "2026-12-27T19:25:48+00:00",
+      "cartes_libres": 0
+    },
+    {
+      "utc": "2026-12-27T19:26:10+00:00",
+      "cartes_libres": 0
+    },
+    {
+      "utc": "2026-12-27T19:26:32+00:00",
+      "cartes_libres": 0
+    },
+    {
+      "utc": "2026-12-27T19:26:54+00:00",
+      "cartes_libres": 0
+    },
+    {
+      "utc": "2026-12-27T19:27:16+00:00",
+      "cartes_libres": 0
+    },
+    {
+      "utc": "2026-12-27T19:27:37+00:00",
+      "cartes_libres": 0
+    },
+    {
+      "utc": "2026-12-27T19:28:00+00:00",
+      "cartes_libres": 0
+    },
+    {
+      "utc": "2026-12-27T19:28:21+00:00",
+      "cartes_libres": 0
+    },
+    {
+      "utc": "2026-12-27T19:28:43+00:00",
+      "cartes_libres": 0
+    },
+    {
+      "utc": "2026-12-27T19:29:05+00:00",
+      "cartes_libres": 0
+    },
+    {
+      "utc": "2026-12-27T19:29:27+00:00",
+      "cartes_libres": 2
+    },
+    {
+      "utc": "2026-12-27T19:29:29+00:00",
+      "cartes_libres": 2
+    }
+  ],
+  "etat_gpu": {
+    "nodes": [
+      {
+        "alias": "A",
+        "created": "2026-12-27T19:22:09+00:00",
+        "ready": [
+          "2026-12-27T19:22:30+00:00"
+        ],
+        "gpu": "1",
+        "kubelet": "v1.34.13",
+        "kernel": "5.15.0-1130-azure",
+        "runtime": "containerd://1.7.36-7"
+      },
+      {
+        "alias": "B",
+        "created": "2026-12-27T19:22:05+00:00",
+        "ready": [
+          "2026-12-27T19:22:26+00:00"
+        ],
+        "gpu": "1",
+        "kubelet": "v1.34.13",
+        "kernel": "5.15.0-1130-azure",
+        "runtime": "containerd://1.7.36-7"
+      }
+    ],
+    "gpu": [
+      {
+        "node": "A",
+        "component": "driver-validation",
+        "ready": true,
+        "start": "2026-12-27T19:24:25+00:00",
+        "finish": "2026-12-27T19:28:31+00:00",
+        "waiting": null
+      },
+      {
+        "node": "A",
+        "component": "nvidia-container-toolkit-ctr",
+        "ready": true,
+        "start": "2026-12-27T19:28:37+00:00",
+        "finish": null,
+        "waiting": null
+      },
+      {
+        "node": "B",
+        "component": "driver-validation",
+        "ready": true,
+        "start": "2026-12-27T19:24:18+00:00",
+        "finish": "2026-12-27T19:28:29+00:00",
+        "waiting": null
+      },
+      {
+        "node": "B",
+        "component": "nvidia-container-toolkit-ctr",
+        "ready": true,
+        "start": "2026-12-27T19:28:36+00:00",
+        "finish": null,
+        "waiting": null
+      },
+      {
+        "node": "A",
+        "component": "cuda-validation",
+        "ready": true,
+        "start": "2026-12-27T19:29:03+00:00",
+        "finish": "2026-12-27T19:29:03+00:00",
+        "waiting": null
+      },
+      {
+        "node": "A",
+        "component": "nvidia-cuda-validator",
+        "ready": false,
+        "start": "2026-12-27T19:29:04+00:00",
+        "finish": "2026-12-27T19:29:04+00:00",
+        "waiting": null
+      },
+      {
+        "node": "B",
+        "component": "cuda-validation",
+        "ready": true,
+        "start": "2026-12-27T19:28:59+00:00",
+        "finish": "2026-12-27T19:29:00+00:00",
+        "waiting": null
+      },
+      {
+        "node": "B",
+        "component": "nvidia-cuda-validator",
+        "ready": false,
+        "start": "2026-12-27T19:29:01+00:00",
+        "finish": "2026-12-27T19:29:01+00:00",
+        "waiting": null
+      },
+      {
+        "node": "A",
+        "component": "toolkit-validation",
+        "ready": true,
+        "start": "2026-12-27T19:28:51+00:00",
+        "finish": "2026-12-27T19:29:01+00:00",
+        "waiting": null
+      },
+      {
+        "node": "A",
+        "component": "nvidia-device-plugin",
+        "ready": true,
+        "start": "2026-12-27T19:29:05+00:00",
+        "finish": null,
+        "waiting": null
+      },
+      {
+        "node": "B",
+        "component": "toolkit-validation",
+        "ready": true,
+        "start": "2026-12-27T19:28:57+00:00",
+        "finish": "2026-12-27T19:29:02+00:00",
+        "waiting": null
+      },
+      {
+        "node": "B",
+        "component": "nvidia-device-plugin",
+        "ready": true,
+        "start": "2026-12-27T19:29:04+00:00",
+        "finish": null,
+        "waiting": null
+      },
+      {
+        "node": "A",
+        "component": "k8s-driver-manager",
+        "ready": true,
+        "start": "2026-12-27T19:24:20+00:00",
+        "finish": "2026-12-27T19:24:22+00:00",
+        "waiting": null
+      },
+      {
+        "node": "A",
+        "component": "nvidia-driver-ctr",
+        "ready": true,
+        "start": "2026-12-27T19:25:27+00:00",
+        "finish": null,
+        "waiting": null
+      },
+      {
+        "node": "B",
+        "component": "k8s-driver-manager",
+        "ready": true,
+        "start": "2026-12-27T19:24:16+00:00",
+        "finish": "2026-12-27T19:24:17+00:00",
+        "waiting": null
+      },
+      {
+        "node": "B",
+        "component": "nvidia-driver-ctr",
+        "ready": true,
+        "start": "2026-12-27T19:25:11+00:00",
+        "finish": null,
+        "waiting": null
+      },
+      {
+        "node": "A",
+        "component": "preuve",
+        "ready": true,
+        "start": "2026-12-27T19:29:37+00:00",
+        "finish": null,
+        "waiting": null
+      }
+    ],
+    "utc": "2026-12-27T19:29:46+00:00"
+  },
+  "pilote": [
+    {
+      "utc": "2026-12-27T19:28:06+00:00",
+      "source": "journal NVIDIA sur chaque nœud",
+      "observation": "ERROR: Unable to open 'kernel/dkms.conf' for copying (No such file or directory)"
+    },
+    {
+      "utc": "2026-12-27T19:28:36+00:00",
+      "source": "journal NVIDIA et statut des deux Pods du pilote",
+      "observation": "Done, now waiting for signal",
+      "redemarrages": [
+        0,
+        0
+      ],
+      "ready": [
+        true,
+        true
+      ]
+    }
+  ],
+  "essais": [
+    {
+      "module": "S01",
+      "essai": "20261227T192930Z-b8b4192331c3",
+      "erreurs": [],
+      "pods": [
+        {
+          "phase": "Succeeded",
+          "code_sortie": 0,
+          "retrait": "absence vérifiée, 404"
+        }
+      ]
+    },
+    {
+      "module": "S01",
+      "essai": "20261227T193129Z-5637d0b2746a",
+      "erreurs": [],
+      "pods": [
+        {
+          "phase": "Succeeded",
+          "code_sortie": 0,
+          "retrait": "absence vérifiée, 404"
+        }
+      ]
+    },
+    {
+      "module": "S01",
+      "essai": "20261227T193215Z-a47a4629bebd",
+      "erreurs": [],
+      "pods": [
+        {
+          "phase": "Succeeded",
+          "code_sortie": 0,
+          "retrait": "absence vérifiée, 404"
+        }
+      ]
+    },
+    {
+      "module": "S06",
+      "essai": "20261227T193037Z-1a9a3cdf345d",
+      "erreurs": [
+        "RuntimeError"
+      ],
+      "pods": [
+        {
+          "phase": "Succeeded",
+          "code_sortie": 0,
+          "retrait": "absence vérifiée, 404"
+        },
+        {
+          "phase": "Failed",
+          "code_sortie": 2,
+          "retrait": "absence vérifiée, 404"
+        }
+      ]
+    },
+    {
+      "module": "S06",
+      "essai": "20261227T193310Z-b6fb81050a81",
+      "erreurs": [],
+      "pods": [
+        {
+          "phase": "Succeeded",
+          "code_sortie": 0,
+          "retrait": "absence vérifiée, 404"
+        },
+        {
+          "phase": "Succeeded",
+          "code_sortie": 0,
+          "retrait": "absence vérifiée, 404"
+        }
+      ]
+    },
+    {
+      "module": "S06",
+      "essai": "20261227T193349Z-47b8f3b519f5",
+      "erreurs": [],
+      "pods": [
+        {
+          "phase": "Succeeded",
+          "code_sortie": 0,
+          "retrait": "absence vérifiée, 404"
+        },
+        {
+          "phase": "Succeeded",
+          "code_sortie": 0,
+          "retrait": "absence vérifiée, 404"
+        }
+      ]
+    },
+    {
+      "module": "S06",
+      "essai": "20261227T193426Z-2c647b0068e7",
+      "erreurs": [],
+      "pods": [
+        {
+          "phase": "Succeeded",
+          "code_sortie": 0,
+          "retrait": "absence vérifiée, 404"
+        },
+        {
+          "phase": "Succeeded",
+          "code_sortie": 0,
+          "retrait": "absence vérifiée, 404"
+        }
+      ]
+    }
+  ],
+  "restauration": {
+    "utc": "2026-12-27T19:35:23+00:00",
+    "apps": [
+      [
+        "root",
+        "Synced"
+      ],
+      [
+        "serving",
+        "Synced"
+      ]
+    ],
+    "scenario_retabli": true,
+    "replicas": 2,
+    "sondes_absentes": true
+  },
+  "arret": {
+    "utc": "2026-12-27T19:37:29+00:00",
+    "power": "Stopped",
+    "phase": "Succeeded",
+    "vmss": [
+      [
+        "Standard_NC4as_T4_v3",
+        0,
+        0
+      ],
+      [
+        "Standard_D4as_v7",
+        0,
+        0
+      ]
+    ]
+  }
+}

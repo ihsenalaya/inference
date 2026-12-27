@@ -87,6 +87,34 @@ Le planificateur Kubernetes place **un pod sur un nœud** au démarrage. L’EPP
 
 Le [TP llm-d à deux T4](../tp-llmd-2t4.md) compare le **service direct** et **Istio** sur 480 requêtes historiques. Son trajet direct diffère d’un appel ciblé vers le pod A ou B.
 
+### Trois façons d’utiliser exactement les mêmes cartes
+
+Le mot « répartir » est ambigu. Le 23 décembre, nous avons réparti des demandes de chat, puis fait attendre un calcul. Le 27 au soir, nous avons demandé aux deux cartes de produire ensemble une somme. Pour choisir le bon outil, nommez d’abord **ce que l’on répartit**.
+
+```mermaid
+flowchart TB
+  subgraph k["Placer des tâches · KAI"]
+    direction LR
+    K1["A et B demandent une carte chacun"] --> K2["1 place autorisée"] --> K3["A tourne, B attend"]
+  end
+  subgraph l["Servir des questions · llm-d"]
+    direction LR
+    L1["Une question"] --> L2["Choix du réplica"] --> L3["A ou B répond seul"]
+  end
+  subgraph n["Faire un calcul commun · NCCL"]
+    direction LR
+    N1["T4 A produit 8"] --> N3["Somme"]
+    N2["T4 B produit 15"] --> N3
+    N3 --> N4["A et B reçoivent 23"]
+  end
+```
+
+- **KAI** décide si un Pod peut occuper une place. La [tâche B a attendu 49 s](../tp-kai-2t4.md) avant de démarrer. Aucune optimisation du calcul de B n’aurait libéré la carte plus tôt.
+- **llm-d** décide quel serveur déjà prêt doit répondre. Dans la [série avec passerelle](../tp-llmd-2t4.md), A a servi 118 réponses et B en a servi 122. Ce sont deux copies du même modèle.
+- **NCCL** sert aux communications entre programmes sur GPU. Dans [la panne provoquée sur AKS](../../../nvidia-devops-labs/labs/S06/README.md), chaque programme savait encore calculer sa part. Aucun n’a pu obtenir la somme tant que l’échange échouait.
+
+Une question de chat qui tarde et un calcul collectif qui ne termine pas peuvent tous deux impliquer deux cartes. Seul le deuxième exemple impose ici que les deux participants se parlent pour finir la même opération.
+
 ## 3. Comprendre pourquoi une machine prête peut rester inutilisable
 
 Un **SRE** (*Site Reliability Engineer*) vérifie la fiabilité du service du point de vue de son utilisateur. Il distingue les étapes suivantes pour savoir quoi vérifier.

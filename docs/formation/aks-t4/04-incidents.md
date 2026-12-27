@@ -6,6 +6,23 @@
 
 Un **démarrage à froid** consiste ici à rendre le service disponible après un arrêt complet. Les machines redémarrent, récupèrent les images des conteneurs et préparent le matériel, puis le modèle. Certaines opérations avancent en parallèle. Le rôle du SRE est de préciser l’impact sur les personnes, de localiser l’attente et de vérifier le retour du service.
 
+## Quel indice regarder en premier ?
+
+```mermaid
+flowchart TB
+  P["Le chat reste muet"] --> N{"Le Pod a-t-il un nœud ?"}
+  N -->|Non| O["Regarder les GPU annoncés, les réservations et les événements de placement"]
+  N -->|Oui| M{"Le Pod est-il prêt ?"}
+  M -->|Non| I["Identifier le conteneur encore en préparation"]
+  M -->|Oui| V{"Chaque copie répond-elle en direct ?"}
+  V -->|Non| C["Examiner la copie qui échoue, son moteur et sa carte"]
+  V -->|Oui| G["Essayer la route client et comparer les délais"]
+```
+
+**Pourquoi commencer par le nœud ?** Dans la [capture KAI](../../../nvidia-devops-labs/labs/S02/README.md), le modèle et une tâche affichent tous deux `Pending`, c’est-à-dire en attente. Qwen a déjà un nœud. La tâche B n’en a aucun. Sur B, le processus utilisateur ne peut même pas avoir commencé. La même couleur du tableau de bord conduit à deux enquêtes différentes.
+
+**Pourquoi continuer après une ligne d’erreur ?** Au redémarrage du soir, la copie du fichier `dkms.conf` signale une erreur sur les deux nœuds. Trente secondes plus tard, les deux pilotes sont prêts et leurs conteneurs n’ont pas redémarré. [L’incident de novembre](../../../nvidia-devops-labs/labs/S04/README.md) offre le cas inverse, une erreur de compilation qui bloque réellement la suite. C’est la progression après le message qui oriente la décision.
+
 ## Première minute · Donner un état utile
 
 1. **Confirmez l’objectif.** La démonstration exige-t-elle deux copies disponibles ? À quelle heure ? Un démarrage planifié et une interruption d’un service ouvert n’ont pas la même urgence.

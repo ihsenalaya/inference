@@ -10,6 +10,22 @@ Un collègue s’inquiète du chat, où la carte affiche 100 % d’activité. Un
 
 Votre mission est de rédiger un avis en quelques lignes. Vous pouvez le faire avec les tableaux de cette page. Les liens permettent de contrôler chaque chiffre dans les archives.
 
+## Premier repère sur une vraie T4
+
+Le 27 décembre sur AKS, nous avons fait calculer à un programme des produits de matrices, c’est-à-dire des multiplications de tableaux de nombres. Comparons trois périodes du [même Pod sur la même carte](../../nvidia-devops-labs/mesures/S01/20261227T192930Z-b8b4192331c3/rapport.md).
+
+```mermaid
+flowchart LR
+    A["Chauffe · 3 produits<br/>0 % lu · 183 Mio"] --> B["Calcul · 1 368 produits<br/>100 % lu · 183 Mio"]
+    B --> C["Pause · 0 produit<br/>0 % lu · 183 Mio"]
+```
+
+- **La mémoire** indique la place occupée par les données et le programme. Les trois périodes affichent le même nombre de Mio. Impossible de les départager ainsi.
+- **L’activité** indique si des calculs occupaient la carte pendant la fenêtre observée. Le relevé pris après les trois produits de chauffe a pu les manquer. Deux lectures à 0 % correspondent ici à deux situations différentes.
+- **Le débit** indique ce qui a été fait par seconde. Pour le chat ou le lot, il faut encore choisir ce qu’on compte. Une réponse arrivée après l’échéance est-elle utile au client ?
+
+[Revoir ces quatre phases, repos initial compris](../../nvidia-devops-labs/cas-aks.html#cuda) · [Comprendre le calcul CUDA et son résultat](../../nvidia-devops-labs/labs/S01/README.md)
+
 ## 1. Quand démarre le chronomètre ?
 
 Le 17 novembre 2026, le lab a testé le même modèle, **Qwen 1,5B**, dans deux situations distinctes. Le nom indique qu’il utilise environ 1,5 milliard de paramètres. Un programme, le **banc de charge**, envoie des requêtes à la place des utilisateurs.
