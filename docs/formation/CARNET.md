@@ -36,13 +36,13 @@ Un chiffre sans unité, une fraction sans dénominateur ou une hypothèse sans m
 
 ### Module 2
 
-[Une plainte sur les longs documents](02-classes-de-charge-et-sli.md)
+[Combien de temps avant les premiers mots ?](02-classes-de-charge-et-sli.md)
 
-- Chez le client du RAG 7B, sur ___ envois en ___ s, ___ commencent en 10 s ou moins, soit ___ %.
-- ___ réussissent dans les deux délais, soit ___ % et ___ réponse(s) conforme(s)/s. L’écart vient de ___.
-- Les cinq réponses lentes à démarrer ont en commun ___. Pour examiner l’hypothèse ___, je vérifierais ___.
+1. Une personne dit « l’écran reste vide ». Je chronomètre le temps entre ___ et ___.
+2. À la [ligne 23 du tableau de l’essai](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/requests.csv#L23), le premier texte arrive après ___ s. Le délai de 10 s est-il respecté ?
+3. Sur 60 réponses, 5 commencent trop tard. J’en compte donc ___ qui commencent à temps. Parmi elles, 2 finissent trop tard. Il en reste ___ qui respectent les deux délais.
 
-**Avant la pause.** Pouvez-vous retrouver les fichiers à partir de vos notes et expliquer pourquoi deux pourcentages différents décrivent le même essai ?
+**Ma conclusion en une phrase.** Pour répondre à la plainte, je retiens ___ sur 60 parce que ___.
 
 ## Deuxième séance · Choisir quand agir
 

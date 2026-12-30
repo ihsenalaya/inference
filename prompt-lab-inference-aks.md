@@ -115,13 +115,15 @@ Attends ma réponse. Si j’identifie le premier token, reviens au champ `ttft` 
 
 ## 3. Programme dans le dépôt existant
 
-Le parcours de base dure environ **3 h 10**, en quatre séances fractionnables. Les fichiers contiennent les exercices détaillés, les corrections et les approfondissements. Les temps sont indicatifs. La pratique Azure est facultative.
+Le parcours de base dure environ **3 h**, en quatre séances fractionnables. Les temps sont indicatifs. La pratique Azure est facultative.
+
+Commence chaque module par une situation concrète. Explique ce qu’on va faire, ce qu’on mesure et pourquoi cette mesure répond à la question. Suis un seul essai dans l’ordre des événements. Lis une ligne avec moi avant de passer au bilan. Garde les autres scénarios et les détails de calcul pour une fiche facultative.
 
 | Séance | Module | Mission à me confier | Preuve de réussite |
 |---|---|---|---|
 | 1 · Lire un essai | [0 · Une requête](docs/formation/00-premiers-pas.md) | Distinguer une attente initiale d’une génération lente. | Je retrouve les délais dans un CSV et je convertis les unités. |
 | 1 | [1 · Mesure](docs/formation/01-mesurer-sans-se-tromper.md) | Vérifier une annonce de gain de 5,5 % sur le 7B. | Je distingue tokens/s, réponses/s et attente des réponses lentes sur trois répétitions. |
-| 1 | [2 · Usages](docs/formation/02-classes-de-charge-et-sli.md) | Examiner la plainte « Quand je joins un document, le chat tarde à démarrer ». | Je retrouve les débuts tardifs, les fins tardives et le débit utile sans double comptage. |
+| 1 | [2 · Attente du premier texte](docs/formation/02-classes-de-charge-et-sli.md) | Examiner la plainte « Quand je joins un document, le chat tarde à démarrer ». | Je sais pourquoi 55 réponses commencent à temps et 53 tiennent les deux délais. Je choisis le chiffre qui répond à la plainte. |
 | 2 · Décider | [3 · Objectif](docs/formation/03-slo-et-budget-derreur.md) | Fixer une marge de retards sur 60 envois. | Je justifie le dénominateur, l’arrondi et ce que dix minutes permettent de conclure. |
 | 2 | [4 · Alertes](docs/formation/04-burn-rate-et-alertes.md) | Expliquer le silence de l’alerte rapide pendant une surcharge. | Je vérifie les deux fenêtres, l’état de la règle et la livraison au destinataire. |
 | 3 · Capacité | [5 · GPU](docs/formation/05-lire-un-gpu.md) | Décider si 2 100 résultats peuvent être livrés en cinq minutes. | Je compare le délai d’une requête, la durée du lot, la file et le débit servi. |

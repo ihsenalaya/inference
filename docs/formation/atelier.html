@@ -183,6 +183,12 @@ const table = (headers, rows) =>
   '<table><thead><tr>' + headers.map(h => '<th scope="col">' + h + '</th>').join("") +
   '</tr></thead><tbody>' + rows.map(row => '<tr><th scope="row">' + row[0] +
   '</th>' + row.slice(1).map(cell => '<td>' + cell + '</td>').join("") + '</tr>').join("") + '</tbody></table>';
+// Module 2. Temps arrondis des trois lignes du tableau des questions sur documents.
+const documents = [
+  {line:23, first:13.62, total:21.58},
+  {line:55, first:5.12, total:30.92},
+  {line:8, first:4.00, total:4.40}
+];
 const modules = [
   {
     name:"Délais", file:"00-premiers-pas.md", title:"Quatre secondes devant le chat",
@@ -209,15 +215,32 @@ const modules = [
     explain:() => "Les 5,5 % concernent les tokens produits par seconde. Entre les essais 2 et 3, le p95 augmente d’environ 46 %. Le rythme des réussites change peu. Ces répétitions montrent la variabilité du même profil."
   },
   {
-    name:"Usages", file:"02-classes-de-charge-et-sli.md", title:"Une question sur un long document",
-    intro:"Sur le 7B, 60 questions du test RAG ont reçu une réponse. Le premier token doit arriver en 10 s au plus et la réponse complète en 30 s au plus.",
-    measure:"Les 60 envois du client", source:"Archives du lab · RAG 7B, 600 s d’envoi. Chaque réponse figure dans un seul groupe.",
-    view:() => band("Répartition","60 réponses",[53/60*100,5/60*100,2/60*100]) +
-      legend(["53 dans les deux délais","5 débuts tardifs seuls","2 fins tardives seules"]),
-    prompt:"Combien de réponses commencent à temps, même si certaines finissent trop tard ?",
-    options:["53 sur 60","55 sur 60","58 sur 60"],
-    answer:() => 1,
-    explain:() => "Retirez les cinq débuts tardifs. On obtient 55 débuts à temps. Les deux fins tardives sont dans ces 55. Pour tenir les deux délais, il reste 53 réponses. Les 58 correspondent aux fins à temps."
+    name:"Documents", file:"02-classes-de-charge-et-sli.md", title:"Combien de temps avant les premiers mots ?",
+    intro:"« Après avoir joint un document, je reste devant un écran vide. » Pour comprendre cette plainte, vérifiez quand le texte commence, puis quand il finit.",
+    measure:"Une question, deux moments à observer",
+    source:"Qwen 7B sur T4 · Les deux durées partent de l’envoi. Changez de ligne pour essayer une autre question.",
+    control:{label:"Question à examiner",start:0,choices:documents.map(d => "Ligne " + d.line + " du tableau")},
+    view:n => {
+      const {line,first,total} = documents[n];
+      return band("Envoi à 0 s", "Fin à " + fr(total) + " s", [100*first/total,100*(total-first)/total]) +
+        legend(["Écran vide","Texte en cours d’affichage"]) +
+        table(["Depuis l’envoi","Mesure","Limite"],[
+          ["Premiers mots",fr(first) + " s","10 s"],
+          ["Réponse complète",fr(total) + " s","30 s"]
+        ]) + '<p><a target="_blank" rel="noopener" href="../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/requests.csv#L' +
+          line + '">Retrouver la ligne ' + line + ' dans requests.csv</a></p>';
+    },
+    prompt:"Quel délai est dépassé pour cette question ?",
+    options:["Le délai des premiers mots.","Le délai de la réponse complète.","Aucun des deux."],
+    answer:n => {
+      const {first,total} = documents[n];
+      return first > 10 ? 0 : total > 30 ? 1 : 2;
+    },
+    explain:n => [
+      "Le texte commence après 13,62 s. La réponse finit pourtant en 21,58 s. Regarder seulement la fin aurait caché l’attente devant l’écran vide.",
+      "Les premiers mots apparaissent après 5,12 s. La réponse finit après 30,92 s. Elle fait partie des 55 débuts à temps, mais elle dépasse la limite de fin.",
+      "Les premiers mots apparaissent en 4 s et tout le texte arrive en 4,40 s. Cette réponse fait partie des 53 qui tiennent les deux délais."
+    ][n]
   },
   {
     name:"Objectif", file:"03-slo-et-budget-derreur.md", title:"Quel budget pour les retards ?",

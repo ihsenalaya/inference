@@ -196,7 +196,7 @@ Accordez-vous un point par preuve présente dans votre note ou vos calculs. Une 
 |---|---|
 | J’ai distingué un échec rapide, un début tardif et une fin tardive. | [Module 0](00-premiers-pas.md) |
 | J’ai vérifié la durée et les conditions des essais avant de comparer. | [Module 1](01-mesurer-sans-se-tromper.md) |
-| Je sais expliquer les dénominateurs 150 et 144 et calculer le débit utile. | [Module 2](02-classes-de-charge-et-sli.md) |
+| Je sais expliquer les dénominateurs 150 et 144 et calculer le débit utile. | [Fiche du module 2](02-approfondir-les-indicateurs.md#debit) |
 | J’ai séparé les deux objectifs de délai du bilan client de cinq minutes. | [Module 3](03-slo-et-budget-derreur.md) |
 | J’ai justifié les deux décisions d’alerte et distingué la simulation des archives. | [Module 4](04-burn-rate-et-alertes.md) |
 | J’ai rapproché les retards, les longueurs et la file sans affirmer une cause non vérifiée. | [Module 5](05-lire-un-gpu.md) |

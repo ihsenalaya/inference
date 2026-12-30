@@ -47,15 +47,15 @@ Le [guide des résultats](../../results/README.md) donne le corrigé et montre o
 
 ## Quatre séances à votre rythme
 
-Comptez environ **3 h 10** avec les exercices, hors approfondissements et atelier facultatif. Vous pouvez aussi faire un module par jour. Chaque module se termine par une note à conserver dans le carnet. Pour une première lecture, laissez les rubriques « Approfondir » et les défis facultatifs fermés.
+Comptez environ **3 h** avec les exercices, hors approfondissements et atelier facultatif. Vous pouvez aussi faire un module par jour. Chaque module se termine par une note à conserver dans le carnet. Pour une première lecture, laissez les rubriques « Approfondir » et les défis facultatifs fermés.
 
-### Séance 1 · Lire un essai de charge · 55 min
+### Séance 1 · Lire un essai de charge · 45 min
 
 | Module | Décision à prendre | Durée |
 |---|---|---:|
 | [0 · Suivre une réponse](00-premiers-pas.md) | Quels délais décrivent ce que voit la personne devant le chat ? | 15 min |
 | [1 · Mesurer sans se tromper](01-mesurer-sans-se-tromper.md) | Peut-on annoncer une amélioration de 5,5 % ? | 20 min |
-| [2 · Classes de charge et indicateurs](02-classes-de-charge-et-sli.md) | Pourquoi compter 55 débuts à temps mais 53 réponses conformes ? | 20 min |
+| [2 · Combien de temps avant les premiers mots ?](02-classes-de-charge-et-sli.md) | Le chat a répondu aux 60 questions. Combien de fois l’écran est-il resté vide plus de 10 secondes ? | 10 min |
 
 ### Séance 2 · Fixer un objectif et répondre à une alerte · 40 min
 

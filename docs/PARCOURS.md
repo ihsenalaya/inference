@@ -48,7 +48,7 @@ Les durées sont des **estimations** (calcul : lecture à 250 mots par minute, d
 Les modules 1 à 4 de la [formation](formation/README.md), dans l'ordre. Chacun finit par **un exercice** : faites-le avant de lire la suite.
 
 1. [Mesurer sans se tromper](formation/01-mesurer-sans-se-tromper.md) : distinguer un vrai gain du bruit.
-2. [Classes de charge et SLI](formation/02-classes-de-charge-et-sli.md) : mesurer ce qui compte pour l'utilisateur.
+2. [Combien de temps avant les premiers mots ?](formation/02-classes-de-charge-et-sli.md) Suivez deux questions sur documents, puis comptez les débuts de réponse tardifs.
 3. [SLO et budget d'erreur](formation/03-slo-et-budget-derreur.md) : poser un objectif.
 4. [Burn rate et alertes](formation/04-burn-rate-et-alertes.md) : être prévenu au bon moment.
 

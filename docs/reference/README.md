@@ -26,7 +26,7 @@ Prenez par exemple [le lot du 1,5B](../../results/2026-11-17-small-fp16-batch-cl
 | [goodput.json](../../results/2026-11-17-small-fp16-batch-class/goodput.json) | Parmi les envois des 300 dernières secondes, 1 112 ont réussi dans le délai de la classe. Cela donne 3,707 requêtes conformes/s sur cette fenêtre. |
 | [server_window.json](../../results/2026-11-17-small-fp16-batch-class/server_window.json) | Les mesures serveur et GPU portent ici sur 270 s. La fin de la fenêtre est estimée à partir de la date de collecte. |
 
-Le débit des réussites sur tout le palier et le débit utile sur les derniers envois ont des dénominateurs différents. Le [module 2](../formation/02-classes-de-charge-et-sli.md) explique aussi la différence entre conformité côté client et indicateurs de service.
+Le débit des réussites sur tout le palier et le débit utile sur les derniers envois ont des dénominateurs différents. La [fiche du module 2](../formation/02-approfondir-les-indicateurs.md#client-serveur) explique aussi la différence entre les mesures du client et celles du serveur.
 
 ## Captures de la séance GPU (17/11/2026)
 
