@@ -43,12 +43,12 @@ Les durées sont des **estimations** (calcul : lecture à 250 mots par minute, d
 
 *Vous avez réussi si* vous pouvez dessiner de mémoire le trajet d'une requête (client, passerelle, routeur, moteur, GPU) et dire **ce que chaque pièce apporte**.
 
-### Étape 2 : mesurer sans se tromper (2 heures)
+### Étape 2 : mesurer sans se tromper (4 à 5 heures)
 
 Les modules 1 à 4 de la [formation](formation/README.md), dans l'ordre. Chacun finit par **un exercice** : faites-le avant de lire la suite.
 
-1. [Mesurer sans se tromper](formation/01-mesurer-sans-se-tromper.md) : distinguer un vrai gain du bruit.
-2. [Combien de temps avant les premiers mots ?](formation/02-classes-de-charge-et-sli.md) Suivez deux questions sur documents, puis comptez les débuts de réponse tardifs.
+1. [Résumer 300 attentes en un chiffre](formation/01-mesurer-sans-se-tromper.md), puis [savoir si un résultat est solide](formation/01-approfondir-mesures.md) : distinguer un vrai gain du bruit.
+2. [Choisir le bon indicateur](formation/02-classes-de-charge-et-sli.md) : compter les réponses que l’utilisateur juge bonnes.
 3. [SLO et budget d'erreur](formation/03-slo-et-budget-derreur.md) : poser un objectif.
 4. [Burn rate et alertes](formation/04-burn-rate-et-alertes.md) : être prévenu au bon moment.
 

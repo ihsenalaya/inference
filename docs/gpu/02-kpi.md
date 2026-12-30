@@ -263,7 +263,7 @@ Vous pouvez retrouver ces valeurs dans le [relevé du pilote](../../results/sess
 
 1. **Quelles requêtes a-t-on comptées ?** Dans le lot 7B, le délai au 95ᵉ percentile ne couvre que les 193 succès sur 431 envois.
 2. **Sur quelle période ?** Dans `server_window.json`, `temp_c_max`, lorsqu’il existe, est une moyenne temporelle des températures maximales entre les cartes. Cherchez le pic sur la série brute du GPU concerné.
-3. **Qu’est-ce qui a changé entre les essais ?** Gardez le modèle, le trajet des requêtes, le profil et les durées comparables. Le [module de mesure](../formation/01-mesurer-sans-se-tromper.md) détaille les contrôles.
+3. **Qu’est-ce qui a changé entre les essais ?** Gardez le modèle, le trajet des requêtes, le profil et les durées comparables. Le [module de mesure](../formation/01-approfondir-mesures.md) détaille les contrôles.
 
 ## 8. Exercice
 

@@ -259,7 +259,7 @@ L’écart reste inexpliqué. Vérifiez le nombre de requêtes en cours, le temp
 ## 6. Que reste-t-il à vérifier ?
 
 - **Les requêtes avec de longs textes ralentissent-elles le chat ?** Le temps médian par token du 1,5B passe de [19,7 ms en chat](../../results/2026-11-17-small-fp16-interactive-class/goodput.json) à [203 ms en RAG](../../results/2026-11-17-small-fp16-long-prompt-class/goodput.json) dans deux essais séparés. Pour mesurer une interférence, comparez le même chat seul puis en présence de longs textes.
-- **Stocker les poids sur moins de bits change-t-il l’activité de calcul ?** En lot, `TENSOR` atteint 0,32 pour le 7B AWQ contre 0,14 pour le 1,5B FP16. La taille du modèle et la charge changent aussi. Pour isoler l’effet de cette compression, appelée quantification, gardez le même modèle et le [même protocole](../formation/01-mesurer-sans-se-tromper.md).
+- **Stocker les poids sur moins de bits change-t-il l’activité de calcul ?** En lot, `TENSOR` atteint 0,32 pour le 7B AWQ contre 0,14 pour le 1,5B FP16. La taille du modèle et la charge changent aussi. Pour isoler l’effet de cette compression, appelée quantification, gardez le même modèle et le [même protocole](../formation/01-approfondir-mesures.md).
 
 ## 7. À retenir
 

@@ -1,121 +1,251 @@
-# Module 0 · Suivre une réponse du clic au dernier mot
+# Module 0 · Comprendre le service et le métier de SRE
 
-[Formation](README.md) · [Carnet de pratique](CARNET.md#module-0) · [Glossaire](../sre/GLOSSAIRE.md)
+[Sommaire](README.md) · [Formulaire](FORMULAIRE.md) · [Glossaire complet](../sre/GLOSSAIRE.md)
 
-**15 min · Un fichier texte et une calculatrice suffisent.**
+> **La question du module.** « Le chat a mis quatre secondes à répondre. Est-ce grave ? »
 
-À la fin, vous saurez expliquer à quelqu’un ce que signifie « le chat a mis quatre secondes à répondre ».
+| Fiche du module | |
+|---|---|
+| Niveau | Débutant, aucun prérequis |
+| Durée | Environ 45 min |
+| Vous saurez | Expliquer le métier de SRE, suivre une question de l’écran jusqu’au GPU, calculer les trois délais d’une réponse |
+| Vous y gagnez | Vous ne direz plus « c’est lent ». Vous direz ce qui est lent, de combien, et pour qui |
 
-## 1. Deux personnes attendent quatre secondes
+## 1. Pourquoi commencer par là
 
-Vous exploitez un chat. Il affiche la réponse au fur et à mesure. Ce mode s’appelle le *streaming*. Voici deux échanges **inventés** pour apprendre à lire les délais.
+### Le même chiffre peut cacher deux expériences
 
-| Événement | Alice | Samir |
-|---|---:|---:|
-| Envoi de la question | 0 s | 0 s |
-| Apparition du premier morceau de texte | 0,2 s | 3,8 s |
-| Fin de la réponse | 4 s | 4 s |
+Alice et Samir posent chacun une question au chat. Les deux réponses sont complètes après 4 secondes.
 
-Qui risque de croire que le chat a cessé de fonctionner ? Quelle mesure permettrait de distinguer les deux expériences ?
+- Alice voit les premiers mots après 0,2 seconde, puis le texte s’affiche au fur et à mesure.
+- Samir regarde un écran vide pendant 3,8 secondes, puis tout arrive d’un coup.
 
-<details>
-<summary>Vérifier mon intuition</summary>
+La durée totale est la même. Alice trouve le chat rapide. Samir pense qu’il est en panne. Une équipe qui mesure seulement la durée totale ne voit pas le problème de Samir.
 
-Samir regarde un écran vide pendant 3,8 s. Alice voit une réponse commencer après 0,2 s. Les deux durées totales sont identiques. Pour cette plainte, on chronomètre d’abord le temps jusqu’au premier morceau de réponse.
+![Deux réponses de quatre secondes. Alice lit après 0,2 s, Samir attend 3,8 s devant un écran vide. En dessous, les trois délais d’une vraie réponse de 146 tokens.](img/00-chronometres.png)
 
-</details>
+*Figure 0.1 · En haut, deux échanges inventés. En bas, une vraie réponse du lab, que vous allez recalculer plus loin.*
 
-## 2. Que se passe-t-il pendant cette attente ?
+### Ce que fait un SRE
 
-Un **modèle de langage** (LLM) génère une suite de petits morceaux de texte, les **tokens**. Un token peut représenter une partie de mot. Utiliser un modèle déjà entraîné pour produire la réponse s’appelle faire de **l’inférence**. Le texte donné au modèle, y compris les échanges précédents, forme son entrée ou *prompt*.
+**SRE** signifie *Site Reliability Engineering*, l’ingénierie de la fiabilité. Un SRE répond à quatre questions, toujours dans cet ordre.
 
-Dans le lab, un programme remplace les utilisateurs. Ce **client de test**, aussi appelé banc de charge, envoie des questions et chronomètre les réponses. Voici le [trajet habituel](../guide/02-architecture.md).
+1. **Que vit l’utilisateur ?** On mesure.
+2. **Est-ce acceptable ?** On compare la mesure à un objectif fixé d’avance.
+3. **Faut-il réagir maintenant ?** On règle des alertes qui préviennent au bon moment.
+4. **Que change-t-on, et est-ce que cela a marché ?** On agit, puis on mesure à nouveau.
 
-1. Le client envoie la question à **LiteLLM**, qui contrôle l’accès et reconnaît le modèle demandé.
-2. La passerelle **Istio** demande au sélecteur **EPP** de llm-d quelle copie du moteur peut traiter la question. Elle lui transmet la requête.
-3. Le moteur **vLLM** gère les requêtes en cours et l’attente. Il tourne dans un **pod**, une unité d’exécution gérée par Kubernetes sur une machine du cluster.
-4. Le moteur utilise le **GPU**, une puce spécialisée dans les calculs en parallèle. Ici, c’est un NVIDIA T4. Le modèle traite d’abord le texte d’entrée (*prefill*), puis génère la suite token après token (*decode*).
-5. Les morceaux de réponse reviennent au client par les passerelles. Le client enregistre ses propres temps.
+| Exploitation classique | Approche SRE |
+|---|---|
+| « Le serveur est allumé, donc tout va bien. » | « 95 % des réponses commencent en moins de 5 secondes, donc tout va bien. » |
+| On vise zéro panne. | On fixe un niveau de fiabilité et on accepte une petite part d’échecs. |
+| On surveille la machine. | On regarde d’abord ce que vit l’utilisateur, puis on remonte vers la machine. |
+| On corrige à la main, à chaque fois. | On automatise ce qui se répète et on apprend de chaque incident. |
 
-Une longue attente initiale peut venir du trajet, de la file ou du traitement de l’entrée. Le chronomètre du client mesure leur effet cumulé. Pour localiser la cause, il faudra aussi des mesures côté serveur.
+Un SRE surveille aussi son propre temps. Redémarrer le même programme chaque lundi matin ne rend pas le service plus fiable. Ce travail manuel et répétitif s’appelle le *toil*. Google demande à ses équipes SRE d’y consacrer moins de la moitié de leur temps, afin d’en garder assez pour corriger les causes.
 
-## 3. Dessiner les trois délais
+### Pourquoi l’inférence demande une attention particulière
 
-Exemple fictif avec six tokens en sortie. Pour simplifier, chacun arrive séparément et la réponse se termine dès le sixième.
+Faire répondre un modèle déjà entraîné s’appelle **l’inférence**. Ce service se comporte autrement qu’un site web habituel.
 
-```text
-Envoi                  1er     2e     3e     4e     5e     6e
-0 s                    2 s    2,2 s  2,4 s  2,6 s  2,8 s  3 s
-|----- attente ---------|------|------|------|------|------|
-                         <------ cinq intervalles --------->
-```
+- **Le coût d’une requête varie beaucoup.** Une question courte et un document de dix pages n’occupent pas le GPU de la même façon (modules 2 et 5).
+- **La réponse arrive par morceaux.** Il faut donc plusieurs chronomètres, et non un seul (ce module).
+- **Le GPU est cher et vite plein.** On doit connaître sa limite avant les utilisateurs (module 5).
+- **Une nouvelle machine met plusieurs minutes à être prête.** On ne peut pas improviser pendant un pic (module 6).
 
-| Mesure | Question | Calcul dans cet exemple |
+## 2. Les mots du module
+
+| Mot | Définition simple | Exemple |
 |---|---|---|
-| **TTFT** (*time to first token*) | Combien de temps avant le début de la réponse ? | 2 − 0 = **2 s** |
-| **E2E** (*end to end*) | Combien de temps jusqu’à la fin ? | 3 − 0 = **3 s** |
-| **TPOT** (*time per output token*) | Après le premier token, combien de temps par token supplémentaire en moyenne ? | (3 − 2) / (6 − 1) = **0,2 s**, soit **200 ms** |
+| **Modèle (LLM)** | Programme qui a appris à produire du texte. | Qwen 7B, environ 7 milliards de paramètres. |
+| **Token** | Morceau de texte que le modèle lit ou écrit. Un mot courant fait environ 1 à 2 tokens. | « Kubernetes » peut être découpé en plusieurs tokens. |
+| **Prompt** | Tout le texte donné au modèle : la question, les consignes, l’historique, les documents. | Une question de 512 tokens. |
+| **GPU** | Processeur capable de faire énormément de calculs en parallèle. | La carte NVIDIA T4 du lab. |
+| **vLLM** | Le moteur : il charge le modèle sur le GPU et répond aux requêtes. | Il traite plusieurs requêtes en même temps. |
+| **Pod** | Unité que Kubernetes place et démarre sur une machine. | Une copie de vLLM tourne dans un pod. |
+| **Streaming** | La réponse s’affiche au fur et à mesure qu’elle est produite. | Ce que vous voyez dans un chat. |
+| **Latence** | Temps d’attente d’une requête. | 2,7 secondes. |
+| **Débit** | Quantité de travail terminée par seconde. | 2 réponses par seconde. |
+| **Production** | L’environnement utilisé par les vrais utilisateurs. | Une erreur y touche des personnes, et non un test. |
 
-Un seul token en sortie ne donne aucun intervalle entre tokens. Avec plusieurs tokens, cette moyenne peut cacher une pause au milieu de la réponse. Le banc observe le flux reçu, qui peut livrer plusieurs tokens ensemble.
+## 3. Suivre une question, de l’écran au GPU
 
-**À vous.** Une autre réponse commence après 1 s et se termine après 5 s. Elle contient 21 tokens. Quel délai a changé par rapport au dessin ? Les tokens suivants arrivent-ils en moyenne moins vite ?
+![Trajet d’une question. Le client l’envoie à LiteLLM, puis à Istio et llm-d, puis à vLLM, puis au GPU. La réponse revient par le même chemin, morceau par morceau.](img/00-trajet.png)
 
-<details>
-<summary>Comparer mes calculs</summary>
+*Figure 0.2 · Le trajet d’une question dans le lab et les trois endroits où l’on peut mesurer.*
 
-Le début arrive plus tôt (TTFT de 1 s), la fin plus tard (E2E de 5 s). Les 20 intervalles durent 4 s en tout. Le TPOT reste de 200 ms. La réponse est plus longue.
+1. **Le client** envoie la question. Dans nos essais, un programme joue le rôle des utilisateurs. On l’appelle le banc de charge.
+2. **LiteLLM** contrôle l’accès et reconnaît l’usage : chat, documents, conversation ou traitement par lot.
+3. **Istio et llm-d** choisissent la copie du modèle qui va répondre.
+4. **vLLM** place la requête dans sa file d’attente, puis la fait calculer.
+5. **Le GPU** produit la réponse, qui revient au client par le même chemin.
 
-</details>
+### Les deux phases du calcul
 
-## 4. Lire votre première vraie requête
+Une fois sur le GPU, chaque requête passe par deux phases très différentes. Retenez-les, car elles expliquent la plupart des lenteurs.
 
-Ouvrez le [fichier des envois du chat 1,5B](../../results/2026-11-17-small-fp16-interactive-class/requests.csv) dans un éditeur de texte. **1,5B** désigne un modèle d’environ 1,5 milliard de paramètres. Un fichier CSV est un tableau où chaque virgule sépare deux colonnes. Le point sert de virgule décimale.
+| Phase | Ce que fait le modèle | Ce qui la rallonge | Ce que ressent l’utilisateur |
+|---|---|---|---|
+| **Prefill** | Il lit tout le prompt. | Une longue question, un document, un historique | L’écran reste vide plus longtemps. |
+| **Decode** | Il écrit la réponse, token après token. | Une réponse longue, ou beaucoup de requêtes en même temps | Le texte avance lentement. |
 
-Recherchez `18374.163805445`. Voici l’en-tête et la ligne correspondante.
+## 4. Les trois délais d’une réponse
+
+On chronomètre trois choses. Chacune répond à une plainte différente.
+
+| Délai | Question de l’utilisateur | Nom complet |
+|---|---|---|
+| **TTFT** | « Est-ce que ça marche ? » | *Time To First Token*, attente avant le premier morceau de texte |
+| **TPOT** | « Pourquoi le texte avance-t-il si lentement ? » | *Time Per Output Token*, temps moyen entre deux tokens |
+| **E2E** | « Quand aurai-je toute la réponse ? » | *End to end*, durée totale |
+
+Prenons une vraie ligne du fichier de mesures du chat 1,5B, enregistrée le 17 novembre 2026.
 
 ```csv
 start,end,input_tokens,output_tokens,ttft,tpot,error
 18374.163805445,18376.890178425,512,146,0.21595455699934973,0.01719438781377715,0
 ```
 
-1. Repérez `start` et `end`. Ces deux nombres sont des repères sur la même horloge, en secondes. Soustrayez-les pour obtenir une durée.
-2. Comptez séparément les tokens reçus par le modèle et ceux qu’il a produits.
-3. Lisez `ttft` et `tpot`. Multipliez par 1 000 pour passer des secondes aux millisecondes.
-4. La colonne `error` vaut 1 en cas d’échec et 0 en cas de réussite. Ici, le chat demande un premier token en 5 s au plus et une fin en 30 s au plus. Les deux délais sont-ils respectés ?
+`start` et `end` sont deux lectures d’une même horloge, en secondes. La question fait 512 tokens, la réponse 146. `error` vaut 0 : la requête a réussi.
 
-<details>
-<summary>Corrigé de la ligne CSV</summary>
+#### Équation 0.1 · La durée totale
 
-Le modèle reçoit **512** tokens et en produit **146**. Le client reçoit le début après **216 ms** environ. Les tokens suivants prennent en moyenne **17,2 ms** chacun. La durée totale vaut 18 376,890 − 18 374,164 ≈ **2,73 s**.
+**À quoi elle sert.** Savoir quand l’utilisateur a reçu toute la réponse.
 
-La requête a réussi et respecte les deux délais. Vous pouvez vérifier l’ordre de grandeur avec 0,216 + 145 × 0,0172 ≈ 2,71 s. Utilisez toujours `end − start` pour la durée totale. La fin du flux peut arriver après le dernier token mesuré.
+```math
+\text{E2E} = t_{\text{fin}} - t_{\text{envoi}}
+```
 
-</details>
-
-## 5. Passer d’une ligne à un essai
-
-Ouvrez le [dossier du test](../../results/2026-11-17-small-fp16-interactive-class/). Gardez ces quatre questions à côté de vous.
-
-| Question | Fichier à ouvrir | Ce que vous y trouvez ici |
+| Symbole | Signification | Unité |
 |---|---|---|
-| Qu’a-t-on demandé ? | [config.yaml](../../results/2026-11-17-small-fp16-interactive-class/config.yaml) | `rate` de 2 requêtes par seconde, 60 s d’échauffement pour préparer le système, puis 300 s de mesure |
-| Que s’est-il passé pour chaque envoi ? | [requests.csv](../../results/2026-11-17-small-fp16-interactive-class/requests.csv) | Les requêtes des deux périodes, y compris l’échauffement |
-| Combien de réponses ont réussi dans les délais ? | [goodput.json](../../results/2026-11-17-small-fp16-interactive-class/goodput.json) | `good` = 600 pour `requests` = 600 sur les 300 dernières secondes d’envoi |
-| Que faisait la machine ? | [server_window.json](../../results/2026-11-17-small-fp16-interactive-class/server_window.json) | Des mesures du serveur sur 270 s. Vérifiez `window_s` avant de comparer |
+| E2E | Durée totale de la réponse | seconde |
+| t<sub>fin</sub> | Heure d’arrivée du dernier morceau | seconde |
+| t<sub>envoi</sub> | Heure d’envoi de la question | seconde |
 
-Le fichier `goodput.json` donne aussi un **p95** du TTFT d’environ 0,205 s. Cela signifie qu’environ 95 % des temps observés parmi les réponses réussies sont inférieurs ou égaux à cette valeur. Le **p50**, ou médiane, coupe la série triée en deux. Ni l’un ni l’autre n’indique le temps du pire cas.
+**Avec les chiffres du lab.** 18 376,890 − 18 374,164 = **2,73 s**.
 
-**Dernière vérification.** La ligne que vous avez lue indique 216 ms. Est-ce possible alors que le p95 vaut 205 ms et que 600 réponses sur 600 sont dans les délais ?
+**Comment lire le résultat.** Cette durée contient déjà l’attente du premier mot. On n’additionne donc jamais le TTFT et l’E2E.
+
+**Ce qu’on y gagne.** Un chiffre que l’on peut comparer à une limite. Le lab accepte 30 secondes pour une réponse de chat complète. Celle-ci est largement à temps.
+
+#### Équation 0.2 · Le temps par token
+
+**À quoi elle sert.** Savoir si le texte avance assez vite, une fois la réponse commencée.
+
+```math
+\text{TPOT} = \frac{\text{E2E} - \text{TTFT}}{N - 1}
+```
+
+| Symbole | Signification | Unité |
+|---|---|---|
+| TPOT | Temps moyen entre deux tokens | seconde par token |
+| TTFT | Attente avant le premier token | seconde |
+| N | Nombre de tokens de la réponse | token |
+
+**Pourquoi N − 1 ?** Entre 146 tokens, il y a 145 intervalles, comme il y a 4 espaces entre 5 doigts.
+
+**Avec les chiffres du lab.** (2,73 − 0,216) ÷ 145 ≈ 0,0173 s, soit **17 millisecondes** par token. Le fichier indique 17,2 ms.
+
+**Ce qu’on y gagne.** On sépare deux plaintes que tout le monde confond : « ça ne démarre pas » (TTFT) et « ça écrit lentement » (TPOT). Elles n’ont pas le même remède.
+
+#### Équation 0.3 · Prévoir la durée totale
+
+**À quoi elle sert.** Estimer la durée d’une réponse plus longue ou plus courte, sans refaire un test.
+
+```math
+\text{E2E} \approx \text{TTFT} + (N - 1) \times \text{TPOT}
+```
+
+Les symboles sont ceux de l’équation 0.2.
+
+**Avec les chiffres du lab.** 0,216 + 145 × 0,0172 ≈ **2,71 s**. On retrouve la durée mesurée à 2 centièmes près.
+
+**Ce qu’on y gagne.** On voit d’où vient l’attente. Ici, 8 % du temps se passe avant le premier mot et 92 % pendant l’écriture. Pour raccourcir cette réponse, il faudrait donc agir sur l’écriture ou sur la longueur du texte.
+
+> **Côté utilisateur.** Les études d’ergonomie donnent trois repères. Jusqu’à 0,1 seconde, la réaction paraît immédiate. Jusqu’à 1 seconde, on garde le fil de sa pensée. Vers 10 secondes, l’attention décroche. Le lab demande un premier mot en 5 secondes pour le chat et en 10 secondes pour les documents.
+
+> **Côté utilisateur.** Un adulte lit environ 238 mots par minute en anglais, soit 4 mots par seconde. À 1 ou 2 tokens par mot, cela fait 4 à 8 tokens par seconde. Tant que le TPOT reste sous 125 millisecondes, le texte s’affiche donc plus vite qu’on ne le lit. Au-delà de 250 millisecondes, le lecteur attend le modèle.
+
+## 5. D’une réponse à 600
+
+Notre ligne montre un TTFT de 0,216 seconde. Est-ce habituel ? Pour le savoir, il faut regarder les 600 questions envoyées pendant les cinq dernières minutes de cet essai.
+
+| Sur 600 réponses du chat 1,5B | Attente du premier mot |
+|---|---:|
+| La plus rapide | 0,062 s |
+| La moitié des réponses commence en moins de | 0,121 s |
+| **La réponse que vous venez de lire** | **0,216 s** |
+| La plus lente | 0,319 s |
+| Limite fixée par le lab | 5 s |
+
+Notre réponse fait partie des 23 plus lentes, et pourtant elle reste très loin de la limite. **Une seule requête ne décrit jamais un service.** Le module 1 vous apprend à résumer des centaines de mesures sans perdre l’essentiel.
+
+## 6. En production
+
+> **En production.** Personne ne lit les réponses une par une. vLLM compte en permanence les délais, et un outil appelé Prometheus les relève. Vous retrouvez les mêmes trois chronomètres sous d’autres noms.
+
+| Délai | Nom de la mesure dans vLLM |
+|---|---|
+| TTFT | `vllm:time_to_first_token_seconds` |
+| TPOT | `vllm:inter_token_latency_seconds` |
+| E2E | `vllm:e2e_request_latency_seconds` |
+
+Quand quelqu’un vous dit « le chat est lent », posez quatre questions avant de toucher à quoi que ce soit.
+
+1. **Quoi ?** Le premier mot, le défilement du texte ou la fin de la réponse ?
+2. **Pour qui ?** Tout le monde, ou seulement ceux qui envoient de longs documents ?
+3. **Depuis quand ?** Depuis une mise à jour, une heure de pointe, toujours ?
+4. **Combien ?** Quelques secondes ou une minute ? Une personne ou la moitié ?
+
+## 7. S’entraîner
+
+### Exercice 1 · Calculer un TPOT
+
+Une réponse commence après 1 seconde et se termine après 5 secondes. Elle contient 21 tokens. Quel est son TPOT ? Le texte avance-t-il plus vite que la lecture ?
 
 <details>
-<summary>Expliquer les trois chiffres ensemble</summary>
+<summary>Corrigé de l’exercice 1</summary>
 
-Oui. Cette réponse fait partie des plus lentes à commencer. Son TTFT dépasse le p95 de l’essai et reste très inférieur au seuil fixé de 5 000 ms. Le p95 décrit la série observée. Le seuil exprime une attente.
+Il y a 21 − 1 = 20 intervalles, qui durent 5 − 1 = 4 secondes en tout. Le TPOT vaut 4 ÷ 20 = **0,2 seconde**, soit 200 millisecondes par token, ou 5 tokens par seconde. C’est proche de la vitesse de lecture. Un lecteur rapide sentira que le texte le ralentit.
 
 </details>
 
-## Dans votre carnet
+### Exercice 2 · Juger selon l’usage
 
-Écrivez deux phrases pour l’équipe du chat dans la [fiche du module 0](CARNET.md#module-0). Donnez le temps jusqu’au premier token de cette requête et sa durée totale, avec leurs unités. Expliquez pourquoi cette seule ligne ne permet pas de juger les 600 envois.
+Voici une requête d’un traitement par lot, lancé en arrière-plan : départ à 20 841,781 s, fin à 20 916,545 s, premier token après 43,518 s, aucune erreur. Calculez sa durée totale. Le lab accepte 300 secondes pour un lot, et 30 secondes pour un chat. Que concluez-vous ?
 
-[Réviser ce module dans l’atelier](atelier.html#module-0) · [Suivant · Mesurer sans se tromper](01-mesurer-sans-se-tromper.md)
+<details>
+<summary>Corrigé de l’exercice 2</summary>
+
+20 916,545 − 20 841,781 = **74,8 secondes**. Pour un lot, c’est correct : personne ne regarde l’écran. Pour un chat, ce serait un échec complet, avec 43 secondes d’écran vide. Le même chiffre est bon ou mauvais selon l’usage. C’est l’idée centrale du module 2.
+
+</details>
+
+### Exercice 3 · Transformer une plainte en question précise
+
+Un collègue écrit : « Le chat rame depuis ce matin. » Rédigez la réponse que vous lui envoyez pour obtenir les informations utiles.
+
+<details>
+<summary>Corrigé de l’exercice 3</summary>
+
+Par exemple : « Est-ce que l’écran reste vide longtemps, ou est-ce que le texte défile lentement ? Est-ce que cela arrive sur toutes les questions ou seulement avec un document joint ? À quelle heure as-tu vu le problème pour la première fois ? » Avec ces trois réponses, vous savez quel délai mesurer, sur quelles requêtes et sur quelle période.
+
+</details>
+
+## 8. À retenir
+
+- Un SRE part de ce que vit l’utilisateur, puis remonte vers la machine.
+- **TTFT** : attente du premier mot. **TPOT** : vitesse d’écriture. **E2E** : durée totale.
+- Le prefill (lecture du prompt) pèse sur le TTFT. Le decode (écriture) pèse sur le TPOT.
+- Une durée totale ne suffit pas : deux réponses de 4 secondes peuvent être vécues de façon opposée.
+- Une seule requête ne décrit pas un service.
+
+## 9. Où vérifier les chiffres
+
+- Requête étudiée : [fichier des 720 requêtes du chat 1,5B](../../results/2026-11-17-small-fp16-interactive-class/requests.csv), cherchez `18374.163805445`.
+- Résumé des 600 dernières : [goodput.json](../../results/2026-11-17-small-fp16-interactive-class/goodput.json).
+- Repères d’attention : [Nielsen Norman Group, les trois limites de temps de réponse](https://www.nngroup.com/articles/response-times-3-important-limits/).
+- Part du travail répétitif : Google, [SRE Book, Eliminating Toil](https://sre.google/sre-book/eliminating-toil/).
+- Vitesse de lecture : M. Brysbaert, [How many words do we read per minute?](https://doi.org/10.1016/j.jml.2019.104047), *Journal of Memory and Language*, 2019.
+
+[Réviser dans l’atelier interactif](atelier.html#module-0) · [Suite : module 1, partie A](01-mesurer-sans-se-tromper.md)

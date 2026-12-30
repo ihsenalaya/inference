@@ -1,208 +1,350 @@
-# Module 8 · Prendre l’astreinte sur un chat qui ralentit
+# Module 8 · Prendre l’astreinte
 
-[Formation](README.md) · [Carnet de pratique](CARNET.md#module-8) · [Glossaire](../sre/GLOSSAIRE.md)
+[Sommaire](README.md) · [Formulaire](FORMULAIRE.md) · [Glossaire complet](../sre/GLOSSAIRE.md)
 
-**35 min · Étude de cas hors ligne.** Vous prenez l’astreinte, c’est-à-dire la responsabilité de traiter les incidents du service. L’équipe vous transmet ce message fictif.
+> **La question du module.** « Quand la conversation s’allonge, le chat ralentit. Parfois, il refuse ma question. On commande un deuxième GPU ? »
 
-> Quand la conversation s’allonge, le chat met parfois très longtemps à terminer. D’autres fois, il refuse ma question. On peut commander un deuxième GPU ou passer au petit modèle. Que fait-on ?
+| Fiche du module | |
+|---|---|
+| Niveau | Avancé, après tous les autres modules |
+| Durée | Environ 60 min |
+| Vous saurez | Mener un diagnostic complet, choisir une action réversible, écrire une relève et un compte rendu d’incident |
+| Vous y gagnez | Une méthode à suivre quand tout le monde vous regarde et que vous n’avez pas encore la réponse |
 
-Votre livrable tient en **cinq lignes** pour la relève. Prenez la fiche finale du carnet. Notez votre hypothèse de départ avant de regarder les chiffres. Gardez les corrigés fermés jusqu’à votre décision.
+## 1. Pourquoi ce module existe
 
-Les deux essais et leurs mesures proviennent du dépôt. Le message, l’exercice d’alerte et les contraintes de décision sont inventés pour vous entraîner. Vous n’avez aucune commande à exécuter sur un cluster.
+Pendant un incident, la pression pousse à agir vite. On redémarre un pod, on commande une carte, on change de modèle. Parfois, cela marche par hasard. Souvent, cela efface les preuves et déplace le problème.
 
-## 1. Qualifier la plainte · 5 min
+Ce module réunit tout ce que vous avez appris dans une seule enquête. Les mesures sont réelles. Seul le message de l’utilisateur est inventé.
 
-Le banc simule des conversations où le texte des échanges précédents revient dans les questions suivantes. Les essais du 17 novembre 2026 utilisent la classe `multiturn`, un T4 et le trajet par LiteLLM. Le [profil du 7B](../../results/2026-11-17-baseline-7b-multi-turn-class/config.yaml) demande 0,5 requête/s, soit en moyenne une toutes les deux secondes, avec 60 s d’échauffement puis 300 s de mesure.
+## 2. Les mots du module
 
-Pour cette classe, l’objectif du service porte sur **95 % des observations en 5 s ou moins pour le premier token**, et séparément **95 % en 30 s ou moins pour la fin**, sur 30 jours. Côté client, une réponse conforme doit réussir et respecter les deux délais.
+| Mot | Définition simple | Exemple |
+|---|---|---|
+| **Incident** | Événement qui dégrade le service pour des utilisateurs. | Le chat refuse des questions. |
+| **Impact** | Combien de personnes sont touchées, et comment. | 22 questions sur 150. |
+| **Atténuer** | Réduire la douleur tout de suite, sans forcément connaître la cause. | Proposer de démarrer une nouvelle conversation. |
+| **Hypothèse** | Explication possible, qu’un essai peut confirmer ou contredire. | « Les longs historiques ralentissent le modèle. » |
+| **Retour arrière** | Annuler un changement et retrouver l’état précédent. | Remettre l’ancien réglage. |
+| **Relève** | Message transmis à la personne qui prend la suite. | Cinq lignes claires. |
+| **Compte rendu d’incident (post-mortem)** | Document écrit après coup, pour apprendre, sans chercher de coupable. | « Pourquoi aucune alerte n’est partie ? » |
+| **MTTD** | *Mean Time To Detect*, temps moyen pour détecter un incident. | 9 minutes entre la panne et l’alerte. |
+| **MTTR** | *Mean Time To Repair*, temps moyen pour rétablir le service. | 26 minutes entre la panne et le retour à la normale. |
+| **Fenêtre de contexte** | Quantité maximale de texte que le modèle peut prendre en compte. | 4 096 tokens dans le lab. |
 
-Voici quatre lignes du [CSV du 7B](../../results/2026-11-17-baseline-7b-multi-turn-class/requests.csv), arrondies. Les numéros incluent l’en-tête du fichier. Les heures d’envoi et de fin sont deux repères du même chronomètre. Les lignes suivent un autre ordre que celui des départs. La 170 a été envoyée avant la 161.
+## 3. La méthode en six étapes
 
-| Ligne | Envoi (s) | Fin (s) | Tokens d’entrée enregistrés | TTFT (s) | Erreur |
-|---:|---:|---:|---:|---:|---:|
-| 66 | 22 398,888 | 22 405,832 | 1 220 | 0,727 | 0 |
-| 140 | 22 544,374 | 22 574,506 | 3 010 | 2,328 | 0 |
-| 161 | 22 617,993 | 22 618,137 | 0 | absent | 1 |
-| 170 | 22 597,448 | 22 626,986 | 3 914 | 6,761 | 0 |
+| Étape | Question | Modules utiles |
+|---|---|---|
+| 1. Qualifier | Quelle est exactement la plainte ? | 0 |
+| 2. Mesurer l’impact | Combien de personnes sont touchées ? | 1 et 2 |
+| 3. Juger la gravité | Est-ce que l’objectif est menacé ? | 3 et 4 |
+| 4. Chercher la cause | Où et quand le problème apparaît-il ? | 5, 6 et 7 |
+| 5. Agir | Que fait-on maintenant ? Peut-on revenir en arrière ? | 5 et 6 |
+| 6. Transmettre et apprendre | Que doit savoir la personne suivante ? | ce module |
 
-Pour chaque ligne, dites si elle est conforme, en retard au début, en retard à la fin ou en échec. La ligne qui se termine le plus vite est-elle une bonne expérience ?
+> **En production.** Si l’impact est grave, passez de l’étape 2 à l’étape 5 pour atténuer, puis reprenez l’enquête. **On protège d’abord les utilisateurs, on comprend ensuite.**
+
+## 4. Étape 1 · Qualifier la plainte
+
+**Le contexte.** Le modèle 7B tourne sur une carte T4. Un banc de charge simule des conversations : chaque nouvelle question renvoie aussi tout l’historique. Il envoie 150 questions en cinq minutes. Les limites de la classe conversation sont de 5 secondes pour le premier mot et de 30 secondes pour la fin.
+
+Voici quatre lignes réelles. Pour chacune, dites si la réponse est conforme, en retard au début, en retard à la fin, ou en échec.
+
+| Ligne | Tokens reçus | Premier mot | Durée totale | Erreur |
+|---:|---:|---:|---:|---:|
+| 66 | 1 220 | 0,73 s | 6,9 s | 0 |
+| 140 | 3 010 | 2,33 s | 30,1 s | 0 |
+| 161 | 0 | aucun | 0,1 s | 1 |
+| 170 | 3 914 | 6,76 s | 29,5 s | 0 |
 
 <details>
-<summary>Indice si vous hésitez</summary>
+<summary>Corrigé de l’étape 1</summary>
 
-Commencez par `error`. Pour une requête réussie, comparez le TTFT à 5 s et la différence `end − start` à 30 s. Un TTFT absent ne vaut pas zéro.
+- **66** : conforme.
+- **140** : en retard à la fin, de 0,1 seconde.
+- **161** : échec. Elle « répond » en 0,1 seconde, la plus rapide des quatre. **Un refus rapide reste un refus.** Dans une moyenne de durées, elle améliorerait le résultat.
+- **170** : en retard au début. Sa fin arrive à temps.
+
+La plainte contient donc **deux problèmes différents** : des réponses lentes et des questions refusées. Ils n’ont peut-être pas la même cause. On les suit séparément.
 
 </details>
 
-## 2. Mesurer l’impact · 8 min
+## 5. Étape 2 · Mesurer l’impact
 
-Voici les résultats client des deux modèles. Les temps sont les p95 des réussites. Les colonnes de retards comptent les réponses réussies qui dépassent le délai indiqué.
-
-| Mesure | [7B AWQ](../../results/2026-11-17-baseline-7b-multi-turn-class/goodput.json) | [1,5B FP16](../../results/2026-11-17-small-fp16-multi-turn-class/goodput.json) |
+| Sur 150 envois | Modèle 7B | Modèle 1,5B |
 |---|---:|---:|
-| Envois sur 300 s | 150 | 150 |
-| Échecs | 6 | 6 |
-| Premier token en retard | 7 | 0 |
+| Refus | 6 | 6 |
+| Premier mot en retard | 7 | 0 |
 | Fin en retard | 9 | 0 |
-| Réponses conformes aux deux délais, sans erreur | 128 | 144 |
-| p95 du premier token | 4,26 s | 0,81 s |
-| p95 de bout en bout | 30,13 s | 6,41 s |
+| Conformes | **128** | **144** |
+| p95 du premier mot | 4,26 s | 0,81 s |
+| p95 de la durée totale | 30,1 s | 6,4 s |
 
-1. Pour le 7B, quelle part des envois a obtenu une réponse conforme ? Combien de réponses conformes par seconde ?
-2. Parmi les **seules réponses réussies** du 7B, quelle part respecte chaque délai ? Pourquoi le p95 du premier token peut-il sembler bon alors que de nombreux envois restent insatisfaisants ?
-3. Combien de réponses 7B ont manqué **les deux** délais à la fois ? Montrez votre calcul.
-4. Si vous remplaciez immédiatement le 7B par le 1,5B, quel problème resterait visible dans les mesures ?
+**À vous.**
+
+1. Quelle part des envois du 7B est bien servie ?
+2. Des réponses cumulent-elles les deux retards ?
+3. Le p95 du premier mot (4,26 s) respecte la limite de 5 secondes. Faut-il s’en réjouir ?
 
 <details>
-<summary>Indice · Distinguer les deux populations</summary>
+<summary>Corrigé de l’étape 2</summary>
 
-Pour une décision utilisateur, gardez tous les envois au dénominateur. Pour étudier les temps des réponses réussies, retirez les échecs. Une même réponse peut démarrer et finir en retard. Comparez la somme des retards au nombre de réponses réussies mais non conformes.
+1. 128 ÷ 150 = **85,3 %**. Autrement dit, 22 questions sur 150 se passent mal : 6 refus et 16 retards.
+2. Il y a 150 − 6 = 144 réussites, dont 128 conformes. Il manque 16 réponses. Or 7 + 9 = 16. **Aucune** ne cumule les deux retards.
+3. Non. Ce p95 ne porte que sur les réussites. Les six personnes refusées n’y figurent pas. Et il ne dit rien de la fin des réponses.
 
 </details>
 
-## 3. Chercher une cause et vérifier les limites · 9 min
+## 6. Étape 3 · Juger la gravité
 
-**Pièce A · Les échecs.** Dans les rapports du [7B](../../results/2026-11-17-baseline-7b-multi-turn-class/stage_1_lifecycle_metrics.json) et du [1,5B](../../results/2026-11-17-small-fp16-multi-turn-class/stage_1_lifecycle_metrics.json), cherchez `400 - Context Window` sous `failures` puis `by_label`. Dans les deux cas, six échecs appartiennent à cette catégorie. Le message conservé signale une limite de **4 096 tokens** et une entrée d’au moins **4 097 tokens**, avant même de produire du texte.
+Appliquons les objectifs aux 144 réponses reçues. Le budget de 5 % autorise 144 × 0,05 = 7,2, donc **7 retards** par objectif.
 
-La **fenêtre de contexte** est la quantité de texte que le modèle peut prendre en compte pendant la requête. Dans ce cas, le refus intervient dès la lecture de l’entrée. Le zéro enregistré sur la ligne 161 indique que le banc n’a pas comptabilisé de tokens pour cet échec.
+| Objectif | Retards | Autorisés | Verdict sur cet essai |
+|---|---:|---:|---|
+| Premier mot en 5 s | 7 | 7 | Tenu, sans aucune marge |
+| Fin en 30 s | 9 | 7 | Manqué |
 
-**Pièce B · Les retards.** Voici un regroupement des 144 réponses réussies du 7B, calculé sur les envois sélectionnés. La coupure à 3 000 tokens sert à explorer cet essai. Elle ne constitue aucune limite officielle.
+**Une alerte serait-elle partie ?** Calculons la vitesse de consommation pour la fin des réponses : 9 ÷ 144 = 6,25 % de retards, et 6,25 ÷ 5 = **1,25**. On est très loin des seuils de 6 et de 14,4.
 
-| Longueur de l’entrée | Réussies | Conformes | Début seul en retard | Fin seule en retard |
-|---|---:|---:|---:|---:|
-| Moins de 3 000 tokens | 96 | 96 | 0 | 0 |
-| À partir de 3 000 tokens | 48 | 32 | 7 | 9 |
+**Ce que cela vous apprend.** Une question sur sept se passe mal, et **aucune alerte ne se déclenche**. Les refus, eux, n’entrent même pas dans le calcul de disponibilité, car ils portent un code 400. C’est un utilisateur qui vous a prévenu, pas votre système. Notez ce point pour le compte rendu.
 
-**Pièce C · Le serveur.** Sur [les 270 s estimées du relevé serveur du 7B](../../results/2026-11-17-baseline-7b-multi-turn-class/server_window.json), l’activité GPU moyenne vaut 77,8 %, la file moyenne `waiting` vaut 0 et le [maximum relevé](../../tests/run_window.py) d’occupation du cache KV atteint 43,37 %. Le p95 du premier token estimé par vLLM vaut 6,22 s.
+## 7. Étape 4 · Chercher la cause
 
-1. Un deuxième GPU changerait-il à lui seul la limite d’entrée de chaque copie du modèle ? Si vous envisagiez une copie supplémentaire pour la file, quel intervalle de temps mesureriez-vous ?
-2. Quelle part des réussites à entrée longue manque au moins un délai ? Donnez une hypothèse expliquant ces retards et un autre facteur qui pourrait fausser cette comparaison.
-3. Le p95 serveur de 6,22 s et celui du client de 4,26 s permettent-ils de calculer le temps des passerelles ? Avez-vous une preuve de saturation durable ?
+### Pièce A · Le message des refus
 
-<details>
-<summary>Manipulation facultative · Refaire le regroupement des deux CSV sans installer de bibliothèque</summary>
+Les six échecs portent le même texte : `400 - Context Window`. Le message précise une limite de 4 096 tokens et une entrée d’au moins 4 097 tokens.
 
-Avec Python 3, depuis la racine du dépôt dans Bash ou WSL, exécutez le bloc entier. Il lit les CSV et affiche les comptes. Le [calcul d’origine](../../tests/goodput.py) sélectionne les 300 dernières secondes **d’envoi**. Le bloc conserve aussi les erreurs à part pour éviter de les classer comme de petites entrées.
+#### Équation 8.1 · La place dans la fenêtre de contexte
 
-```bash
-python3 - <<'PY'
-from collections import Counter
-import csv
-from pathlib import Path
+**À quoi elle sert.** Prévoir à partir de quelle longueur une conversation sera refusée.
 
-for modele in ("baseline-7b", "small-fp16"):
-    dossier = Path("results") / f"2026-11-17-{modele}-multi-turn-class"
-    with (dossier / "requests.csv").open(encoding="utf-8") as fichier:
-        lignes = list(csv.DictReader(fichier))
-
-    # Reprendre la sélection des envois de tests/goodput.py.
-    fin = max(float(r["start"]) for r in lignes) + 1e-6
-    bilan = Counter()
-    for r in lignes:
-        if not fin - 300 <= float(r["start"]) < fin:
-            continue
-        if r["error"] == "1":
-            bilan["erreur"] += 1
-            continue
-        groupe = "long" if int(r["input_tokens"]) >= 3000 else "court"
-        debut_tardif = not r["ttft"] or float(r["ttft"]) > 5
-        fin_tardive = float(r["end"]) - float(r["start"]) > 30
-        if debut_tardif and fin_tardive:
-            motif = "deux retards"
-        elif debut_tardif:
-            motif = "début tardif seul"
-        elif fin_tardive:
-            motif = "fin tardive seule"
-        else:
-            motif = "conforme"
-        bilan[groupe + " / " + motif] += 1
-
-    print(modele, sum(bilan.values()), "envois")
-    for cle, nombre in sorted(bilan.items()):
-        print(" ", cle, nombre)
-PY
+```math
+\text{historique} + \text{question} + \text{réponse} \leq \text{fenêtre de contexte}
 ```
 
-Pour tester la solidité de votre hypothèse, remplacez `3000` par `3500` dans le bloc avant de le relancer. Si des retards changent de groupe, comment cela modifie-t-il votre confiance dans un seuil fixe ?
+**Avec les chiffres du lab.** Les plus longues conversations servies atteignent 3 924 tokens en entrée. Il reste 4 096 − 3 924 = 172 tokens pour la réponse. Chaque échange ajoute environ 450 tokens. Au tour suivant, la conversation dépasse la limite, et la question est refusée.
 
-</details>
+**Ce qu’on y gagne.** Ce problème ne dépend ni de la charge ni du nombre de cartes. Une deuxième carte, avec la même limite, refuserait la même question.
 
-## 4. Décider sous contrainte · 5 min
+### Pièce B · Quand et sur quelles requêtes ?
 
-**Simulation indépendante des deux essais.** À un autre moment, un collègue vous transmet les vitesses de consommation du budget d’erreur pour la même classe `multiturn` et le même indicateur `e2e`. Supposez les quatre séries présentes et le trafic suffisant.
+![À gauche, la durée des réponses augmente avec la longueur de l’historique. Tous les retards concernent des historiques d’au moins 3 000 tokens. À droite, les retards et les refus se concentrent dans les cent dernières secondes.](img/08-conversation.png)
 
-| Règle | Période longue | Confirmation courte | Seuil à dépasser sur les deux |
+*Figure 8.1 · Les 150 questions, selon la longueur de l’historique, puis selon le moment de l’envoi.*
+
+| Longueur reçue | Réponses | Conformes | Durée médiane |
 |---|---:|---:|---:|
-| Alerte rapide | 13 sur 1 h | 16 sur 5 min | 14,4 |
-| Alerte lente | 6,5 sur 6 h | 7 sur 30 min | 6 |
+| Moins de 1 000 tokens | 32 | 32 | 4,0 s |
+| De 1 000 à 2 000 | 32 | 32 | 6,5 s |
+| De 2 000 à 3 000 | 32 | 32 | 13,6 s |
+| 3 000 et plus | 48 | **32** | 28,3 s |
 
-Quelle condition est remplie ? Quelle procédure ouvrir ? Que faut-il encore vérifier pour savoir si l’équipe a reçu une notification ?
+### Pièce C · Que fait le serveur ?
 
-Vous avez maintenant le choix entre acheter une carte, changer de modèle ou préparer un essai ciblé. Indiquez une action immédiate qui aide les personnes bloquées et une expérience réversible. L’équipe veut conserver les informations importantes des conversations. Précisez comment vérifier cette contrainte et quand arrêter l’essai.
+| Mesure du serveur | Valeur |
+|---|---:|
+| Utilisation du GPU | 78 % |
+| Requêtes en attente, en moyenne | 0 |
+| Occupation maximale du cache | 43 % |
 
-## 5. Rédiger la relève · 8 min
-
-Écrivez les cinq lignes du [carnet](CARNET.md#module-8) en séparant les observations des hypothèses. Donnez au moins un nombre avec sa population, un point encore inconnu et un critère d’arrêt. Relisez votre première intuition. Qu’est-ce qui a changé ?
+**À vous.** Quelle hypothèse expliquerait les retards ? La carte est-elle saturée ? Qu’est-ce qui vous empêche d’être certain ?
 
 <details>
-<summary>Corrigé 1 · Les comptes et les délais</summary>
+<summary>Corrigé de l’étape 4</summary>
 
-- **66** finit en environ 6,94 s et commence à temps. Elle est conforme.
-- **140** commence après 2,33 s mais finit après 30,13 s. Elle manque le délai de fin.
-- **161** échoue après environ 0,14 s. Un refus rapide reste un échec.
-- **170** commence après 6,76 s et finit après 29,54 s. Elle manque le délai initial seul.
+**Ce qui est établi.** Les refus viennent de la limite de contexte. Tous les retards concernent des historiques d’au moins 3 000 tokens.
 
-Le 7B fournit **128 / 150 = 85,3 %** de réponses conformes et **128 / 300 ≈ 0,427 réponse conforme/s**. Sur les 144 réussites, **137 / 144 ≈ 95,14 %** commencent à temps et **135 / 144 = 93,75 %** finissent à temps. Le p95 du TTFT ignore les échecs et ne dit rien sur la fin.
+**Ce qui est probable.** Un historique long demande plus de lecture et plus de temps par réponse. Des réponses plus longues à produire se chevauchent davantage. La loi de Little le montre : au début de l’essai, le client avait environ 2 requêtes en cours. À la fin, il en avait 14. Chacune avance donc plus lentement.
 
-Les réussites hors délai sont au nombre de 144 − 128 = **16**. Le chevauchement vaut 7 + 9 − 16 = **0** cette fois-ci. Le 1,5B atteint 144 / 150 = **96 %** et 0,48 réponse conforme/s, avec toujours six refus. La qualité du texte produit n’a pas été évaluée.
+**Ce qui reste inconnu.** Dans cet essai, les conversations s’allongent **au fil du temps**. La longueur, l’heure et le nombre de requêtes simultanées augmentent ensemble. On ne peut pas dire laquelle des trois agit. Pour les séparer, il faudrait envoyer des conversations longues dès le début, et des courtes à la fin.
 
-Ces proportions décrivent le client sur cinq minutes. Elles ne suffisent pas à juger les objectifs LiteLLM sur trente jours. Les codes 400 restent en dehors de la [règle de disponibilité du service](../sre/SLO.md), même si les utilisateurs subissent ces erreurs.
+**Et la saturation ?** Aucune file en moyenne, un cache à moitié vide : rien n’indique une carte qui déborde durablement. Une moyenne peut cacher une pointe courte, mais ce relevé ne justifie pas l’achat d’une carte.
 
 </details>
 
-<details>
-<summary>Corrigé 2 · Distinguer une cause établie d’une piste</summary>
+## 8. Étape 5 · Agir
 
-**Refus.** Les rapports identifient un dépassement de contexte sur les deux modèles. Une deuxième copie avec la même limite refuserait la même entrée. Pour un besoin de capacité, chronométrez la décision d’ajout jusqu’au deuxième pod prêt, puis vérifiez qu’il traite effectivement du trafic. Pour les refus, il faut prendre en compte l’historique, les instructions, la question et la place à réserver à la réponse.
+Comparons les propositions, au lieu de choisir la première venue.
 
-**Retards.** Dans le groupe long, 16 / 48, soit **un tiers**, manquent un délai. Une entrée plus longue peut demander davantage de calcul et occuper davantage de cache. Mais les conversations s’allongent au fil du test. La charge simultanée et le moment de l’envoi peuvent aussi changer. Les 16 envois concernés se situent tous dans les 84 dernières secondes de la fenêtre d’envoi. Avec la coupure à 3 500 tokens, 11 des 16 réussites du groupe long sont en retard et cinq fins tardives passent dans le groupe court. Un seul essai ne démontre aucun seuil causal à 3 000 tokens.
+| Proposition | Règle les refus ? | Règle les lenteurs ? | Risque |
+|---|---|---|---|
+| Ajouter un GPU | **Non**, même limite sur chaque copie | Peut-être | Un coût permanent, sans preuve |
+| Passer au modèle 1,5B | **Non**, toujours 6 refus | Oui sur cet essai | La qualité des réponses n’a pas été mesurée |
+| Agrandir la fenêtre de contexte | Repousse le problème | Non | Plus de mémoire par conversation, donc moins de place |
+| Résumer ou raccourcir l’historique | **Oui** | Probable | Perdre une information importante |
 
-**Serveur.** Les deux p95 ne portent ni sur les mêmes fenêtres ni nécessairement sur les mêmes requêtes. Le serveur estime ses percentiles à partir de groupes de durées. Même à périodes égales, soustraire deux percentiles ne donne pas le percentile du trajet. Il faudrait suivre les mêmes requêtes. Les moyennes disponibles ne démontrent aucune file persistante et peuvent masquer un pic bref.
+**Une décision défendable.**
 
-</details>
+1. **Tout de suite, atténuer.** Afficher un message clair quand la limite approche, et proposer de continuer dans une nouvelle conversation avec l’essentiel. Personne ne reste bloqué sans explication.
+2. **Ensuite, essayer.** Sur une petite part du trafic, résumer l’historique au-delà d’une longueur fixée.
+3. **Fixer la condition d’arrêt avant de commencer.** On revient en arrière si une information importante disparaît des réponses, ou si les retards augmentent.
 
-<details>
-<summary>Corrigé 3 · Prendre une décision et la communiquer</summary>
+> **Côté utilisateur.** Un refus incompréhensible est la pire des réponses. « Votre conversation est trop longue. Voulez-vous repartir avec un résumé ? » transforme un échec en choix.
 
-**Alerte simulée.** Sur 1 h, 13 reste sous 14,4. L’alerte rapide ne passe pas ses deux seuils. Sur 6 h et 30 min, les deux valeurs dépassent 6. Ouvrez la [procédure d’alerte lente](../runbooks/LabSLOBurnSlow.md). Vérifiez ensuite l’état de l’alerte, son routage et la réception du message. La condition vraie ne prouve pas sa livraison.
+**Pourquoi « réversible » ?** Vous agissez sans être certain de la cause. Une action réversible coûte peu si vous vous trompez. L’achat d’une carte ne s’annule pas.
 
-**Une relève possible en cinq lignes**
+## 9. Étape 6 · Transmettre et apprendre
 
-1. En cinq minutes de test sur le 7B, 128 des 150 envois de conversation réussissent dans les deux délais. Six sont refusés et seize réussissent en retard.
-2. Les six refus viennent de la limite de contexte. Le petit modèle en présente autant. Pour débloquer un échange, proposer de repartir avec les informations essentielles choisies par l’utilisateur.
-3. Tous les retards concernent des entrées d’au moins 3 000 tokens. La cause reste à isoler. La file moyenne nulle ne justifie pas à elle seule une deuxième carte.
-4. Dans la simulation, traiter l’alerte lente et vérifier sa réception. Comparer sur le 7B des conversations de test avec et sans réduction contrôlée de l’historique.
-5. Comparer les refus, les deux délais et la restitution de faits importants. Revenir au comportement initial si un fait requis disparaît ou si les retards augmentent.
+### La relève en cinq lignes
 
-**Pour rendre l’essai concluant**, préparez de nouvelles conversations fixes. Le CSV contient des durées et des longueurs, sans le texte des questions. Conservez une copie complète de chaque échange et testez à débit et trajet identiques. Préparez des questions dont la réponse dépend d’un fait du début de la conversation. Alternez plusieurs passages et gardez les mêmes critères de réussite. Pour séparer longueur et instant d’envoi, répartissez les entrées courtes et longues sur toute la durée du test.
-
-</details>
-
-## 6. Évaluer votre diagnostic
-
-Accordez-vous un point par preuve présente dans votre note ou vos calculs. Une autre décision est recevable si elle protège les utilisateurs et prévoit une vérification.
-
-| Preuve à retrouver | En cas de doute |
+| Ligne | Contenu |
 |---|---|
-| J’ai distingué un échec rapide, un début tardif et une fin tardive. | [Module 0](00-premiers-pas.md) |
-| J’ai vérifié la durée et les conditions des essais avant de comparer. | [Module 1](01-mesurer-sans-se-tromper.md) |
-| Je sais expliquer les dénominateurs 150 et 144 et calculer le débit utile. | [Fiche du module 2](02-approfondir-les-indicateurs.md#debit) |
-| J’ai séparé les deux objectifs de délai du bilan client de cinq minutes. | [Module 3](03-slo-et-budget-derreur.md) |
-| J’ai justifié les deux décisions d’alerte et distingué la simulation des archives. | [Module 4](04-burn-rate-et-alertes.md) |
-| J’ai rapproché les retards, les longueurs et la file sans affirmer une cause non vérifiée. | [Module 5](05-lire-un-gpu.md) |
-| Je peux expliquer ce qu’une nouvelle copie pourrait changer et quel délai de préparation vérifier. | [Module 6](06-demarrage-a-froid.md) |
-| Mon essai protège la qualité des réponses et donne une condition de retour en arrière. | [Module 7](07-sante-et-efficacite-du-gpu.md) |
+| 1. Impact | Qui est touché, combien, depuis quand |
+| 2. Établi | Ce qui est prouvé, avec la source |
+| 3. Hypothèse | Ce qui est probable, et ce qui le confirmerait |
+| 4. Action | Ce qui est fait, ce qui reste à faire |
+| 5. Garde-fou | Quand revenir en arrière, qui prévenir |
 
-Reprenez les lignes manquantes puis refaites la relève sans ouvrir les corrigés. Pour changer de situation, passez à [l’enquête sur les longs documents](../sre/EXPERIENCE-V1.md) ou au [diagnostic d’une carte GPU](../gpu/README.md).
+<details>
+<summary>Exemple de relève pour ce cas</summary>
 
-[Retour au parcours de formation](README.md)
+> 1. Sur cinq minutes d’essai en conversation, 128 envois sur 150 ont été bien servis par le 7B. Six ont été refusés, seize sont arrivés en retard.
+> 2. Les refus viennent de la limite de 4 096 tokens. Le modèle 1,5B en a autant : une deuxième carte ne les réglera pas.
+> 3. Les retards concernent tous des historiques d’au moins 3 000 tokens. Longueur et nombre de requêtes simultanées augmentent ensemble : la cause reste à isoler. La file moyenne est nulle.
+> 4. Message d’avertissement proposé aux utilisateurs. Essai préparé : résumer l’historique sur une petite part du trafic.
+> 5. Retour en arrière si une information demandée disparaît ou si les retards augmentent. Aucune alerte n’était partie : à traiter dans le compte rendu.
+
+</details>
+
+### Le compte rendu d’incident
+
+On l’écrit quelques jours plus tard. Il ne cherche pas de coupable : si une personne a pu se tromper, c’est que le système le permettait.
+
+| Rubrique | Question | Pour ce cas |
+|---|---|---|
+| Impact | Qu’ont vécu les utilisateurs ? | Une question sur sept refusée ou en retard |
+| Chronologie | Que s’est-il passé, et quand ? | Premiers retards 213 s après le début de la mesure, refus 74 s plus tard |
+| Détection | Comment l’avons-nous appris ? | Par un utilisateur, et non par une alerte |
+| Causes | Qu’est-ce qui a rendu l’incident possible ? | Aucune limite sur la longueur des conversations |
+| Ce qui a bien marché | Que faut-il garder ? | Le client conserve le message exact des refus |
+| Actions | Qui fait quoi, pour quand ? | Suivre les refus 400 à part ; résumer l’historique ; tester |
+
+**L’action la plus utile est souvent celle sur la détection.** Ici, créer un indicateur « part des conversations refusées » aurait révélé le problème avant la plainte.
+
+### Niveau expert · Où se perdent les minutes d’une panne
+
+Le compte rendu sert aussi à raccourcir la prochaine panne. Il faut donc savoir où passent les minutes. Cette équation relie trois modules : l’alerte (4), le démarrage d’un GPU (6) et le budget (3).
+
+#### Équation 8.2 · La durée d’une panne pour l’utilisateur
+
+**À quoi elle sert.** Savoir quelle étape raccourcir en premier.
+
+```math
+T_{\text{panne}} = T_{\text{détecter}} + T_{\text{réagir}} + T_{\text{rétablir}}
+```
+
+| Symbole | Signification | D’où vient le chiffre |
+|---|---|---|
+| T<sub>détecter</sub> | De la panne à l’alerte | Calcul du module 4 |
+| T<sub>réagir</sub> | De l’alerte à la première action | Supposé : 5 minutes |
+| T<sub>rétablir</sub> | De l’action au modèle prêt | Mesuré au module 6 : 12 min 01 s, une fois la nouvelle machine GPU créée |
+
+**Calcul.** La seule machine GPU tombe, et on la remplace. Le trafic est régulier.
+
+| Objectif de disponibilité | Détecter | Réagir | Rétablir | Durée totale | Part du budget de 30 jours |
+|---:|---:|---:|---:|---:|---:|
+| 99 % | 8 min 38 s | 5 min | 12 min 01 s | **25 min 39 s** | 5,9 % |
+| 99,9 % | 52 s | 5 min | 12 min 01 s | **17 min 53 s** | 41 % |
+
+**Comment lire le résultat.** Avec un objectif de 99,9 %, deux pannes de ce type consomment 83 % du budget. La troisième fait perdre l’objectif.
+
+**Ce qu’on y gagne.** Vous savez où investir. Dans les deux cas, l’étape la plus longue est la remise en service. Raccourcir le démarrage ou garder une copie de réserve rapporte plus qu’une alerte encore plus sensible.
+
+> **Côté utilisateur.** Il ne voit ni l’alerte ni la réparation. Il voit une seule durée, du premier échec jusqu’au retour du service. C’est cette durée que vous devez réduire.
+
+<a id="6-évaluer-votre-diagnostic"></a>
+## 10. Évaluer votre diagnostic
+
+Accordez-vous un point par ligne. Relisez le module indiqué quand il en manque un.
+
+| J’ai… | Module |
+|---|---|
+| distingué un refus rapide, un début tardif et une fin tardive | 0 |
+| cité un chiffre avec sa période et son nombre de requêtes | 1 |
+| gardé les 150 envois pour parler de l’impact | 2 |
+| comparé les retards au budget autorisé | 3 |
+| calculé la vitesse et compris pourquoi aucune alerte ne part | 4 |
+| regardé la file et le cache avant de parler de saturation | 5 |
+| vérifié le délai et le coût d’une copie supplémentaire | 6 |
+| fixé une condition de retour en arrière avant d’agir | 1 et 8 |
+
+## 11. S’entraîner
+
+### Exercice 1 · Deux alertes, une décision
+
+À un autre moment, votre collègue vous transmet ces vitesses pour la fin des réponses en conversation. Quelle alerte est active ? Que faites-vous ?
+
+| | Période longue | Période courte | Seuil |
+|---|---:|---:|---:|
+| Rapide | 13 sur 1 h | 16 sur 5 min | 14,4 |
+| Lente | 6,5 sur 6 h | 7 sur 30 min | 6 |
+
+<details>
+<summary>Corrigé de l’exercice 1</summary>
+
+La rapide n’est pas active : 13 est sous 14,4. La lente est active : 6,5 et 7 dépassent 6. On suit la fiche de l’alerte lente, et on vérifie que quelqu’un a bien reçu la notification. La valeur de 16 sur 5 minutes montre aussi que la situation s’aggrave. On ne laisse pas ce ticket attendre le lendemain.
+
+</details>
+
+### Exercice 2 · Une enquête complète, en autonomie
+
+Voici un autre dossier réel, le traitement par lot du modèle 7B.
+
+| Mesure | Valeur |
+|---|---:|
+| Envois sur les 300 dernières secondes | 431 |
+| Abandons du client après 300 secondes d’attente | 238 |
+| Réponses en retard | 2 |
+| Utilisation du GPU | 100 % |
+| Requêtes en cours, en moyenne | 153 |
+| Requêtes en attente, en moyenne | 93 |
+| Occupation maximale du cache | 99,9 % |
+| Débit demandé | 2,5 questions/s |
+
+Écrivez la relève en cinq lignes.
+
+<details>
+<summary>Corrigé de l’exercice 2</summary>
+
+> 1. Sur le lot du 7B, 191 envois sur 431 ont abouti dans les 300 secondes, soit 44 %. 238 ont été abandonnés par le client.
+> 2. Le serveur était saturé : 93 requêtes en attente en moyenne et un cache rempli à 99,9 %.
+> 3. La mémoire est la première piste. Elle limite le nombre de requêtes traitées ensemble. Pour le confirmer, refaire l’essai avec un débit plus faible et suivre le cache et la file en même temps.
+> 4. Dans l’immédiat, réduire le rythme d’envoi du lot : personne n’attend devant l’écran, on peut étaler le travail. Relancer les 238 demandes perdues.
+> 5. Augmenter le rythme par paliers. S’arrêter dès que la file dépasse quelques requêtes de façon durable.
+
+Remarquez la différence avec le cas du module : ici, la file et le cache prouvent la saturation. Même modèle, même carte, autre usage, autre cause.
+
+</details>
+
+### Exercice 3 · Le réflexe à combattre
+
+Votre responsable vous écrit : « Redémarre le pod, on verra après. » Que répondez-vous ?
+
+<details>
+<summary>Corrigé de l’exercice 3</summary>
+
+« Je note d’abord l’heure, la file d’attente, l’occupation du cache et les derniers messages d’erreur. Cela prend une minute, et le redémarrage les efface. Un redémarrage rend aussi le modèle indisponible pendant plusieurs minutes, alors que la plupart des utilisateurs sont encore servis. Je propose plutôt de limiter les nouvelles entrées pendant que je vérifie. »
+
+</details>
+
+## 12. À retenir
+
+- Protégez d’abord les utilisateurs. Comprenez ensuite.
+- Séparez toujours ce qui est établi, ce qui est probable et ce qui est inconnu.
+- Un refus rapide reste un échec, même s’il améliore les moyennes.
+- Une carte de plus ne règle pas une limite de contexte.
+- Préférez une action réversible, avec une condition d’arrêt fixée à l’avance.
+- Si un utilisateur vous prévient avant vos alertes, le premier travail est d’améliorer la détection.
+- Une panne dure le temps de détecter, de réagir et de rétablir. Mesurez les trois pour savoir où agir.
+
+## 13. Où vérifier les chiffres
+
+- Requêtes du 7B : [requests.csv](../../results/2026-11-17-baseline-7b-multi-turn-class/requests.csv), [goodput.json](../../results/2026-11-17-baseline-7b-multi-turn-class/goodput.json), [server_window.json](../../results/2026-11-17-baseline-7b-multi-turn-class/server_window.json).
+- Message des refus : [rapport de mesure](../../results/2026-11-17-baseline-7b-multi-turn-class/stage_1_lifecycle_metrics.json), cherchez `Context Window`.
+- Comparaison avec le 1,5B : [goodput.json](../../results/2026-11-17-small-fp16-multi-turn-class/goodput.json).
+- Lot du 7B : [goodput.json](../../results/2026-11-17-baseline-7b-batch-class/goodput.json) et [server_window.json](../../results/2026-11-17-baseline-7b-batch-class/server_window.json).
+- Durée d’une panne : délai de l’alerte calculé au [module 4](04-burn-rate-et-alertes.md), remise en service mesurée au [module 6](06-demarrage-a-froid.md). Le temps de réaction est supposé.
+- Pour approfondir : Google, [SRE Book, Postmortem Culture](https://sre.google/sre-book/postmortem-culture/).
+
+[Atelier A : router entre deux GPU](tp-llmd-2t4.md) · [Atelier B : partager les GPU](tp-kai-2t4.md) · [Retour au sommaire](README.md)

@@ -208,7 +208,7 @@ Dans cet exemple, la réponse typique commence plus vite. Le p95 aurait dû tomb
 
 ## 5. Risques connus
 
-- **Peu de données.** Avec 60 envois, quelques réponses suffisent à déplacer le p95. Le [bruit mesuré sur un autre profil](../formation/01-mesurer-sans-se-tromper.md) ne se transpose pas au RAG.
+- **Peu de données.** Avec 60 envois, quelques réponses suffisent à déplacer le p95. Le [bruit mesuré sur un autre profil](../formation/01-approfondir-mesures.md) ne se transpose pas au RAG.
 - **Plusieurs changements possibles.** L'image B peut changer les bibliothèques, les calculs sur les poids compressés (AWQ) et les réglages internes. Même si B choisit FlashInfer et répond plus vite, il faudrait tester les deux backends dans une même image pour isoler l'effet de l'attention.
 - **Compatibilité.** Les noms de métriques ou certains arguments peuvent varier. L'option `--enable-mfu-metrics` est absente des deux scénarios. Le [pré-tirage](../services/image-prepull.md) télécharge seulement l'image A à l'avance. Mesurez les réponses après démarrage.
 - **Portée.** Un seul modèle, un T4, des prompts synthétiques et un ordre A puis B. Pour mesurer l'effet des longs prompts sur les autres utilisateurs, il faudrait une [charge mixte](../formation/05-lire-un-gpu.md).

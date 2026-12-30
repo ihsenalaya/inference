@@ -108,7 +108,7 @@ PER_REQUEST=true tests/repeat_steady.sh 1 3 "$tag"
 python3 tests/noise.py "results/*-baseline-7b-steady-$tag-r*"
 ```
 
-Vérifiez que les trois répétitions sont complètes. Comparez les débits demandé, envoyé et réussi du palier de mesure (`stage_1_lifecycle_metrics.json` avec échauffement). Le résumé global inclut l'échauffement. Le [module 1](formation/01-mesurer-sans-se-tromper.md) détaille les limites d'une comparaison sur trois répétitions.
+Vérifiez que les trois répétitions sont complètes. Comparez les débits demandé, envoyé et réussi du palier de mesure (`stage_1_lifecycle_metrics.json` avec échauffement). Le résumé global inclut l'échauffement. Le [module 1](formation/01-approfondir-mesures.md) détaille les limites d'une comparaison sur trois répétitions.
 
 Pour les classes, contrôlez la présence de `goodput.json` et `server_window.json`. Le premier classe les requêtes selon leur **instant d'envoi**. Pour le second, `run_window.py` interroge Prometheus sur une fenêtre estimée qui se termine 15 s avant l'horodatage de `meta.json`. Si la file tarde à se vider, les deux fenêtres peuvent couvrir des périodes très différentes.
 

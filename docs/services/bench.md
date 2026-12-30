@@ -61,7 +61,7 @@ Les prompts sont synthétiques. Le dossier `results/<date>-<scénario>-<profil>[
 **Fenêtres de mesure.** `tests/goodput.py` retient les dernières secondes d'envoi correspondant à la durée du dernier palier. `tests/run_window.py` estime la fenêtre serveur à partir de la date de fin dans `meta.json` et retire environ 15 s à chaque extrémité pour les essais longs. En cas de file persistante ou d'extraction lente, les deux fenêtres peuvent diverger.
 
 ## Contribution à l'inférence
-Le banc mesure la charge et les performances vues par le client dans la [campagne initiale](../BASELINE.md). Les temps de démarrage proviennent aussi des événements Kubernetes et des journaux des composants. Les compteurs serveur et GPU viennent de Prometheus. Pour mesurer la dispersion, voir les trois répétitions du profil `steady` dans le [module 1](../formation/01-mesurer-sans-se-tromper.md).
+Le banc mesure la charge et les performances vues par le client dans la [campagne initiale](../BASELINE.md). Les temps de démarrage proviennent aussi des événements Kubernetes et des journaux des composants. Les compteurs serveur et GPU viennent de Prometheus. Pour mesurer la dispersion, voir les trois répétitions du profil `steady` dans le [module 1](../formation/01-approfondir-mesures.md).
 
 ## Pannes et diagnostic (observé)
 | Symptôme | Cause |

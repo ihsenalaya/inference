@@ -116,7 +116,7 @@ Il a pris le TTFT p95 et calculé `(2,855 − 1,652) / 2,855 ≈ 42 %`. Il a cho
 
 **À retenir.** Choisissez d’abord ce que vous voulez améliorer et de combien. Gardez les mêmes types de requêtes, la même cadence, la même durée et le même échauffement. Répétez les essais avant et après le changement, puis examinez toutes les valeurs et la dispersion des **deux** séries.
 
-Sur un essai antérieur du 7B de trois minutes sans échauffement, le TPOT médian valait 49 ms. Ici, il vaut environ 70 ms. La cause de l’écart reste inconnue. Le [module 1](../formation/01-mesurer-sans-se-tromper.md#4-décider-si-un-changement-a-un-effet-doc-calcul) explique comment estimer l’incertitude lorsque les protocoles sont comparables.
+Sur un essai antérieur du 7B de trois minutes sans échauffement, le TPOT médian valait 49 ms. Ici, il vaut environ 70 ms. La cause de l’écart reste inconnue. Le [module 1](../formation/01-approfondir-mesures.md#6-étape-4--comparer-deux-réglages-pour-de-bon) explique comment estimer l’incertitude lorsque les protocoles sont comparables.
 
 ## 5. Quelles pistes tester ensuite ?
 

@@ -1,226 +1,300 @@
-# Module 7 · Vérifier la santé du GPU et choisir un réglage
+# Module 7 · Santé et rendement du GPU
 
-[Formation](README.md) · [Carnet de pratique](CARNET.md#module-7) · [Glossaire](../sre/GLOSSAIRE.md)
+[Sommaire](README.md) · [Formulaire](FORMULAIRE.md) · [Glossaire complet](../sre/GLOSSAIRE.md)
 
-**20 min avec les exercices · Hors ligne · Papier et calculatrice**
+> **Les deux questions du module.** « Le test de la carte a échoué. Faut-il la remplacer ? » et « Avec ce réglage, on gagne 21 % d’énergie. On le garde ? »
 
-Vous prenez la relève. Voici deux messages fictifs inspirés des mesures de la carte NVIDIA T4 du lab.
+| Fiche du module | |
+|---|---|
+| Niveau | Intermédiaire, après le module 6 |
+| Durée | Environ 50 min |
+| Vous saurez | Lire un diagnostic NVIDIA, interpréter un code XID, calculer un rendement et un coût par million de tokens |
+| Vous y gagnez | Vous ne remplacez plus une carte saine, et vous ne vendez plus une économie qui ralentit les utilisateurs |
 
-> « Le test de puissance a échoué. Faut-il remplacer la carte ? »
->
-> « À 900 MHz, on gagne 21 %. Peut-on garder ce réglage pour le chat ? »
+## 1. Pourquoi ce module existe
 
-Vous allez examiner deux dossiers de la séance du 17 novembre 2026. Le premier concerne un diagnostic de santé. Le second compare deux réglages essayés **avant** ce diagnostic. Les pièces utiles sont reproduites ici. Vous n’avez aucune commande à exécuter.
+Les modules précédents regardaient le service. Celui-ci regarde la carte elle-même, à travers deux décisions que tout SRE de cluster GPU doit prendre un jour.
 
-Pour la deuxième décision, l’équipe fixe une priorité. **La médiane du délai avant le premier morceau de texte doit rester à une seconde ou moins côté client.** C’est une consigne de l’exercice. Les [objectifs du lab](../sre/SLO.md) utilisent d’autres critères.
+- **La santé.** Un message d’erreur apparaît. Faut-il arrêter la machine, prévenir le fournisseur ou ne rien faire ? Remplacer une carte saine coupe le service pour rien. Ignorer une vraie panne expose tous les utilisateurs.
+- **Le rendement.** Quelqu’un propose un réglage qui « économise 21 % ». Vingt et un pour cent de quoi ? Et qui paie la différence ?
 
-## 1. Comprendre ce qui a échoué
+## 2. Les mots du module
 
-**DCGM** est l’outil NVIDIA qui surveille le GPU. Il produit deux types de rapports. Un **diagnostic** indique quels tests ont pu s’exécuter et avec quel résultat. Le **rapport de santé** signale les événements que l’outil a enregistrés au fil du temps.
-
-Ouvrez le [diagnostic de niveau 3 avec le modèle chargé](../../results/session-gpu-2026-11-17/dcgm/diag-r3.txt). Le premier message annonce que l’outil a exécuté le diagnostic. Descendez jusqu’au tableau pour juger chaque test.
-
-| Ligne | Résultat | Ce que cela signifie |
+| Mot | Définition simple | Exemple |
 |---|---|---|
-| `software` | `Pass` | Les contrôles logiciels ont réussi. |
-| `memory` | `Skip` | Le test mémoire a été ignoré. Son résultat reste inconnu. |
-| `targeted_power` | `Fail` | Le test de puissance a échoué. Il faut lire le motif juste en dessous. |
+| **DCGM** | Outil NVIDIA qui teste et surveille les cartes. | Il publie température, puissance et erreurs. |
+| **Diagnostic** | Une série de tests lancée à un moment donné. | « Test de puissance : échec. » |
+| **Rapport de santé** | Un journal des événements passés de la carte. | « Une erreur a été vue ce matin. » |
+| **XID** | Numéro d’erreur NVIDIA. | XID 79 : la machine a perdu le contact avec la carte. |
+| **PCIe** | Liaison qui relie la carte au reste de la machine. | Avec un XID 79, la carte ne répond plus sur cette liaison. |
+| **Bridage** | La carte ralentit d’elle-même pour respecter une limite. | Trop chaud, ou trop de puissance. |
+| **Fréquence (MHz)** | Vitesse de travail des unités de calcul. | 900 MHz. |
+| **Watt (W)** | Puissance : l’énergie consommée chaque seconde. | La T4 est limitée à 70 W. |
+| **Joule (J)** | Quantité d’énergie. Un watt vaut un joule par seconde. | 50 W pendant 2 s = 100 J. |
 
-Le message `cudaMalloc failed`, suivi de `out of memory`, indique que le test n’a pas pu réserver **268 435 456 octets** de mémoire. Pour lire cette quantité en mébioctets (Mio), divisez par 1 024 deux fois.
+## 3. Santé, étape 1 · Lire un diagnostic sans paniquer
 
-1. **268 435 456 ÷ 1 024 = 262 144** kibioctets.
-2. **262 144 ÷ 1 024 = 256 Mio**.
+**Pourquoi cet essai ?** On voulait savoir ce que vaut un diagnostic lancé pendant que le modèle tourne.
 
-Le test avait besoin de 256 Mio supplémentaires alors que le modèle occupait encore la carte. Avant de conclure à un défaut d’alimentation, cherchez le résultat du même test avec la carte libre.
+**Ce qu’on a trouvé.** Le 17 novembre 2026, le diagnostic complet a donné ce résultat.
 
-## 2. Exercice 1 · Reconstituer la chronologie d’un incident
-
-Les cinq pièces suivantes sont présentées dans l’ordre des événements. Les heures indiquées sont celles de Paris. Un **XID** est un code d’erreur NVIDIA. En situation réelle, le code 79 signale que la machine a perdu le contact avec la carte.
-
-| Moment | Pièce de l’archive | Résultat à examiner |
+| Test | Modèle chargé (18 h 14) | Carte libre (18 h 26) |
 |---|---|---|
-| Avant la simulation | [Surveillance initiale](../../results/session-gpu-2026-11-17/dcgm/health-check-1.txt) | `Overall Health = Healthy` |
-| 18 h 14 min 46 s | [Premier diagnostic, modèle chargé](../../results/session-gpu-2026-11-17/dcgm/diag-r3.txt) | `targeted_power = Fail`, mémoire insuffisante |
-| 18 h 20 min 12 s | [Injection de test](../../results/session-gpu-2026-11-17/dcgm/s9-injection.txt) | DCGM accepte une valeur simulée de 79 pour le GPU 0. |
-| 18 h 26 min 08 s | [Deuxième diagnostic, carte libre](../../results/session-gpu-2026-11-17/dcgm/diag-r3-gpu-libre.txt) | `targeted_power = Pass`, `memory = Pass`, `nvbandwidth = Skip` |
-| Après le deuxième diagnostic | [Surveillance finale](../../results/session-gpu-2026-11-17/dcgm/health-apres-diag-libre.txt) | `Overall Health = Failure`, XID 79 |
+| Logiciel | Réussi | Réussi |
+| Mémoire | **Ignoré** | Réussi |
+| Calcul | Réussi | Réussi |
+| Bande passante (`nvbandwidth`) | Ignoré | Ignoré |
+| Liaison PCIe | Réussi | Réussi |
+| Vitesse de la mémoire | Réussi | Réussi |
+| Charge ciblée | Réussi | Réussi |
+| **Puissance** | **Échec** | **Réussi** |
 
-### Comment lire deux rapports apparemment contradictoires
+La colonne de gauche fait peur. Avant de commander une carte, on lit la raison écrite sous l’échec : `cudaMalloc failed ... out of memory ... for 268435456 bytes`. Le test voulait réserver de la mémoire et n’en a pas trouvé.
 
-```mermaid
-flowchart TB
-  A["18 h 14 · diagnostic avec modèle chargé"] --> B["Allocation de 256 Mio refusée"]
-  B --> C["Le contrôle de puissance signale Fail"]
-  I["18 h 20 · injection volontaire de XID 79"] --> F["Le rapport de santé conserve une erreur"]
-  D["18 h 26 · nouveau diagnostic sur carte libre"] --> E["Le contrôle de puissance réussit"]
+#### Équation 7.1 · Des octets aux mébioctets
+
+**À quoi elle sert.** Rendre lisible un nombre que les journaux donnent en octets.
+
+```math
+\text{Mio} = \frac{\text{octets}}{1\,024 \times 1\,024}
 ```
 
-Lisez les flèches comme des relations de cause à effet. Le premier programme voulait réserver une zone de mémoire avant sa mesure. Le rapport de santé, lui, conserve un historique d’événements. Notez sur votre feuille quel outil a produit chaque ligne, à quelle heure et dans quel état se trouvait la carte. Pour comparer avec un autre cas, [le pilote du 27 décembre](../../nvidia-devops-labs/labs/S04/README.md) a signalé une erreur pendant sa préparation. Cherchez quelle observation faite après le message permet de juger de ses conséquences.
+**Avec les chiffres du lab.** 268 435 456 ÷ 1 048 576 = **256 Mio**.
 
-**À vous.** Rédigez une réponse au premier message avant de déplier le corrigé.
+**Comment lire le résultat.** Le modèle occupait déjà la carte. Il ne restait pas 256 Mio pour le test. L’échec concerne **le test**, et non la carte. Douze minutes plus tard, avec la carte libre, le même test réussit.
 
-1. Le code 79 peut-il expliquer l’échec du premier test ?
-2. Le second diagnostic permet-il d’affirmer que tous les tests ont réussi ? Comment expliquez-vous le rapport final ?
-3. Que vérifieriez-vous si la même alerte apparaissait demain sans simulation annoncée ?
+**Ce qu’on y gagne.** Une carte saine reste en service, et personne n’attend une pièce de rechange inutile.
+
+> **Piège.** `Skip` ne veut pas dire « réussi ». Il veut dire « on ne sait pas ». Un rapport avec sept réussites et un test ignoré ne garantit pas que tout va bien.
+
+## 4. Santé, étape 2 · Distinguer une photo et un journal
+
+L’équipe a ensuite simulé une panne, pour tester les alertes. Voici la suite des événements.
+
+| Heure | Événement | Résultat |
+|---|---|---|
+| Avant 18 h 14 | Rapport de santé | Carte saine |
+| 18 h 14 | Diagnostic, modèle chargé | Échec du test de puissance |
+| 18 h 20 | **Panne simulée** : on injecte un code XID 79 | L’outil l’enregistre |
+| 18 h 26 | Diagnostic, carte libre | Aucun échec, un test ignoré |
+| Après | Rapport de santé | **En échec, XID 79** |
+
+Le dernier diagnostic ne signale aucun échec, et le rapport de santé dit « en échec ». Ils ne se contredisent pas.
+
+- **Le diagnostic est une photo.** Il dit comment va la carte au moment du test.
+- **Le rapport de santé est un journal.** Il garde la trace de l’événement de 18 h 20.
+
+**Ce qu’on y gagne.** Devant deux outils qui semblent se contredire, demandez-vous toujours : est-ce une photo ou un journal ?
+
+### Que faire devant un code XID ?
+
+| Code | Sens | Première action |
+|---|---|---|
+| 13, 31 | Erreur pendant un calcul, souvent causée par le programme | Redémarrer le programme. Si cela revient sur la même carte, la tester une fois libre. |
+| 45 | Nettoyage après l’arrêt d’un programme | Chercher le code précédent : c’est lui qui explique l’arrêt. |
+| 48 | Erreur de mémoire non corrigée | Vider la machine, puis la redémarrer ou la remplacer. |
+| 63 | Une zone de mémoire est mise de côté | Prévoir un redémarrage, une fois la machine vidée. |
+| 79 | La machine a perdu le contact avec la carte | Si la panne est réelle : vider et remplacer la machine, prévenir le fournisseur. |
+
+« Vider la machine » signifie déplacer d’abord le trafic et les pods ailleurs.
+
+**Les quatre vérifications avant de décider.** L’heure exacte, l’identité de la carte, la présence du code dans le journal de la machine, et l’existence d’un test prévu à ce moment-là. Un code 79 simulé hier n’excuse jamais un code 79 inexpliqué aujourd’hui.
+
+## 5. Rendement, étape 1 · Produire plus de texte avec moins d’énergie
+
+**Pourquoi cet essai ?** On voulait savoir si ralentir la carte permet d’économiser de l’énergie sans gêner le chat.
+
+**Ce qu’on a fait.** Même modèle 7B, même carte, même demande de 1,5 question par seconde. Deux réglages.
+
+- **A** : fréquence automatique, limite de puissance à 70 W. C’est le réglage d’origine.
+- **B** : fréquence bloquée à 900 MHz.
+
+| Mesure | A · Automatique | B · 900 MHz | Variation |
+|---|---:|---:|---:|
+| Puissance moyenne | 64,6 W | 49,2 W | −24 % |
+| Température moyenne | 64,5 °C | 57,5 °C | −7 °C |
+| Débit de texte | 177,8 tokens/s | 163,4 tokens/s | −8 % |
+
+#### Équation 7.2 · Le rendement énergétique
+
+**À quoi elle sert.** Comparer deux réglages qui n’ont ni la même vitesse ni la même consommation.
+
+```math
+\text{tokens par joule} = \frac{\text{tokens par seconde}}{\text{watts}}
+```
+
+**Pourquoi cette division fonctionne.** Un watt est un joule par seconde. Les secondes se simplifient. Il reste des tokens par joule.
+
+**Avec les chiffres du lab.** A : 177,8 ÷ 64,6 = **2,75**. B : 163,4 ÷ 49,2 = **3,32**. Le gain vaut (3,32 − 2,75) ÷ 2,75 ≈ **+21 %**.
+
+**Ce qu’on y gagne.** Un seul nombre pour comparer deux réglages de la carte. Il manque encore l’utilisateur : c’est l’étape suivante.
+
+#### Équation 7.3 · L’énergie d’un token
+
+**À quoi elle sert.** Traduire un rendement en économie réelle.
+
+```math
+\text{joules par token} = \frac{1}{\text{tokens par joule}}
+```
+
+**Avec les chiffres du lab.** A : 1 ÷ 2,75 = 0,364 J. B : 1 ÷ 3,32 = 0,301 J. L’énergie par token baisse de **17 %**.
+
+**Pourquoi 17 et non 21 ?** Produire 21 % de texte en plus avec la même énergie revient à dépenser 17 % d’énergie en moins pour le même texte. Les deux chiffres sont exacts. Le premier est plus flatteur.
+
+**Ce qu’on y gagne.** Vous annoncez la bonne économie. Pour un même volume de texte, c’est 17 %, et non 21 %, que l’on retrouverait sur le compteur électrique.
+
+## 6. Rendement, étape 2 · Qui paie la différence ?
+
+Regardons maintenant les personnes devant leur écran.
+
+| Mesure côté client | A · Automatique | B · 900 MHz | Variation |
+|---|---:|---:|---:|
+| Attente médiane du premier mot | 0,80 s | 2,37 s | **× 3** |
+| Premiers mots en 1 seconde ou moins | 61 % | 16 % | |
+| Requêtes en cours dans le moteur | 30 | 86 | × 2,9 |
+
+**Comment l’expliquer ?** La demande n’a pas changé, mais la carte calcule moins vite. Chaque requête dure plus longtemps, donc les requêtes s’empilent. C’est la loi de Little du module 5.
+
+![Sept essais comparés selon leur rendement et l’attente médiane. Le réglage d’origine donne 2,75 tokens par joule et 0,8 seconde d’attente. À 900 MHz, le rendement monte à 3,3 et l’attente à 2,4 secondes.](img/07-compromis.png)
+
+*Figure 7.1 · Sept essais sur la même carte. Aller vers la droite économise de l’énergie. Aller vers le haut fait attendre.*
+
+**Ce que montre la figure.** Presque tous les réglages qui améliorent le rendement augmentent l’attente. Un réglage est même perdant : 750 MHz fait attendre bien plus que 60 W, pour un rendement inférieur.
+
+**La décision.** L’exercice fixe une limite : une seconde d’attente médiane au maximum. A la respecte, B non. **On garde A pour le chat.** Pour un traitement de nuit, où personne n’attend, B mériterait d’être étudié.
+
+> **Côté utilisateur.** « Nous économisons 17 % d’énergie » et « vous attendrez trois fois plus longtemps » décrivent le même réglage. Un SRE donne toujours les deux phrases ensemble.
+
+## 7. Rendement, étape 3 · Et la facture ?
+
+#### Équation 7.4 · Le coût d’un million de tokens
+
+**À quoi elle sert.** Parler d’argent avec des personnes qui ne parlent pas de tokens par seconde.
+
+```math
+\text{coût} = \frac{\text{prix par heure}}{\text{tokens par seconde} \times 3\,600} \times 1\,000\,000
+```
+
+**Avec les chiffres du lab**, à 0,526 dollar par heure pour la machine T4 :
+
+- A : 0,526 ÷ (177,8 × 3 600) × 1 000 000 ≈ **0,82 $**
+- B : 0,526 ÷ (163,4 × 3 600) × 1 000 000 ≈ **0,89 $**
+
+**La surprise.** Le réglage qui économise de l’énergie coûte **9 % plus cher**. Dans le cloud, on loue la machine à l’heure. L’électricité est comprise. Une carte plus lente produit moins pour le même loyer.
+
+**Ce qu’on y gagne.** Les fournisseurs d’API affichent leurs prix dans cette unité. Vous pouvez donc comparer votre cluster à une offre du marché. Attention : ce calcul compte seulement les tokens produits, et non les tokens lus.
+
+| Où tourne votre carte ? | Ce qui réduit vraiment la facture |
+|---|---|
+| Dans le cloud | Produire plus par heure, ou éteindre plus tôt |
+| Dans votre centre de données | La consommation électrique et le refroidissement comptent aussi |
+
+### Le token le moins cher est celui qui fait le plus attendre
+
+| Charge demandée | Coût par million de tokens | Premier mot, p95 |
+|---:|---:|---:|
+| 0,5 question/s | 2,37 $ | 0,9 s |
+| 1,5 question/s | 0,82 $ | 2,6 s |
+| 2,5 questions/s | 0,69 $ | **82 s** |
+
+Plus la carte est chargée, moins chaque token coûte cher. Mais à 2,5 questions par seconde, le service est inutilisable. **On cherche donc le coût le plus bas parmi les réglages qui respectent l’objectif**, et jamais le coût le plus bas tout court.
+
+## 8. Ce que ces mesures ne prouvent pas
+
+- **Un seul passage par réglage.** Le bruit du module 1, partie B, s’applique ici aussi.
+- **Deux périodes différentes.** La puissance est mesurée sur 120 secondes, le débit sur l’essai complet, soit 219 secondes pour A et 251 pour B. Le rendement est donc une estimation.
+- **Des questions différentes.** Elles ont été tirées au hasard pour chaque essai.
+
+Pour trancher, il faudrait alterner A et B plusieurs fois, avec les mêmes questions, et mesurer énergie et tokens sur la même période.
+
+## 9. En production
+
+> **En production.** Santé et rendement ne se suivent pas de la même façon. La santé déclenche des alertes. Le rendement se regarde une fois par semaine ou par mois.
+
+| À surveiller en continu | Seuil du lab | Pourquoi |
+|---|---|---|
+| Code XID | Tout code pendant 1 minute | Il peut annoncer une panne. |
+| Température | 85 °C | Au-delà, la carte sort de sa plage de fonctionnement et ralentit. |
+| Erreurs de mémoire non corrigées | Plus de 0 | Les résultats peuvent être faux. |
+| Cartes attendues mais invisibles | Au moins 1 | Une carte a disparu du cluster. |
+
+| À regarder chaque mois | Question posée |
+|---|---|
+| Coût par million de tokens | Est-ce que nos cartes produisent assez ? |
+| Heures d’inactivité | Peut-on éteindre une carte la nuit ? |
+| Tokens par joule | Utile surtout dans son propre centre de données |
+
+**Le bridage est-il grave ?** Dans l’essai A, la carte atteignait sa limite de 70 W en permanence et réglait sa fréquence en conséquence. C’est normal sous forte charge. On s’inquiète si le bridage vient de la température ou du matériel, ou si les délais se dégradent.
+
+## 10. S’entraîner
+
+### Exercice 1 · Un troisième réglage
+
+À 65 W, l’attente médiane vaut 0,97 seconde, le débit 176,7 tokens/s et la puissance mesurée 68,2 W. La limite de l’exercice est d’une seconde. Calculez le rendement. Ce réglage est-il intéressant ?
 
 <details>
-<summary>Corrigé · Distinguer une erreur de test, une simulation et une panne</summary>
+<summary>Corrigé de l’exercice 1</summary>
 
-1. Le premier test a échoué avant l’injection. Son message indique une impossibilité de réserver de la mémoire. Avec la carte libre, le même test a réussi. Le dossier ne justifie donc pas un remplacement pour défaut d’alimentation.
-2. Le second rapport indique sept réussites et **un test ignoré**, `nvbandwidth`. Il ne couvre donc pas tous les contrôles. La surveillance conserve le XID 79 simulé entre les deux diagnostics. La réussite d’un test ponctuel n’efface pas cet événement.
-3. En dehors de cet exercice, vérifiez l’identité de la carte, l’heure, la collecte DCGM et la présence du code dans le journal du noyau de la machine. Vérifiez aussi l’existence d’un test planifié. Pour un code 79 réel, suivez la [fiche d’intervention XID](../runbooks/LabGPUXidError.md). Le fait qu’un cas précédent ait été simulé ne suffit jamais à classer une nouvelle alerte.
-
-**Exemple de transmission.** « Le test de puissance a manqué de mémoire pendant que le modèle était chargé. Il a réussi une fois la carte libre. Le rapport final conserve le code 79 du test de surveillance. Je documente les deux événements séparément. »
+176,7 ÷ 68,2 ≈ **2,59 tokens par joule**, contre 2,75 pour le réglage d’origine. L’attente respecte la limite de justesse. Ce réglage n’apporte rien : il est un peu plus lent et un peu moins efficace. Remarquez aussi que la puissance mesurée dépasse la consigne de 65 W. **Une consigne n’est pas une mesure.** On vérifie toujours la valeur réelle.
 
 </details>
 
+### Exercice 2 · Rédiger une relève
+
+Vous prenez votre astreinte. Le diagnostic de 18 h 14 affiche un échec du test de puissance. Le rapport de santé affiche XID 79. Rédigez un message de quatre lignes pour votre collègue.
+
 <details>
-<summary>Enquête facultative · Peut-on dater l’alerte à la seconde près ?</summary>
+<summary>Corrigé de l’exercice 2</summary>
 
-Le [CSV de Prometheus](../../results/session-gpu-2026-11-17/prometheus/series-gpu.csv) utilise l’heure UTC, une heure de moins que Paris ce jour-là. Cherchez `2026-11-17T17:20:15Z` puis suivez la colonne `xid_errors`. Elle est vide à 17 h 20 min 15 s, puis vaut 79 à 17 h 20 min 30 s. La température est disponible aux deux instants.
+Par exemple :
 
-- L’[état DCGM avant le test](../../results/session-gpu-2026-11-17/dcgm/s9-dmon-avant.txt) indique `N/A` et l’[état après](../../results/session-gpu-2026-11-17/dcgm/s9-dmon-apres.txt) indique 79. Une case vide dans le CSV signifie qu’il manque une valeur à cet instant.
-- La [règle LabGPUXidError](../../gitops/observability/config/templates/rules.yaml) exige un code positif pendant une minute. La [chronologie de la séance](../gpu/07-resultats-seance.md#9-injection-dun-xid) rapporte une alerte observée active à 17 h 21 min 21 s UTC, soit 69 s après l’injection.
-- Le CSV contient un point toutes les 15 s. Sa colonne `alerts_gpu_firing` compte les alertes GPU actives toutes causes confondues. Elle passe à 1 à 17 h 21 min 30 s. Cette colonne seule ne donne ni le nom exact de l’alerte ni l’heure de réception de la notification. Le journal du récepteur est resté local.
-
-Le [diagnostic de niveau 1](../../results/session-gpu-2026-11-17/dcgm/s9-diag-r1-apres.txt) a aussi réussi après l’injection. Il vérifie le logiciel, tandis que le [rapport de santé](../../results/session-gpu-2026-11-17/dcgm/s9-health-apres.txt) conserve l’événement.
+> 1. Le test de puissance a échoué à 18 h 14, faute de mémoire libre : le modèle occupait la carte.
+> 2. Relancé à 18 h 26 avec la carte libre, il a réussi. Aucun signe de défaut d’alimentation.
+> 3. Le code XID 79 vient de notre simulation de 18 h 20. Il reste inscrit dans le rapport de santé.
+> 4. Un test, `nvbandwidth`, a été ignoré dans les deux cas. Je ne remplace pas la carte.
 
 </details>
 
-## 3. Comparer deux réglages sous la même charge demandée
+### Exercice 3 · Répondre au directeur financier
 
-Revenons aux essais de performance, réalisés plus tôt. Le banc, le programme qui simule les utilisateurs, envoie les requêtes directement au serveur **vLLM**. Dans les deux essais, le même modèle Qwen 7B tourne sur un seul T4. Le banc vise **1,5 requête par seconde**.
-
-- **A · Référence à 70 W.** La limite de puissance vaut 70 watts. La carte adapte sa fréquence de calcul à la charge.
-- **B · Fréquence fixée à 900 MHz.** La limite de puissance reste à 70 W. Cette fois, la fréquence de calcul est imposée. Les mégahertz indiquent la fréquence de travail des unités de calcul.
-
-L’activité du GPU est la même dans les deux relevés, 87,5 %. Peut-on en déduire que les utilisateurs ont vécu la même expérience ?
-
-| Mesure | [A · Serveur en automatique](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/server_window.json) | [B · Serveur à 900 MHz](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/server_window.json) |
-|---|---:|---:|
-| Fréquence moyenne, `sm_clock_mhz` | 1 093 MHz | 900 MHz |
-| Puissance moyenne, `power_w` | 64,61 W | 49,22 W |
-| Température moyenne, `temp_c` | 64,5 °C | 57,5 °C |
-| Requêtes en cours en moyenne, `running` | 30 | 85,5 |
-| Requêtes en attente en moyenne, `waiting` | 0 | 0,25 |
-| Durée du relevé, `window_s` | 120 s | 120 s |
-
-Les deux files semblent presque vides. Pourtant, à 900 MHz, le nombre moyen de requêtes en cours est multiplié par **85,5 ÷ 30 = 2,85**. Une requête déjà admise peut encore prendre du temps à produire son premier token. Pour décider, il faut vérifier le délai du client.
+On vous dit : « Baissons la fréquence des cartes, nous économiserons 21 %. » Vos cartes sont louées dans le cloud. Répondez en deux phrases.
 
 <details>
-<summary>Approfondissement · Faut-il s’inquiéter du plafond de puissance ?</summary>
+<summary>Corrigé de l’exercice 3</summary>
 
-Sur A, `sw_power_cap_part` vaut 1. Le logiciel a limité la fréquence pour respecter la puissance autorisée sur toutes les observations de cette règle. Ce **bridage** est courant en charge. La file moyenne est nulle. Sur B, le même signal vaut 0 et la fréquence est fixée à 900 MHz.
-
-Pour les deux essais, `hw_slowdown_part` vaut 0. Aucun des motifs matériels ou thermiques suivis n’apparaît dans ces observations. La [limite de fonctionnement du T4](../../results/session-gpu-2026-11-17/nvidia-smi/q-par-section.txt) vaut 85 °C. La marge moyenne du cas A vaut donc 85 − 64,5 = **20,5 °C**. Il faudrait la température maximale dans le temps pour connaître la marge la plus faible.
-
-Le [chapitre sur les signaux du GPU](../gpu/01-signaux-du-gpu.md) détaille les codes du pilote. Le [tableau de santé 07](../gpu/03-dashboards.md) rassemble les motifs de ralentissement, les erreurs mémoire et les codes XID. Le tableau 08 sert à comparer la charge et l’efficacité.
+« Nous payons les cartes à l’heure, électricité comprise : les ralentir augmenterait le coût de chaque réponse d’environ 9 % et triplerait l’attente du premier mot. Pour réduire la facture, je propose plutôt d’éteindre les cartes inutilisées la nuit. »
 
 </details>
 
-## 4. Exercice 2 · Appliquer la cible du client
+### Exercice 4 · Un XID à trois heures du matin
 
-Le **TTFT** mesure l’attente avant le premier token, le premier morceau de texte visible. Pour cet exercice, le **p50**, ou médiane, doit rester **inférieur ou égal à 1 s**.
-
-Chaque essai compte 270 requêtes réussies, avec l’échauffement. Imaginez les 270 délais classés du plus court au plus long. Puisque 270 est pair, le résumé du banc prend la moyenne des deux valeurs centrales, aux places 135 et 136.
-
-| TTFT triés, en secondes | [A · Requêtes en automatique](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/requests.csv) | [B · Requêtes à 900 MHz](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/requests.csv) |
-|---|---:|---:|
-| 135ᵉ délai | 0,791954 | 2,366870 |
-| 136ᵉ délai | 0,797265 | 2,370570 |
-| Nombre de premiers tokens reçus en 1 s ou moins | 164 | 43 |
-
-Pour A, calculez **(0,791954 + 0,797265) ÷ 2 ≈ 0,795 s**. La valeur respecte la consigne.
-
-1. Calculez la médiane de B. Par combien le délai médian a-t-il été multiplié ?
-2. Quelle part des requêtes respecte la limite d’une seconde dans chaque cas ?
-3. Que répondrez-vous si l’on vous demande un premier token en une seconde ou moins pour 95 % des requêtes ?
+Une alerte signale un XID 79 sur une carte qui sert le chat. Aucune simulation n’est prévue. Donnez vos trois premières actions.
 
 <details>
-<summary>Corrigé · Ce que la médiane permet de promettre</summary>
+<summary>Corrigé de l’exercice 4</summary>
 
-Pour B, **(2,366870 + 2,370570) ÷ 2 ≈ 2,369 s**. L’attente médiane est presque triplée, car **2,369 ÷ 0,795 ≈ 2,98**. Seul A passe le critère de cet exercice.
-
-- A · **164 ÷ 270 ≈ 60,7 %** des requêtes voient le texte commencer en une seconde ou moins.
-- B · **43 ÷ 270 ≈ 15,9 %** respectent cette seconde.
-
-Pour atteindre 95 % sur 270 requêtes, il en faudrait au moins 257, puisque 0,95 × 270 = 256,5. Aucun des deux essais ne les atteint. Le choix dépend bien du critère de service fixé au départ.
-
-Dans les résumés client [A](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/summary_lifecycle_metrics.json) et [B](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/summary_lifecycle_metrics.json), retrouvez `successes`, puis `latency`, `time_to_first_token` et `median`. Le champ `p95` donne environ 2,63 s et 5,02 s. Les champs `vllm_ttft_p50` des relevés serveur correspondent à un autre point de mesure.
+1. **Protéger les utilisateurs.** Vérifier si des réponses échouent, puis diriger le trafic vers une autre copie si elle existe.
+2. **Conserver les preuves.** Noter l’heure, la machine, la carte et le code. Chercher `NVRM: Xid` dans le journal de la machine, **avant** tout redémarrage.
+3. **Confirmer.** Vérifier avec `nvidia-smi -L` si la machine voit encore la carte. Si la panne est réelle, vider la machine, la remplacer et prévenir le fournisseur.
 
 </details>
 
-## 5. Exercice 3 · Vérifier les 21 % en autonomie
+## 11. À retenir
 
-Le second message parle d’un « gain de 21 % ». À vous de nommer la grandeur qui a changé et de décider si cela suffit pour retenir B.
+- Un test qui échoue ne prouve pas qu’une carte est en panne. Lisez la raison.
+- `Skip` signifie « on ne sait pas ».
+- Un diagnostic est une photo. Un rapport de santé est un journal.
+- Tokens par joule = tokens par seconde ÷ watts.
+- +21 % de rendement équivaut à −17 % d’énergie par token.
+- Dans le cloud, ralentir une carte augmente le coût de chaque token.
+- On cherche le réglage le moins cher **parmi ceux qui respectent l’objectif**.
 
-Un **joule** (J) est une quantité d’énergie. Un **watt** (W) vaut un joule par seconde. Si une carte produit 100 tokens par seconde en consommant 50 W sur la même période, elle produit **100 ÷ 50 = 2 tokens par joule**. Plus cette valeur est élevée, plus la carte produit de texte pour une même quantité d’énergie.
+## 12. Où vérifier les chiffres
 
-| Donnée à utiliser | [A · Résumé client](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/summary_lifecycle_metrics.json) | [B · Résumé client](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/summary_lifecycle_metrics.json) |
-|---|---:|---:|
-| Débit de sortie, `successes.throughput.output_tokens_per_sec` | 177,75 tokens/s | 163,41 tokens/s |
-| Durée de l’essai, `benchmark_time_seconds` | 219,20 s | 250,95 s |
-| Puissance moyenne du GPU reprise de la section 3 | 64,61 W sur 120 s | 49,22 W sur 120 s |
+- Diagnostics : [modèle chargé](../../results/session-gpu-2026-11-17/dcgm/diag-r3.txt), [carte libre](../../results/session-gpu-2026-11-17/dcgm/diag-r3-gpu-libre.txt), [rapport de santé final](../../results/session-gpu-2026-11-17/dcgm/health-apres-diag-libre.txt).
+- Réglage A : [client](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/summary_lifecycle_metrics.json) et [serveur](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/server_window.json).
+- Réglage B : [client](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/summary_lifecycle_metrics.json) et [serveur](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/server_window.json).
+- Codes XID : [table du lab](../gpu/04-diagnostic-et-optimisation.md) et [catalogue NVIDIA](https://docs.nvidia.com/deploy/xid-errors/analyzing-xid-catalog.html).
+- Seuils des alertes : [values.yaml](../../gitops/observability/config/values.yaml).
 
-1. Calculez les deux rapports en tokens/J. Pour trouver la variation relative, divisez le rapport de B par celui de A, retirez 1, puis multipliez par 100.
-2. Calculez de la même façon la variation du débit de sortie. Le modèle produit-il davantage de texte par seconde ?
-3. Que manque-t-il pour parler d’une économie d’énergie mesurée ? Rédigez votre recommandation en tenant compte du p50 et de cette limite.
-
-<details>
-<summary>Indice · Choisir la bonne durée</summary>
-
-Entourez d’abord les deux durées utilisées dans la colonne A. Le débit du client couvre l’essai complet. La puissance provient d’une partie de cet essai seulement. Quelle hypothèse feriez-vous en multipliant 64,61 W par 219,20 s ?
-
-</details>
-
-<details>
-<summary>Corrigé · Arbitrer entre le délai et le rendement estimé</summary>
-
-| Calcul | Résultat |
-|---|---:|
-| Rapport A | 177,75 ÷ 64,61 ≈ **2,75 tokens/J** |
-| Rapport B | 163,41 ÷ 49,22 ≈ **3,32 tokens/J** |
-| Variation du rapport | (3,32 ÷ 2,75 − 1) × 100 ≈ **+21 %** |
-| Variation du débit | (163,41 ÷ 177,75 − 1) × 100 ≈ **−8 %** |
-
-Le rapport indicatif augmente tandis que le débit diminue. Le premier chiffre décrit la quantité de texte par joule estimée. Le second décrit la quantité produite par seconde.
-
-Les moyennes de puissance couvrent 120 s. Les débits incluent l’échauffement et la fin du traitement, sur 219,20 s et 250,95 s. Multiplier la puissance d’une fenêtre par la durée totale supposerait que cette fenêtre représente tout l’essai. Il n’y a eu qu’un passage par réglage. **L’économie réelle d’énergie reste à mesurer.**
-
-Même si le gain de rendement de 21 % se confirmait, il faudrait inverser le rapport pour calculer l’énergie par token. À nombre de tokens identique, la baisse théorique serait alors de **(1 − 1 ÷ 1,21) × 100 ≈ 17 %**.
-
-**Décision possible.** « Je garde la limite de 70 W avec fréquence automatique pour ce chat. Le TTFT médian de 0,795 s respecte la seconde demandée. À 900 MHz, il atteint 2,369 s. Le rapport estimé en tokens/J est meilleur à 900 MHz, mais il faut le vérifier sur des périodes identiques avant de le proposer pour un autre usage. »
-
-</details>
-
-<details>
-<summary>Pour aller plus loin · Concevoir une mesure qui tranche</summary>
-
-1. Reprenez le même modèle, le même trajet et les mêmes requêtes dans le même ordre. Les configurations [A](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/config.yaml) et [B](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/config.yaml) fixent le même profil, mais leurs valeurs `base_seed` diffèrent. On ne peut donc pas supposer que les textes synthétiques sont identiques.
-2. Séparez l’échauffement, puis mesurez plusieurs fois chaque réglage, dans un ordre alterné. Les essais historiques prévoyaient 30 s d’échauffement et 150 s d’envoi, soit **45 + 225 = 270** requêtes à 1,5 req/s.
-3. Choisissez un début et une fin communs aux compteurs de tokens générés et d’énergie. Soustrayez les valeurs initiales des valeurs finales en vérifiant que les compteurs n’ont pas redémarré. L’énergie DCGM est en millijoules. Divisez son augmentation par 1 000 pour obtenir les joules.
-4. Rapportez les tokens produits aux joules consommés. Comparez aussi les erreurs, le p50, le p95 et les réponses conformes par seconde. Pour évaluer une facture, le tarif horaire du nœud et sa durée d’utilisation comptent aussi.
-
-La [règle `lab:tokens_per_joule`](../../gitops/observability/config/templates/rules.yaml) combine les deux débits sur cinq minutes. Il faut donc une charge stable assez longue pour que les cinq minutes portent sur un seul réglage. Les [résultats de la séance](../gpu/07-resultats-seance.md#6-limite-de-puissance-et-verrouillage-dhorloge) détaillent aussi les essais à 60 W, 65 W et 750 MHz.
-
-</details>
-
-<details>
-<summary>Défi facultatif · Un réglage à 65 W change-t-il votre décision ?</summary>
-
-Dans le [résumé à 65 W](../../results/2026-11-17-gpu-health-steady-direct-s5-pl65/summary_lifecycle_metrics.json), retrouvez le TTFT médian et le débit des tokens de sortie. Lisez ensuite `power_w` dans le [relevé serveur correspondant](../../results/2026-11-17-gpu-health-steady-direct-s5-pl65/server_window.json). Le critère d’une seconde est-il respecté ? La puissance configurée suffit-elle pour calculer le rendement ?
-
-<details>
-<summary>Corrigé · Distinguer une consigne d’une mesure</summary>
-
-La médiane vaut environ **0,970 s**, soit une marge de seulement 30 ms. Le débit atteint 176,65 tokens/s. Pendant les 120 s de mesure, la puissance moyenne observée vaut **68,22 W** malgré la consigne de 65 W. Le rapport indicatif vaut donc 176,65 ÷ 68,22 ≈ **2,59 tokens/J**, contre 2,75 pour A. Cette unique mesure ne justifie pas de préférer le réglage à 65 W. Vérifiez la limite réellement appliquée, les fluctuations de puissance et le choix de la période avant d’interpréter l’écart.
-
-</details>
-
-</details>
-
-## Dans votre carnet
-
-Dans le [carnet de pratique](CARNET.md#module-7), résumez le cas de santé en une phrase en distinguant l’échec du test et le XID simulé. Pour le chat, notez **la cible de p50, les deux médianes et le réglage choisi**. Ajoutez vos deux rapports en tokens/J, les durées comparées et la mesure qui manque pour confirmer le gain.
-
-[Réviser ce module dans l’atelier](atelier.html#module-7) · [Pratiquer sur quatre incidents GPU](../gpu/astreinte.html) · [Suivant · Prendre l’astreinte sur un chat qui ralentit](08-mise-en-situation.md)
+[Réviser dans l’atelier interactif](atelier.html#module-7) · [S’exercer sur quatre incidents GPU](../gpu/astreinte.html) · [Suite : module 8](08-mise-en-situation.md)

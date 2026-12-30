@@ -186,7 +186,7 @@ Pour les **alertes** du lab, les conditions par défaut sont précises. Une [fil
 Décidez du résultat recherché **avant** de changer un réglage. Pour le chat, mesurez le temps jusqu’au premier morceau de réponse, ou *token* (**TTFT**), puis le temps moyen par token suivant (**TPOT**). Pour un lot de requêtes traitées en arrière-plan, comptez les requêtes réussies dans le délai prévu, par seconde. C’est le **débit utile** (*goodput*).
 
 1. Notez le réglage de départ et les chiffres à protéger, dont les erreurs et la qualité des réponses.
-2. Choisissez **une seule** modification. Gardez les mêmes textes, le même rythme d’envoi, le même trajet et la même durée. Répétez les mesures pour évaluer la [variation entre essais](../formation/01-mesurer-sans-se-tromper.md).
+2. Choisissez **une seule** modification. Gardez les mêmes textes, le même rythme d’envoi, le même trajet et la même durée. Répétez les mesures pour évaluer la [variation entre essais](../formation/01-approfondir-mesures.md).
 3. Si les erreurs augmentent ou si les délais se dégradent au-delà de l’objectif, revenez au réglage initial. Conservez aussi les essais défavorables.
 
 <details>

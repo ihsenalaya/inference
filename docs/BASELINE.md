@@ -17,7 +17,7 @@
 
 Commencez par [les paliers de charge](#sweep-paliers-de-charge) ou [le guide de lecture des résultats](../results/README.md). Les sections 1 à 4 décrivent la plateforme et les démarrages. Les sections 5 à 8 expliquent les mesures et leurs limites. Les deux dernières sections distinguent les pistes à tester des contrôles déjà effectués.
 
-Ces observations viennent des installations du **16 et du 17 novembre 2026** en région `eastus`. Les comparaisons de [démarrage](formation/06-demarrage-a-froid.md), les [répétitions](formation/01-mesurer-sans-se-tromper.md) et les [classes de service](sre/SLO.md) n’ont pas toutes utilisé le même cluster. Le [TP de décembre](formation/tp-llmd-2t4.md) teste encore un autre trajet.
+Ces observations viennent des installations du **16 et du 17 novembre 2026** en région `eastus`. Les comparaisons de [démarrage](formation/06-demarrage-a-froid.md), les [répétitions](formation/01-approfondir-mesures.md) et les [classes de service](sre/SLO.md) n’ont pas toutes utilisé le même cluster. Le [TP de décembre](formation/tp-llmd-2t4.md) teste encore un autre trajet.
 
 ## 1. Versions exactes déployées
 

@@ -1,219 +1,387 @@
-# Module 5 · Lire un GPU et repérer une file d’attente
+# Module 5 · Lire un GPU et trouver sa limite
 
-[Formation](README.md) · [Carnet de pratique](CARNET.md#module-5) · [Glossaire](../sre/GLOSSAIRE.md)
+[Sommaire](README.md) · [Formulaire](FORMULAIRE.md) · [Glossaire complet](../sre/GLOSSAIRE.md)
 
-**20 min avec les exercices · Hors ligne · Papier et calculatrice**
+> **La question du module.** « Le GPU est à 100 %. Faut-il en acheter un deuxième ? »
 
-Imaginez que votre équipe dispose d’une seule carte de calcul NVIDIA T4, le **GPU** du lab. En journée, elle répond aux questions du chat. La nuit, elle traite des demandes en groupe, par **lot**. On vous demande si cette carte peut rendre **2 100 résultats en cinq minutes**.
+| Fiche du module | |
+|---|---|
+| Niveau | Intermédiaire, après le module 4 |
+| Durée | Environ 70 min |
+| Vous saurez | Distinguer un GPU occupé d’un GPU saturé, utiliser la loi de Little, trouver la limite d’un service, calculer le nombre de cartes nécessaires |
+| Vous y gagnez | Vous achetez une carte quand elle est utile, et vous évitez une promesse impossible à tenir |
 
-Un collègue s’inquiète du chat, où la carte affiche 100 % d’activité. Une autre personne pense que le lot passera facilement, car la carte y affiche seulement 83 %. Qui a regardé le bon chiffre ?
+## 1. Pourquoi ce module existe
 
-Votre mission est de rédiger un avis en quelques lignes. Vous pouvez le faire avec les tableaux de cette page. Les liens permettent de contrôler chaque chiffre dans les archives.
+Un GPU coûte cher, qu’il travaille ou non. Deux erreurs reviennent sans cesse dans les équipes.
 
-## Premier repère sur une vraie T4
+- « La carte est à 100 %, il en faut une autre. » On paie une carte inutile.
+- « La carte est à 83 %, il reste 17 % de marge. » On accepte du travail en trop, et le service s’effondre.
 
-Le 27 décembre sur AKS, nous avons fait calculer à un programme des produits de matrices, c’est-à-dire des multiplications de tableaux de nombres. Comparons trois périodes du [même Pod sur la même carte](../../nvidia-devops-labs/mesures/S01/20261227T192930Z-b8b4192331c3/rapport.md).
+Les deux raisonnements semblent logiques. Les deux sont faux. Ce module vous montre pourquoi, puis vous donne la bonne méthode.
 
-```mermaid
-flowchart LR
-    A["Chauffe · 3 produits<br/>0 % lu · 183 Mio"] --> B["Calcul · 1 368 produits<br/>100 % lu · 183 Mio"]
-    B --> C["Pause · 0 produit<br/>0 % lu · 183 Mio"]
+## 2. Les mots du module
+
+| Mot | Définition simple | Exemple |
+|---|---|---|
+| **Utilisation du GPU** | Part du temps pendant laquelle **au moins un** calcul tourne sur la carte. | 100 % |
+| **Saturation** | Le travail arrive plus vite qu’il ne sort. Il s’accumule. | 89 requêtes en attente. |
+| **Requêtes en cours (running)** | Requêtes que le moteur calcule en ce moment. | 5 |
+| **Requêtes en attente (waiting)** | Requêtes arrivées, mais pas encore commencées. | 0 |
+| **Traitement par groupe (batching)** | Le moteur fait avancer plusieurs requêtes ensemble, token par token. | 200 requêtes avancent en même temps. |
+| **Cache KV** | Mémoire du GPU où le modèle garde ce qu’il a déjà lu de chaque conversation. | 6,97 Gio pour le modèle 7B. |
+| **Préemption** | Le moteur interrompt une requête pour libérer de la mémoire. | Elle devra recalculer une partie de son travail. |
+| **Capacité** | Débit maximal que le service peut tenir. | 1,5 réponse par seconde. |
+| **DCGM** | Outil NVIDIA qui publie les mesures de la carte. | Température, puissance, activité. |
+
+## 3. Étape 1 · 100 % ne veut pas dire « plein »
+
+**Pourquoi cet essai ?** On a donné deux travaux très différents au même modèle 1,5B, sur la même carte T4. Le but : voir si le taux d’utilisation prédit l’attente.
+
+**Ce qu’on a trouvé.**
+
+| Mesure | Chat | Lot |
+|---|---:|---:|
+| Utilisation du GPU | **100 %** | **83 %** |
+| Requêtes en cours, en moyenne | 5 | 200 |
+| Requêtes en attente, en moyenne | 0 | 89 |
+| Attente médiane du premier mot | 0,12 s | 39,2 s |
+
+![Chat et lot comparés. Le chat occupe le GPU à 100 % sans aucune file, avec 0,1 seconde d’attente. Le lot l’occupe à 83 % avec 89 requêtes en attente et 39 secondes d’attente.](img/05-chat-lot.png)
+
+*Figure 5.1 · La carte la plus « occupée » est celle qui sert le mieux.*
+
+**Comment l’expliquer ?** L’utilisation répond à une seule question : « Est-ce qu’au moins un calcul tourne ? » Imaginez une cuisine de dix feux. Si un seul feu est allumé toute la journée, la cuisine est « active 100 % du temps ». Il reste pourtant neuf feux libres.
+
+**Comment lire les deux cas.**
+
+- **Le chat** : la carte travaille sans arrêt, personne n’attend. C’est une carte bien employée. On n’achète rien.
+- **Le lot** : 89 requêtes attendent leur tour. La carte est saturée, même à 83 %.
+
+**La règle à retenir.** Ne regardez jamais l’utilisation seule. Regardez **la file d’attente et les délais**.
+
+> **Piège.** À l’inverse, un relevé à 0 % ne prouve pas que la carte n’a rien fait. Lors d’un autre essai du lab, trois calculs très brefs sont passés entre deux relevés : l’outil affichait 0 %.
+
+## 4. Étape 2 · Pourquoi le moteur traite plusieurs requêtes à la fois
+
+vLLM fait avancer beaucoup de requêtes ensemble. Cela remplit mieux le GPU, mais chacune avance plus lentement.
+
+| | Chat | Lot | Rapport |
+|---|---:|---:|---:|
+| Requêtes en cours | 5 | 200 | × 39 |
+| Texte produit par seconde, au total | 284 tokens | 933 tokens | × 3,3 |
+| Temps entre deux tokens, pour une personne | 20 ms | 273 ms | × 14 |
+
+**Comment lire ce tableau.** Avec 39 fois plus de requêtes, la carte produit 3,3 fois plus de texte. Mais chaque personne voit son texte avancer 14 fois plus lentement.
+
+> **Côté utilisateur.** À 20 millisecondes par token, le texte défile bien plus vite qu’on ne lit. À 273 millisecondes, le lecteur attend chaque mot. Pour un lot de nuit, cela n’a aucune importance. Pour un chat, c’est pénible.
+
+**Ce qu’on y gagne.** Il n’existe pas de « meilleur réglage » du GPU. Il existe un réglage pour servir vite et un réglage pour produire beaucoup. On choisit selon l’usage. C’est aussi pourquoi on évite de mélanger le chat et le lot sur la même carte.
+
+## 5. Étape 3 · La loi de Little
+
+Voici l’équation la plus utile de toute la formation. Elle relie trois nombres que vous mesurez déjà.
+
+#### Équation 5.1 · La loi de Little
+
+**À quoi elle sert.** Calculer combien de requêtes sont présentes en même temps dans le service. Elle permet de vérifier vos mesures et de repérer une file cachée.
+
+```math
+L = \lambda \times W
 ```
 
-- **La mémoire** indique la place occupée par les données et le programme. Les trois périodes affichent le même nombre de Mio. Impossible de les départager ainsi.
-- **L’activité** indique si des calculs occupaient la carte pendant la fenêtre observée. Le relevé pris après les trois produits de chauffe a pu les manquer. Deux lectures à 0 % correspondent ici à deux situations différentes.
-- **Le débit** indique ce qui a été fait par seconde. Pour le chat ou le lot, il faut encore choisir ce qu’on compte. Une réponse arrivée après l’échéance est-elle utile au client ?
-
-[Revoir ces quatre phases, repos initial compris](../../nvidia-devops-labs/cas-aks.html#cuda) · [Comprendre le calcul CUDA et son résultat](../../nvidia-devops-labs/labs/S01/README.md)
-
-## 1. Quand démarre le chronomètre ?
-
-Le 17 novembre 2026, le lab a testé le même modèle, **Qwen 1,5B**, dans deux situations distinctes. Le nom indique qu’il utilise environ 1,5 milliard de paramètres. Un programme, le **banc de charge**, envoie des requêtes à la place des utilisateurs.
-
-| Usage | Demande au banc | Ce qu’on attend d’une réponse réussie |
-|---|---:|---|
-| [Chat](../../results/2026-11-17-small-fp16-interactive-class/config.yaml) | 2 requêtes par seconde | Le texte commence en 5 s ou moins et se termine en 30 s ou moins. |
-| [Lot](../../results/2026-11-17-small-fp16-batch-class/config.yaml) | 7 requêtes par seconde | Le résultat complet arrive en 300 s ou moins après l’envoi de **sa** requête. |
-
-Les délais viennent des [objectifs du lab](../sre/SLO.md). Pour cet exercice, on vous pose une question supplémentaire. L’équipe veut le **dernier résultat du lot** au plus tard 300 secondes après le début du traitement.
-
-Imaginez une requête envoyée à la seconde 280 et terminée à la seconde 340. Le client a attendu **340 − 280 = 60 s**. Cette requête respecte donc son délai individuel. Pourtant, le lot a déjà dépassé l’heure de livraison de **340 − 300 = 40 s**.
-
-**Gardez les deux chronomètres en tête.** Un résumé par requête répond à la première question. La durée du traitement complet répond à la seconde.
-
-## 2. Suivre une requête jusqu’au dernier token
-
-Un **token** est un morceau de texte. Le délai entre l’envoi et l’arrivée du premier morceau s’appelle le **TTFT**. La durée totale, ou **E2E**, inclut cette attente et la suite de la réponse.
-
-Reprenez la requête du chat étudiée au [module 0](00-premiers-pas.md) et comparez-la à une requête du lot. Chaque ligne des fichiers `requests.csv` représente une requête. Les nombres `start` et `end` sont des lectures du chronomètre du banc, en secondes. Les valeurs du tableau sont arrondies.
-
-| Requête | Départ `start` | Fin `end` | Premier token `ttft` | Erreur `error` |
-|---|---:|---:|---:|---:|
-| [Chat](../../results/2026-11-17-small-fp16-interactive-class/requests.csv) | 18 374,164 | 18 376,890 | 0,216 s | 0 |
-| [Lot](../../results/2026-11-17-small-fp16-batch-class/requests.csv) | 20 841,781 | 20 916,545 | 43,518 s | 0 |
-
-**Faites le calcul pour le chat.** La colonne `error` vaut 0, donc l’envoi a réussi. Le premier token arrive en 0,216 s, soit 216 millisecondes. La réponse complète prend **18 376,890 − 18 374,164 = 2,726 s**. Les deux délais sont respectés.
-
-### Exercice 1 · À vous de chronométrer la requête du lot
-
-1. Calculez sa durée totale. Combien de temps s’écoule encore après le premier token ?
-2. La réponse respecte-t-elle les délais du lot ? Et si la même attente se produisait dans le chat ?
-3. Pourriez-vous déduire le temps passé en file d’attente de cette seule ligne ?
-
-<details>
-<summary>Corrigé · Distinguer l’attente du premier token et la durée totale</summary>
-
-1. **20 916,545 − 20 841,781 = 74,764 s** de bout en bout. Le premier token arrive après 43,518 s. Il reste donc **74,764 − 43,518 = 31,246 s** jusqu’à la fin. Ajouter le TTFT à la durée totale compterait deux fois la première attente.
-2. Le lot accepte cette réponse réussie en moins de 300 s. Dans le chat, les deux limites seraient dépassées, 43,518 s avant le premier token au lieu de 5 s au plus et 74,764 s au total au lieu de 30 s au plus.
-3. Le TTFT comprend aussi le trajet de la requête et le traitement du texte d’entrée par le modèle. Pour isoler le temps en file, il faut une mesure du serveur.
-
-**Pour retrouver les lignes**, cherchez `18374.163805445` et `20841.780989406` dans les deux fichiers. Le point sert de virgule décimale. Les requêtes peuvent se terminer dans un ordre différent de celui des envois.
-
-</details>
-
-## 3. Regarder la file pendant que le GPU travaille
-
-Le serveur **vLLM** gère plusieurs requêtes à la fois. Celles qu’il a déjà prises en charge apparaissent dans `running`. Les autres attendent leur tour dans `waiting`. Le GPU peut être actif dans les deux situations.
-
-Ouvrez les deux relevés ci-dessous. Le champ `window_s` vaut 270 dans chacun. Il s’agit d’une **fenêtre de mesure** de 4 min 30 s.
-
-| Mesure du serveur | [Chat](../../results/2026-11-17-small-fp16-interactive-class/server_window.json) | [Lot](../../results/2026-11-17-small-fp16-batch-class/server_window.json) |
-|---|---:|---:|
-| Part du temps avec au moins un calcul en cours, `gpu_util` | 100 % | 83,3 % |
-| Requêtes en cours en moyenne, `running` | 5,1 | 199,6 |
-| Requêtes en attente en moyenne, `waiting` | 0 | 89,4 |
-| Part maximale du cache occupée, `kv_usage` | 0,0074 | 0,5175 |
-
-Le **cache KV** est la mémoire que vLLM réserve pour réutiliser les calculs des requêtes en cours. Dans le lot, la fraction `0.5175` donne **0,5175 × 100 = 51,75 %**. Le cache reste donc en dessous de sa limite dans les relevés. Une file peut se former alors qu’il reste de la place dans le cache.
-
-### Exercice 2 · Estimer combien de requêtes sont présentes
-
-Pour chaque usage, additionnez les moyennes `running` et `waiting`. Où voyez-vous le plus de travail en cours ou en attente ? Quelle mesure contredit l’idée qu’un GPU à 83 % pourrait automatiquement accepter 17 % de demandes supplémentaires ?
-
-<details>
-<summary>Corrigé · Lire ensemble les trois premiers champs</summary>
-
-- Chat · **5,1 + 0 = 5,1** requêtes en moyenne. Le GPU exécute au moins un calcul sur toutes les périodes observées. Les échantillons ne montrent aucune file chez vLLM.
-- Lot · **199,6 + 89,4 ≈ 289** requêtes en moyenne. Près de 89 attendent déjà leur tour alors que `gpu_util` vaut 83,3 %.
-
-Ces deux moyennes portent sur les mêmes instants dans chaque essai, ce qui permet de les additionner. La somme décrit le nombre moyen de requêtes présentes dans le moteur. Vous ne pouvez en déduire ni le nombre total de réponses ni le temps d’attente de chacune.
-
-L’**utilisation** indique quand la carte travaille. La **saturation** se manifeste quand le traitement ne suit plus la demande et que du travail s’accumule. Pour juger la marge restante, suivez la file et les délais quand la charge augmente.
-
-</details>
-
-## 4. Lecture guidée
-
-Le lot peut-il finir en cinq minutes ? Vérifiez d’abord ce qui arrive à chaque requête, puis la durée du travail complet.
-
-### Vérification A · Quels délais les utilisateurs ont-ils vus ?
-
-Le banc commence par un échauffement de 60 s pour mettre le service en charge. Pour les deux essais ci-dessous, le calcul côté client sélectionne les requêtes des **300 dernières secondes d’envoi**. Il conserve leur résultat même si elles se terminent plus tard. Cette sélection diffère de la fenêtre serveur de 270 s. Une réponse est **conforme** si elle a réussi et respecté les délais de son usage.
-
-| Mesure du client | [Chat](../../results/2026-11-17-small-fp16-interactive-class/goodput.json) | [Lot](../../results/2026-11-17-small-fp16-batch-class/goodput.json) |
-|---|---:|---:|
-| Réponses conformes / envois retenus | 600 / 600 | 1 112 / 1 112 |
-| Attente médiane du premier token, `ttft_p50` | 0,121 s | 39,22 s |
-| Durée totale au 95ᵉ percentile, `e2e_p95` | 5,66 s | 146,43 s |
-| Tokens de sortie des réponses conformes par seconde | 283,6 | 933,4 |
-
-L’attente **médiane**, ou p50, partage les requêtes en deux moitiés. Pour le lot, environ la moitié des réponses commencent en 39,22 s ou moins. Le **p95** porte ici sur la réponse complète. Environ 95 % des réponses du lot arrivent en 146,43 s ou moins.
-
-Le débit de sortie du lot est **933,4 ÷ 283,6 ≈ 3,3 fois celui du chat** sur la fenêtre client. Pourtant, les réponses commencent beaucoup plus tard. Le serveur avance sur de nombreuses demandes en parallèle. Le débit total et l’attente d’une personne décrivent deux expériences différentes.
-
-### Vérification B · Où sont passées les 2 100 requêtes ?
-
-Le **palier de mesure** désigne ici la partie de l’essai qui suit l’échauffement. Comparez les 300 s prévues dans la [configuration](../../results/2026-11-17-small-fp16-batch-class/config.yaml) aux durées du [compte rendu de ce palier](../../results/2026-11-17-small-fp16-batch-class/stage_1_lifecycle_metrics.json). Le débit se lit en requêtes par seconde (req/s).
-
-| Question | Chiffres à rapprocher | Calcul |
+| Symbole | Signification | Unité |
 |---|---|---|
-| Quelle était la consigne ? | 2 100 requêtes prévues en 300 s | **2 100 ÷ 300 = 7 req/s** |
-| À quelle cadence le banc les a-t-il envoyées ? | `load_summary.count` et `send_duration` | **2 100 ÷ 504,62 ≈ 4,16 req/s** |
-| À quel rythme le service a-t-il terminé le travail ? | `successes.count` et `benchmark_time_seconds` | **2 100 ÷ 578,63 ≈ 3,63 req/s** |
+| L | Nombre moyen de requêtes présentes (en cours et en attente) | requêtes |
+| λ (lambda) | Rythme d’arrivée | requêtes par seconde |
+| W | Durée moyenne d’une requête | secondes |
 
-Le banc n’a pas tenu la consigne de sept requêtes par seconde sur cet essai. Les envois se sont étalés sur plus de huit minutes. Il a fallu attendre encore **578,63 − 504,62 ≈ 74 s** pour terminer le palier.
+**Avec une boulangerie.** Deux clients entrent chaque minute et restent trois minutes. Il y a donc en moyenne 2 × 3 = 6 clients dans la boutique.
 
-**Quelle preuve donner à l’équipe ?** Les 2 100 requêtes ont toutes réussi, et même la plus lente a pris environ 152 s après son envoi (`successes.latency.request_latency.max`). Le travail complet a pris **9 min 39 s**, soit **4 min 39 s de plus** que prévu. Cet essai ne permet donc pas de promettre la livraison en cinq minutes.
+**Avec les chiffres du lab.** Le client mesure λ et W. Le moteur compte ses requêtes de son côté. Les deux chemins doivent donner le même nombre.
+
+| Essai | Rythme λ | Durée moyenne W | Calcul λ × W | Compté par vLLM |
+|---|---:|---:|---:|---:|
+| Chat 7B | 1 /s | 4,84 s | **4,8** | **4,8** |
+| Chat 1,5B | 2 /s | 2,97 s | 5,9 | 5,1 |
+| Conversation 7B | 0,5 /s | 14,07 s | 7,0 | 6,3 |
+| Documents 7B | 0,1 /s | 12,01 s | 1,2 | 0,9 |
+
+**Comment lire le résultat.** Les deux colonnes sont proches. Les mesures sont cohérentes. Les petits écarts viennent des périodes, qui ne coïncident pas exactement, et des requêtes encore en chemin.
+
+**Ce qu’on y gagne en production.**
+
+1. **Vérifier.** Si vous calculez 5 et que le moteur en compte 40, l’une des mesures est fausse, ou des requêtes attendent quelque part.
+2. **Prévoir.** Si les réponses deviennent deux fois plus longues, il y aura deux fois plus de requêtes présentes, donc plus de mémoire occupée.
+3. **Estimer un délai.** W = L ÷ λ. Avec 60 requêtes présentes et 1,5 réponse par seconde, il faut environ 40 secondes pour traverser le service.
+
+**La condition.** La loi suppose un régime stable : autant de requêtes sortent qu’il en entre. Pendant une montée en charge, elle ne s’applique pas telle quelle.
+
+## 6. Étape 4 · Trouver la limite
+
+**Pourquoi cet essai ?** La seule façon honnête de connaître la limite d’un service est de la chercher. On augmente la charge par paliers et on regarde à quel moment les délais s’envolent.
+
+**Ce qu’on a fait.** Le 17 novembre 2026, on a envoyé au modèle 7B, sur une seule T4, 0,5 puis 1, 1,5, 2 et 3 questions par seconde. Chaque palier a duré 90 secondes.
+
+**Ce qu’on a trouvé.**
+
+| Demandé | Terminé | Premier mot, p95 | Réponse complète, p95 | Objectif de 30 s |
+|---:|---:|---:|---:|---|
+| 0,5 /s | 0,47 /s | 1,6 s | 12,0 s | Tenu |
+| **1 /s** | **0,94 /s** | **2,2 s** | **16,6 s** | **Tenu** |
+| 1,5 /s | 1,30 /s | 3,4 s | 44,3 s | Manqué |
+| 2 /s | 1,47 /s | 4,2 s | 94,5 s | Manqué |
+| 3 /s | 1,54 /s | 39,2 s | 151,0 s | Manqué |
+
+![Montée en charge. Le nombre de réponses par seconde plafonne vers 1,5. Le p95 du premier mot reste sous 5 secondes jusqu’à 2 requêtes par seconde. Le p95 de la réponse complète dépasse 30 secondes dès 1,5 requête par seconde.](img/05-balayage.png)
+
+*Figure 5.2 · Le débit plafonne, puis les délais explosent.*
+
+**Lisez cette figure de gauche à droite.**
+
+1. **Le débit terminé plafonne vers 1,5.** Doubler la demande de 1,5 à 3 ne produit que 0,24 réponse de plus par seconde. La carte ne peut pas aller plus vite.
+2. **Le premier mot reste bon longtemps.** À 2 questions par seconde, il est encore sous les 5 secondes. Si vous ne surveillez que lui, vous ne voyez rien venir.
+3. **La fin de la réponse se dégrade la première.** Dès 1,5 question par seconde, l’objectif de 30 secondes est perdu.
+
+### Deux capacités différentes
+
+| Nom | Définition | Pour ce service |
+|---|---|---:|
+| **Capacité maximale** | Ce que la carte produit quand on la pousse à fond | 1,5 réponse/s |
+| **Capacité utile** | Ce qu’elle produit en respectant les objectifs | environ 1 réponse/s |
+
+On s’engage toujours sur la **capacité utile**. Et on reste prudent : au module 1, partie B, l’un des trois essais répétés à 1 question par seconde atteignait déjà 33 secondes. Une question par seconde est donc un maximum, et non une valeur confortable.
+
+#### Équation 5.2 · Le taux de charge
+
+**À quoi elle sert.** Savoir à quelle distance de la limite on se trouve.
+
+```math
+\rho = \frac{\lambda}{\mu}
+```
+
+| Symbole | Signification | Ici |
+|---|---|---|
+| ρ (rho) | Taux de charge | à calculer |
+| λ | Débit demandé | 1 /s |
+| μ (mu) | Capacité maximale | 1,54 /s |
+
+**Avec les chiffres du lab.** 1 ÷ 1,54 = **65 %**. À 1,5 par seconde, on atteint 97 %. À 2 par seconde, 130 % : la file ne peut que grandir.
+
+**Ce qu’on y gagne.** « 65 % de charge » se compare d’un modèle à l’autre et d’une carte à l’autre. « Une question par seconde » ne dit rien tant qu’on ignore la capacité.
+
+#### Équation 5.3 · Pourquoi garder de la marge
+
+**À quoi elle sert.** Comprendre pourquoi les délais explosent **avant** 100 %.
+
+```math
+\text{durée multipliée par} \approx \frac{1}{1 - \rho}
+```
+
+| Taux de charge | Durée multipliée par |
+|---:|---:|
+| 50 % | 2 |
+| 70 % | 3,3 |
+| 80 % | 5 |
+| 90 % | 10 |
+| 95 % | 20 |
+
+**Comment lire ce tableau.** ρ est le taux de charge de l’équation 5.2, écrit comme une part. Passer de 50 à 80 % de charge multiplie la durée par 2,5. Passer de 90 à 95 % la double. C’est un modèle théorique simple. vLLM s’en écarte, mais la forme de la courbe est la même. Entre 0,5 et 1 question par seconde, ce modèle prévoit une durée multipliée par 1,9. Le lab mesure 2,2 sur la médiane.
+
+**Ce qu’on y gagne.** Une règle pratique : on vise 60 à 70 % de charge. Le reste n’est pas du gaspillage. C’est ce qui absorbe les vagues.
+
+#### Équation 5.4 · Le retard qui s’accumule
+
+**À quoi elle sert.** Prévoir ce qui se passe quand la demande dépasse la capacité.
+
+```math
+\text{retard} = (\lambda - \mu) \times \text{durée du pic}
+```
+
+λ est le débit demandé pendant le pic et μ la capacité maximale, comme dans l’équation 5.2.
+
+**Avec les chiffres du lab.** À 2 questions par seconde pendant 90 secondes : (2 − 1,54) × 90 ≈ 41 requêtes en retard à la fin des envois. Il faut encore 41 ÷ 1,54 ≈ 27 secondes pour les écouler. Le lab a mesuré 32 secondes.
+
+**Ce qu’on y gagne.** Pendant un incident, vous annoncez une heure de retour à la normale calculée, et non devinée.
+
+> **En production.** Un pic de cinq minutes peut dégrader le service pendant beaucoup plus longtemps. Le retard accumulé doit être rattrapé alors que de nouvelles questions arrivent. Quand la capacité est dépassée, refuser poliment quelques requêtes protège toutes les autres.
+
+## 7. Étape 5 · Combien de cartes faut-il ?
+
+#### Équation 5.5 · Le nombre de copies
+
+**À quoi elle sert.** Dimensionner un service à partir d’une mesure, au lieu de deviner.
+
+```math
+\text{copies} = \left\lceil \frac{\text{débit au moment du pic}}{\text{capacité utile d'une copie}} \right\rceil + \text{copies de secours}
+```
+
+Les crochets signifient « arrondir à l’entier supérieur ».
+
+**Exemple.** Votre chat reçoit 3 questions par seconde à l’heure de pointe. Une copie tient 1 question par seconde. Il faut 3 ÷ 1 = 3 copies. On en ajoute une pour survivre à la perte d’une machine : **4 cartes T4**. Au tarif retenu par le lab, 0,526 dollar par heure et par machine, cela représente 2,10 dollars par heure.
+
+**Ce qu’on y gagne.** Un nombre de cartes que vous pouvez défendre devant la direction, avec son prix et ses hypothèses.
+
+**Les limites du calcul.** La capacité utile vaut pour ce modèle, cette carte et ce type de questions. Avec des documents longs, il faut la mesurer à nouveau.
+
+#### Équation 5.6 · La durée d’un lot
+
+**À quoi elle sert.** Répondre à « ce sera prêt à quelle heure ? »
+
+```math
+\text{durée} = \frac{\text{nombre de requêtes}}{\text{débit terminé}}
+```
+
+**Avec les chiffres du lab.** On demandait 2 100 résultats en cinq minutes. Le service en termine 3,63 par seconde. 2 100 ÷ 3,63 ≈ 579 secondes, soit **9 min 39 s**.
+
+**Ce qu’on y gagne.** On vérifie une promesse avant de la faire. Ici, une seule division montre que cinq minutes étaient impossibles à tenir avec une carte.
+
+**Le piège de cet essai.** Chaque requête, prise séparément, respectait sa limite de 300 secondes. L’indicateur par requête affichait 100 %. Le travail complet arrivait pourtant avec presque cinq minutes de retard. Un indicateur juste peut répondre à la mauvaise question.
+
+## 8. Niveau expert · Quand la mémoire est la vraie limite
+
+Pour chaque conversation en cours, le modèle garde en mémoire ce qu’il a lu et écrit. C’est le **cache KV**. Quand il est plein, le moteur ne peut plus accepter personne, même si le GPU a du temps libre.
+
+#### Équation 5.7 · La place d’un token dans le cache
+
+**À quoi elle sert.** Savoir combien de conversations tiennent en même temps sur une carte.
+
+```math
+\text{octets par token} = 2 \times \text{couches} \times \text{têtes KV} \times \text{taille d'une tête} \times \text{octets par nombre}
+```
+
+| Terme | Ce que c’est | Qwen 2.5 7B |
+|---|---|---:|
+| 2 | Pour chaque token, le modèle garde deux séries de nombres : une clé (K) et une valeur (V). C’est l’origine du nom « KV ». | 2 |
+| Couches | Étages de calcul que le texte traverse l’un après l’autre | 28 |
+| Têtes KV | Groupes qui lisent le texte en parallèle, chacun avec sa propre mémoire | 4 |
+| Taille d’une tête | Quantité de nombres gardés par groupe, pour chaque token | 128 |
+| Octets par nombre | Place d’un nombre en mémoire, sur 16 bits | 2 |
+
+**Avec les chiffres du lab.** 2 × 28 × 4 × 128 × 2 = 57 344 octets, soit **56 Kio par token**.
+
+vLLM annonce au démarrage une place de 130 512 tokens. On vérifie : 130 512 × 57 344 octets ≈ **6,97 Gio**, exactement la taille du cache relevée dans le journal.
+
+**Combien de requêtes cela fait-il ?** Dans l’essai de lot du 7B, une requête réussie occupe en moyenne 748 tokens, question et réponse comprises. 130 512 ÷ 748 ≈ 174 places.
+
+**Ce qu’on y gagne.** Vous connaissez la limite de mémoire avant de lancer un essai. Voyons si le lab la confirme.
+
+| Lot sur le modèle 7B | Mesure |
+|---|---:|
+| Occupation maximale du cache | 99,9 % |
+| Requêtes en cours, en moyenne | 153 |
+| Requêtes en attente, en moyenne | 93 |
+| Requêtes abandonnées par le client | 238 sur 431 |
+
+**Comment lire ce tableau.** Le cache était plein, avec un nombre de requêtes proche des 174 places calculées. Les suivantes attendaient dehors, et plus de la moitié ont dépassé le délai du client. Ces chiffres désignent la mémoire comme première piste. Pour le prouver, il faudrait refaire l’essai avec moins de requêtes simultanées.
+
+**Et dans le chat ?** Dans les relevés du chat 7B, le cache ne dépasse jamais 3,5 %. La mémoire est presque vide : la première limite rencontrée sera le calcul. **Deux usages, deux limites, sur la même carte.**
+
+## 9. En production
+
+### Les quatre signaux à surveiller
+
+Google recommande de suivre quatre signaux pour tout service. Voici leur traduction pour l’inférence.
+
+| Signal | Question | Mesure du lab |
+|---|---|---|
+| **Latence** | Combien de temps attend-on ? | `vllm:time_to_first_token_seconds`, `vllm:e2e_request_latency_seconds` |
+| **Trafic** | Combien de demandes arrivent ? | `litellm_proxy_total_requests_metric_total` |
+| **Erreurs** | Combien échouent ? | `litellm_proxy_failed_requests_metric_total` |
+| **Saturation** | Est-ce que ça déborde ? | `vllm:num_requests_waiting`, `vllm:kv_cache_usage_perc` |
+
+L’utilisation du GPU n’y figure pas. Ce n’est pas un oubli.
+
+### Du symptôme à l’action
+
+| Ce que je vois | Cause probable | Ce que je fais |
+|---|---|---|
+| GPU à 100 %, file vide, délais bons | La carte est bien employée | Rien |
+| File qui monte, cache loin d’être plein | Le calcul ne suit plus | Limiter les entrées, puis ajouter une copie |
+| File qui monte, cache proche de 100 % | La mémoire est pleine | Réduire le nombre de requêtes simultanées ou leur longueur |
+| File vide, premier mot lent | Questions très longues, ou problème avant le moteur | Regarder la longueur des questions, puis la passerelle |
+| File vide, texte qui défile lentement | Trop de requêtes dans le groupe | Baisser le nombre maximal de requêtes simultanées |
+| GPU peu utilisé, délais mauvais | Le problème est ailleurs | Vérifier le processeur, le réseau et le client |
+
+### Une astuce d’expert
+
+Prometheus peut appliquer la loi de Little à votre place. Cette requête donne le nombre moyen de requêtes présentes dans le moteur.
+
+```promql
+sum(rate(vllm:e2e_request_latency_seconds_sum[5m]))
+```
+
+La somme des durées accumulées par seconde vaut exactement λ × W. Comparez-la à `sum(vllm:num_requests_running + vllm:num_requests_waiting)`. Si les deux courbes s’éloignent durablement, une mesure est fausse ou le service change de régime.
+
+## 10. S’entraîner
+
+### Exercice 1 · Quelle carte faut-il doubler ?
+
+| | Carte X | Carte Y |
+|---|---:|---:|
+| Utilisation | 98 % | 71 % |
+| Requêtes en attente | 0 | 45 |
+| Premier mot, p95 | 0,8 s | 22 s |
+| Cache KV | 20 % | 99 % |
 
 <details>
-<summary>Pourquoi le débit utile du lot vaut-il 3,707 req/s alors que le palier donne 3,63 ?</summary>
+<summary>Corrigé de l’exercice 1</summary>
 
-Le [calcul du débit utile](../../tests/goodput.py), ou *goodput*, sélectionne les envois par l’heure de départ `start`. Dans le [CSV du lot](../../results/2026-11-17-small-fp16-batch-class/requests.csv), le plus grand `start` vaut environ 20 842,534 s. En remontant de 300 s, vous arrivez à 20 542,534 s. Le fichier contient 1 112 départs dans cette période, tous conformes. **1 112 ÷ 300 ≈ 3,707 req/s**.
-
-Pour le palier, on compte les 2 100 succès sur les 578,63 s nécessaires jusqu’à la dernière réponse. Le choix du groupe et de la durée explique pourquoi on peut obtenir deux chiffres différents pour le même essai. Voir [les quatre débits d’un même lot](../sre/SLO.md#quatre-débits-pour-un-même-lot).
+La carte **Y**. Elle a une file, des délais très mauvais et une mémoire pleine. La carte X travaille beaucoup et sert bien ses utilisateurs. Avant d’acheter, on vérifie pour Y si les requêtes sont anormalement longues ou trop nombreuses en même temps.
 
 </details>
 
-## 5. Passer du constat à une hypothèse
+### Exercice 2 · Utiliser la loi de Little
 
-Vous avez établi le retard et repéré deux endroits où chercher son origine.
-
-- **Côté envoi**, le banc n’a pas tenu sa cadence. Le champ `load_summary.schedule_delay.median` indique environ **79,6 s** de retard médian par rapport à l’horaire prévu. Ce retard se produit avant le départ de la requête.
-- **Côté serveur**, de nombreuses requêtes restent en attente. L’hypothèse d’une limite de traitement du moteur mérite un essai à débit réduit. L’unique moyenne de la file ne permet pas de localiser cette limite dans la carte.
-
-N’additionnez pas le retard médian d’envoi et l’attente médiane du premier token pour prédire un délai individuel. Ils concernent des étapes et des groupes de requêtes différents.
+Un service reçoit 2 requêtes par seconde. Elles durent en moyenne 12 secondes. Combien de requêtes sont présentes en même temps ? Le moteur en compte 9 en cours et 0 en attente. Que cherchez-vous ?
 
 <details>
-<summary>Approfondissement · Comment chercher une limite du GPU ou du processeur ?</summary>
+<summary>Corrigé de l’exercice 2</summary>
 
-Commencez par vérifier la collecte. **DCGM**, l’outil NVIDIA de suivi des cartes, publie ses mesures par un exporteur. Le [GPU Operator](../../gitops/platform/gpu-operator/values.yaml) configure les champs publiés. Le premier cluster du lab a peut-être conservé une ancienne liste, [hypothèse devenue invérifiable](../sre/SEANCES.md) après sa destruction. Une courbe vide mérite un contrôle de la collecte avant toute conclusion sur l’activité. Les chiffres ci-dessous viennent des relevés serveur du [chat](../../results/2026-11-17-small-fp16-interactive-class/server_window.json) et du [lot](../../results/2026-11-17-small-fp16-batch-class/server_window.json).
-
-| Signal | Chat | Lot | Question à approfondir |
-|---|---:|---:|---|
-| `sm_active` | 0,88 | 0,81 | Les unités de calcul, appelées SM, ont-elles du travail en cours ? |
-| `dram` | 0,70 | 0,21 | Quelle fraction des cycles de la mémoire sert à transférer des données ? |
-| `tensor` | 0,086 | 0,141 | Les unités spécialisées en multiplications de matrices sont-elles actives ? |
-| `vllm_cpu_cores` | 0,364 | 0,356 | Combien de cœurs du processeur de la machine vLLM utilise-t-il en moyenne ? |
-
-L’activité mémoire est plus forte dans le chat. Pour vérifier si la lecture des données freine la génération, comparez le temps par token à plusieurs débits en gardant la longueur des textes comparable. Le [chapitre sur les compteurs](../gpu/01-signaux-du-gpu.md) détaille les limites de ces indicateurs.
-
-Sur les huit essais de classe, la consommation moyenne de vLLM varie entre [0,16 cœur pour le 7B avec des documents](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/server_window.json) et 0,36 cœur pour le chat 1,5B, sur les quatre du nœud. Un manque durable de processeur côté vLLM semble donc peu probable. Vérifiez aussi les pointes et les ressources du banc. Le [script de lecture du serveur](../../tests/run_window.py) calcule des moyennes qui peuvent masquer un épisode bref.
+L = 2 × 12 = **24 requêtes**. Le moteur n’en voit que 9. Quinze requêtes se trouvent ailleurs : probablement en attente dans la passerelle, avant d’atteindre le moteur. Le tableau de bord du moteur paraît parfait alors que les utilisateurs patientent. On va regarder les connexions et les files de la passerelle.
 
 </details>
 
+### Exercice 3 · Tenir une échéance
+
+On vous demande 2 100 résultats en cinq minutes. Une carte termine 3,63 résultats par seconde. Combien de cartes proposez-vous ?
+
 <details>
-<summary>Approfondissement · Les longs textes ralentissent-ils les autres utilisateurs ?</summary>
+<summary>Corrigé de l’exercice 3</summary>
 
-Le temps par token après le premier, ou **TPOT**, décrit le rythme auquel le texte continue d’apparaître. Sur le 1,5B, sa médiane passe de [19,7 ms en chat](../../results/2026-11-17-small-fp16-interactive-class/goodput.json) à [203 ms avec de longs textes](../../results/2026-11-17-small-fp16-long-prompt-class/goodput.json). Le deuxième profil simule des questions sur documents, appelées RAG. Ces essais ont eu lieu séparément à 2 et 0,5 req/s.
-
-Le rapport **203 ÷ 19,7 ≈ 10** compare deux usages. Pour mesurer une gêne entre utilisateurs, il faudrait rejouer le même chat seul, puis avec des requêtes RAG en parallèle. Comparez alors le TPOT et le TTFT du **chat uniquement**, en répétant chaque cas.
-
-Le [test de lecture et de génération du 7B](../gpu/07-resultats-seance.md#4-decode-pur-contre-prefill-pur) illustre aussi la différence entre le traitement initial du texte (*prefill*) et la production de la réponse (*décodage*). Le trajet et la cadence des requêtes changent entre ces deux essais.
+Il faut 2 100 ÷ 300 = 7 résultats par seconde. 7 ÷ 3,63 = 1,93, donc **2 cartes au minimum**. Avec 2 cartes, la durée prévue est de 2 100 ÷ 7,26 ≈ 289 secondes. Il ne reste que 11 secondes de marge, sans compter le démarrage. On propose 3 cartes, ou une échéance de six minutes avec 2 cartes, puis on vérifie par un essai.
 
 </details>
 
-## 6. Exercice 3 · À vous de décider, en autonomie
+### Exercice 4 · Prévoir un débordement
 
-L’équipe propose deux solutions. La première consiste à ajouter un GPU parce que le chat atteint 100 %. La seconde consiste à garder le lot à 7 req/s parce que le client affiche 100 % de réponses conformes. Vous pouvez aussi proposer une troisième voie.
-
-1. Choisissez ce que vous recommandez pour le chat et pour le lot. Appuyez-vous sur au moins un délai et une mesure du serveur pour chacun.
-2. Donnez une hypothèse pour le retard du lot et un essai permettant de la vérifier. Quel résultat vous ferait changer d’avis ?
-3. **Pour aller plus loin**, ouvrez le [lot du modèle 7B](../../results/2026-11-17-baseline-7b-batch-class/server_window.json). Avec `waiting` et `kv_usage`, quelle vérification remonte dans vos priorités ?
+Votre service tient 1,5 réponse par seconde. Un événement amène 2,5 questions par seconde pendant 4 minutes. Combien de requêtes sont en retard à la fin ? Ensuite, le trafic retombe à 0,5 par seconde. En combien de temps le service rattrape-t-il son retard ?
 
 <details>
-<summary>Corrigé · Justifier une décision et préciser ce qui la ferait évoluer</summary>
+<summary>Corrigé de l’exercice 4</summary>
 
-**Chat.** Sur cet essai, le premier token arrive en 0,121 s en médiane et les 600 réponses respectent les délais. La file moyenne est nulle malgré 100 % d’activité. Je conserverais la configuration au débit testé. Avant une hausse de trafic, je mesurerais à quel palier la file et les délais augmentent.
-
-**Lot.** Je ne promettrais pas 2 100 résultats en cinq minutes. Le palier dure 578,63 s, avec environ 89 requêtes en attente sur la fenêtre serveur. À 83 % d’activité, la file est déjà importante. La conformité individuelle des 1 112 envois retenus ne garantit aucune heure de livraison pour le groupe entier.
-
-**Essai proposé.** Si le moteur ne suit plus le rythme, réduire le débit demandé devrait faire baisser la file et les délais. Je garderais le même modèle, les mêmes longueurs de texte et le même chemin. À chaque palier, je comparerais la cadence demandée, les envois réels, la file et les réponses terminées. Si les envois restent très en retard alors que la file est vide, j’examinerais d’abord le banc et le trajet des requêtes. La baisse de charge sert ici à comprendre le retard. Pour valider la livraison, il faudra ensuite chronométrer de nouveau les 2 100 résultats.
-
-**Variante 7B.** La file atteint 92,8 requêtes en moyenne avec un maximum de 99,9 % du cache, contre 51,75 % sur le 1,5B. Vérifiez si le cache reste plein et si vLLM doit interrompre des requêtes pour libérer de l’espace. Le [résultat du client](../../results/2026-11-17-baseline-7b-batch-class/goodput.json) donne 238 échecs sur 431 envois. Il faut relier les erreurs à la chronologie du cache avant de lui attribuer ces échecs.
+Retard : (2,5 − 1,5) × 240 = **240 requêtes**. Ensuite, la carte termine 1,5 requête par seconde et en reçoit 0,5 : elle rattrape 1 requête par seconde. Il faut 240 ÷ 1 = 240 secondes, soit **4 minutes de plus**. Un pic de 4 minutes a dégradé le service pendant 8 minutes.
 
 </details>
 
-## Dans votre carnet
+## 11. À retenir
 
-Complétez la fiche du [module 5](CARNET.md#module-5). Pour le chat et le lot 1,5B, indiquez **l’activité GPU, la file moyenne et un délai client**. Ajoutez votre réponse sur les cinq minutes, une hypothèse et la prochaine mesure à relever. Votre collègue doit pouvoir retrouver le calcul à partir du fichier que vous citez.
+- L’utilisation du GPU dit que la carte travaille. Elle ne dit pas qu’elle est pleine.
+- La file d’attente et les délais disent la vérité.
+- Plus on traite de requêtes ensemble, plus on produit de texte, et plus chacune avance lentement.
+- **L = λ × W** : la loi de Little vérifie vos mesures et révèle les files cachées.
+- On s’engage sur la capacité utile, celle qui respecte les objectifs.
+- On garde 30 à 40 % de marge pour absorber les vagues.
+- La limite peut être le calcul ou la mémoire. Ce n’est pas la même solution.
 
-<details>
-<summary>Vérifier votre note avant de la transmettre</summary>
+## 12. Où vérifier les chiffres
 
-- Avez-vous indiqué que la file est une moyenne sur 270 s et que le délai client concerne les envois des 300 dernières secondes ?
-- Avez-vous utilisé la durée du palier complet pour juger les cinq minutes ?
-- Pourrait-on obtenir un résultat qui contredise votre hypothèse au prochain essai ? Si oui, écrivez lequel.
+- Chat et lot, côté serveur : [chat](../../results/2026-11-17-small-fp16-interactive-class/server_window.json), [lot](../../results/2026-11-17-small-fp16-batch-class/server_window.json).
+- Montée en charge : [dossier de l’essai](../../results/2026-11-17-baseline-7b-sweep/), un rapport par palier.
+- Loi de Little : λ et W calculés sur les fichiers `requests.csv`, comparés à `running` et `waiting` des fichiers `server_window.json` des quatre essais.
+- Lot du 7B : [serveur](../../results/2026-11-17-baseline-7b-batch-class/server_window.json) et [client](../../results/2026-11-17-baseline-7b-batch-class/goodput.json).
+- Taille du cache : [mesures de référence, section 4](../BASELINE.md).
+- Définition de l’utilisation : [documentation NVIDIA NVML](https://docs.nvidia.com/deploy/nvml-api/structnvmlUtilization__t.html).
+- Les quatre signaux : Google, [SRE Book, Monitoring Distributed Systems](https://sre.google/sre-book/monitoring-distributed-systems/).
 
-</details>
-
-[Réviser ce module dans l’atelier](atelier.html#module-5) · [Suivant · Combien de temps avant de pouvoir servir une requête ?](06-demarrage-a-froid.md)
+[Réviser dans l’atelier interactif](atelier.html#module-5) · [Suite : module 6](06-demarrage-a-froid.md)

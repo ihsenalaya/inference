@@ -36,7 +36,7 @@ Une requête a donc **deux phases** qui n'ont pas le même coût :
 Latence de bout en bout ≈ TTFT + (nombre de tokens générés - 1) x TPOT **(calcul)**.
 Le profil `steady` à 1 req/s via LiteLLM sur le 7B AWQ vise 128 tokens de sortie en moyenne. Le TPOT médian observé est de 0,049 s et le TTFT médian de 0,63 s.
 Le calcul donne 0,63 + 127 × 0,049 ≈ 6,9 s, contre une latence médiane mesurée de **7,55 s**. La formule décrit une requête. Combiner une longueur moyenne et deux médianes donne un ordre de grandeur, car ces valeurs peuvent provenir de requêtes différentes.
-Remarque : ce TPOT (0,049 s) vient d'un run de 3 minutes sans échauffement ; avec 60 s d'échauffement et 5 minutes, le TPOT p50 du 7B a été de 0,070 s ([module 1](../formation/01-mesurer-sans-se-tromper.md)). Les deux sont des mesures réelles : on ne compare que des runs faits avec le même protocole.
+Remarque : ce TPOT (0,049 s) vient d'un run de 3 minutes sans échauffement ; avec 60 s d'échauffement et 5 minutes, le TPOT p50 du 7B a été de 0,070 s ([module 1](../formation/01-approfondir-mesures.md)). Les deux sont des mesures réelles : on ne compare que des runs faits avec le même protocole.
 
 ## 2. Le cache KV : la mémoire qui limite la concurrence
 

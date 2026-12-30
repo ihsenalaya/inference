@@ -1,104 +1,122 @@
-# Formation · Exploiter un service d’inférence quand on débute
+# Formation · Devenir SRE sur l’inférence et les clusters GPU
 
-« Le chat répond lentement. Le GPU affiche 100 %. Est-ce qu’il nous faut une deuxième carte ? »
+> « Le chat est lent. » Que faites-vous ?
 
-À la fin de ce parcours, vous saurez demander **ce qui est lent, pour qui, pendant combien de temps** et quelles mesures justifient une intervention. Vous travaillerez sur les résultats du lab, puis vous rédigerez une note de cinq lignes pour la personne qui prend votre relève.
+Cette formation vous apprend à répondre avec méthode. Vous partez de zéro en SRE. À la fin, vous savez mesurer un service d’inférence, fixer un objectif, déclencher une alerte utile, trouver la limite d’un GPU et décider pendant une astreinte.
 
-Le **SRE** (*Site Reliability Engineering*) est la pratique qui consiste à mesurer la fiabilité d’un service et à agir quand elle se dégrade. Ici, le service utilise un modèle de langage déjà entraîné pour générer des réponses. C’est **l’inférence**.
+**Tout se fait hors ligne.** Les chiffres viennent de vrais essais, réalisés en novembre et décembre 2026 sur un cluster Azure avec des cartes NVIDIA T4. Vous n’avez aucune machine à démarrer. Une calculatrice suffit.
 
-## Commencez par un incident de notre AKS
+## Le métier de SRE en une image
 
-Le 23 décembre, l’une de nos tâches finit en **56 secondes**. Son programme n’a pourtant tourné que **7 secondes**. Où sont passées les 49 secondes restantes ? Ouvrez [le cas KAI](../../nvidia-devops-labs/cas-aks.html#kai) et suivez la tâche B avant, pendant et après son placement.
+![Chaîne du SRE en six étapes : mesurer, choisir l’indicateur, fixer l’objectif, alerter, diagnostiquer, agir. Elle part de l’utilisateur et revient vers lui.](img/00-chaine-sre.png)
 
-```mermaid
-flowchart LR
-   Q["Tâche B créée"] -->|"49 s · aucun nœud"| D["T4 attribuée, le conteneur démarre"]
-   D -->|"7 s · programme en cours"| F["Tâche terminée"]
-```
+Le **SRE** (*Site Reliability Engineering*) relie en permanence deux mondes : ce que vit une personne devant son écran, et ce que montrent les machines. Chaque module couvre un maillon de cette chaîne.
 
-Le délai est surtout dû à l’attente d’une place. Une T4 était réservée à Qwen. L’autre exécutait déjà le calcul A et la file de calcul n’avait droit qu’à un GPU. Même un programme instantané aurait laissé B attendre 49 secondes dans ces conditions. C’est pourquoi on commence par situer l’attente avant de choisir une solution. [Retrouver les heures et la règle de placement](tp-kai-2t4.md).
+## Le parcours
 
-### Choisissez la question qui vous intéresse
+| Module | La question posée | Ce que vous saurez faire | Durée |
+|---|---|---|---:|
+| [0 · Comprendre le service et le métier](00-premiers-pas.md) | Quatre secondes d’attente, est-ce grave ? | Suivre une question jusqu’au GPU et calculer ses trois délais | 45 min |
+| [1A · Résumer 300 attentes en un chiffre](01-mesurer-sans-se-tromper.md) | Quel chiffre donner à l’équipe ? | Choisir entre moyenne, médiane et p95 | 50 min |
+| [1B · Savoir si un résultat est solide](01-approfondir-mesures.md) | Mon réglage a-t-il vraiment aidé ? | Mesurer le bruit et comparer deux réglages | 60 min |
+| [2A · Choisir le bon indicateur](02-classes-de-charge-et-sli.md) | Zéro erreur, et pourtant des plaintes ? | Construire un indicateur qui suit l’utilisateur | 45 min |
+| [2B · Où mesurer](02-approfondir-les-indicateurs.md) | Deux outils, deux chiffres : lequel croire ? | Lire un histogramme Prometheus | 45 min |
+| [3 · Objectif et budget d’erreur](03-slo-et-budget-derreur.md) | 55 sur 60, est-ce suffisant ? | S’engager sur un chiffre et décider avec lui | 50 min |
+| [4 · Alerter au bon moment](04-burn-rate-et-alertes.md) | Pourquoi l’alerte est-elle muette ? | Régler et vérifier une alerte | 60 min |
+| [5 · Lire un GPU et trouver sa limite](05-lire-un-gpu.md) | GPU à 100 % : faut-il en acheter un autre ? | Trouver une limite et dimensionner | 70 min |
+| [6 · Être prêt avant le pic](06-demarrage-a-froid.md) | Peut-on ajouter une copie au dernier moment ? | Mesurer un démarrage et l’anticiper | 45 min |
+| [7 · Santé et rendement du GPU](07-sante-et-efficacite-du-gpu.md) | Carte en panne ? Réglage rentable ? | Lire un diagnostic et calculer un coût | 50 min |
+| [8 · Prendre l’astreinte](08-mise-en-situation.md) | Que fait-on maintenant ? | Mener une enquête de bout en bout | 60 min |
+| [Atelier A · Router entre deux GPU](tp-llmd-2t4.md) | Le routeur aide-t-il tout le monde ? | Comparer deux trajets | 30 min |
+| [Atelier B · Partager les GPU](tp-kai-2t4.md) | Pourquoi mon calcul attend-il ? | Séparer attente et calcul | 30 min |
 
-| Si vous vous demandez… | Ouvrez cette explication |
+**Un bon rythme.** Un module par jour, dans l’ordre. Chaque module utilise les précédents. Les durées sont indicatives et comprennent les exercices.
+
+**À garder ouvert à côté de vous.** Le [formulaire](FORMULAIRE.md) réunit toutes les équations et tous les mots. La [fiche de lecture des fichiers](01-lire-les-fichiers.md) montre où vérifier un chiffre. Le [carnet de progression](CARNET.md) vous aide à suivre ce que vous savez faire.
+
+## Comment chaque module est construit
+
+Tous les modules suivent le même plan. Vous savez toujours où vous êtes.
+
+| Partie | Ce que vous y trouvez |
 |---|---|
-| Comment une question devient-elle du texte ? | [Suivre une réponse du chat](00-premiers-pas.md) |
-| Deux machines sont prêtes. Pourquoi le chat attend-il encore ? | [Lire le démarrage des T4 sur AKS](aks-t4/README.md) |
-| Comment trois calculs peuvent-ils passer inaperçus à 0 % ? | [Observer CUDA sur une T4](../../nvidia-devops-labs/labs/S01/README.md) |
-| Deux cartes servent-elles deux clients ou un seul calcul ? | [Comparer réplicas et calcul collectif](aks-t4/01-architecture.md) |
-| Pourquoi la réponse habituelle arrive-t-elle plus vite alors que certaines personnes attendent davantage ? | [Lire les deux séries de 240 requêtes](tp-llmd-2t4.md) |
-| Comment expliquer une panne et défendre une décision en entretien ? | [Parcours NVIDIA en douze chapitres](../../nvidia-devops-labs/README.md) |
+| **La question** | Un problème réel de production, en une phrase |
+| **La fiche** | Le niveau, la durée, ce que vous saurez faire et ce que vous y gagnez |
+| **Pourquoi ce module existe** | Ce qui arrive quand on ne maîtrise pas le sujet |
+| **Les mots** | Chaque terme expliqué simplement, avec un exemple, avant d’être utilisé |
+| **Les étapes** | Une idée à la fois, avec un schéma, une équation et les données du lab |
+| **En production** | Ce qu’un SRE met en place concrètement |
+| **S’entraîner** | Des exercices de difficulté croissante, avec corrigés |
+| **À retenir** | L’essentiel en quelques lignes |
+| **Où vérifier les chiffres** | Les fichiers bruts du dépôt |
 
-Les [cinq cas illustrés](../../nvidia-devops-labs/cas-aks.html) se consultent en ouvrant le fichier local dans un navigateur. Les séances guidées ci-dessous expliquent ensuite les indicateurs du chat. Aucune connexion Azure n’est nécessaire.
+Trois encadrés reviennent partout.
 
-## Pour apprendre les bases du SRE dans l’ordre
+> **Côté utilisateur.** Ce que vit la personne devant son écran.
 
-1. Ouvrez [le module 0 · Du clic au dernier mot](00-premiers-pas.md) et le [carnet de pratique](CARNET.md) côte à côte.
-2. Lisez une ligne réelle du fichier des requêtes. Calculez le temps avant le premier morceau de texte, puis la durée totale.
-3. Écrivez votre réponse dans vos notes avant de déplier le corrigé. Si vous savez expliquer pourquoi les deux temps diffèrent, passez au module 1.
+> **En production.** Ce que fait le SRE sur un vrai service.
 
-**Tout le parcours se fait hors ligne.** Il suffit des fichiers du dépôt, d’une calculatrice et de quoi prendre des notes. Aucune connaissance préalable de Kubernetes, de Python ou des GPU n’est nécessaire. Les manipulations avec du code et les vérifications sur un lab déjà actif sont facultatives et signalées.
+> **Piège.** L’erreur que presque tout le monde fait une fois.
 
-## Explorer les résultats à votre rythme
+## Comment lire une équation
 
-Ouvrez [`resultats.html`](resultats.html) depuis le dossier local de la formation. Le lecteur compare les 42 essais publiés, palier par palier. Pour commencer, choisissez [la saturation du 7B](resultats.html#paliers), puis passez de 3 à 4 requêtes par seconde. Le délai affiché diminue. Combien de réponses reste-t-il pour le mesurer ?
+Aucune équation n’arrive sans explication. Chacune suit le même chemin.
 
-Le [guide des résultats](../../results/README.md) donne le corrigé et montre où vérifier chaque chiffre. Pour comprendre pourquoi les délais changent pendant un même essai, ouvrez [la conversation du 7B](resultats.html#conversation) et comparez les trois périodes.
+1. **À quoi elle sert.** La question à laquelle elle répond.
+2. **La formule.** Chaque symbole est expliqué, avec son unité. Quand la formule est écrite avec des mots, elle se lit directement.
+3. **Avec les chiffres du lab.** Le calcul complet, que vous pouvez refaire. Si le lab n’a pas la donnée, un exemple inventé la remplace, et c’est écrit.
+4. **Comment lire le résultat.** Ce que le chiffre veut dire, et ce qu’il ne veut pas dire.
+5. **Ce qu’on y gagne.** La décision qu’il permet de prendre en production.
 
-## Quatre séances à votre rythme
+Si une formule vous bloque, lisez d’abord les points 1 et 5. Vous comprendrez l’essentiel. Revenez au calcul ensuite.
 
-Comptez environ **3 h** avec les exercices, hors approfondissements et atelier facultatif. Vous pouvez aussi faire un module par jour. Chaque module se termine par une note à conserver dans le carnet. Pour une première lecture, laissez les rubriques « Approfondir » et les défis facultatifs fermés.
+## D’où viennent les chiffres
 
-### Séance 1 · Lire un essai de charge · 45 min
-
-| Module | Décision à prendre | Durée |
-|---|---|---:|
-| [0 · Suivre une réponse](00-premiers-pas.md) | Quels délais décrivent ce que voit la personne devant le chat ? | 15 min |
-| [1 · Pourquoi refaire trois fois le même test du chat ?](01-mesurer-sans-se-tromper.md) | De combien l’attente varie-t-elle sans changer de réglage ? | 20 min |
-| [2 · Combien de temps avant les premiers mots ?](02-classes-de-charge-et-sli.md) | Le chat a répondu aux 60 questions. Combien de fois l’écran est-il resté vide plus de 10 secondes ? | 10 min |
-
-**Un nom de fichier vous bloque au module 1 ?** [Parcourez les 11 fichiers du premier essai](01-lire-les-fichiers.md). Chaque exemple part d’une question et montre où lire la réponse.
-
-### Séance 2 · Fixer un objectif et répondre à une alerte · 40 min
-
-| Module | Décision à prendre | Durée |
-|---|---|---:|
-| [3 · Objectif de service et budget d’erreur](03-slo-et-budget-derreur.md) | Combien de retards peut-on tolérer sur 60 envois ? | 20 min |
-| [4 · Vitesse de consommation du budget](04-burn-rate-et-alertes.md) | Quand faut-il prévenir la personne d’astreinte ? | 20 min |
-
-### Séance 3 · Examiner la capacité du service · 60 min
-
-| Module | Décision à prendre | Durée |
-|---|---|---:|
-| [5 · Lire un GPU et sa file d’attente](05-lire-un-gpu.md) | Peut-on livrer 2 100 résultats en cinq minutes ? | 20 min |
-| [6 · Démarrage à froid](06-demarrage-a-froid.md) | Une copie supplémentaire sera-t-elle prête pour un pic de quatre minutes ? | 20 min |
-| [7 · Santé et efficacité du GPU](07-sante-et-efficacite-du-gpu.md) | Comment interpréter un test échoué et choisir un réglage pour le chat ? | 20 min |
-
-**Entraînement facultatif · Astreinte GPU.** Dans le [simulateur hors ligne](../gpu/astreinte.html), prenez quatre décisions par incident. Commencez par le cas du GPU actif à 100 %. Pour chaque situation, rédigez une [relève dans le carnet](CARNET.md#astreinte-gpu) et comparez-la au [guide d’intervention](../gpu/ASTREINTE.md).
-
-**TP facultatif · 20 min** — [Deux T4, 480 requêtes et un routeur llm-d](tp-llmd-2t4.md). À partir des mesures Azure, vérifiez qui a reçu le trafic et si le chat a répondu à temps. [Comparez la médiane et le p95 dans l’atelier](atelier.html#tp-llmd).
-
-**TP facultatif · 10 min** — [Pourquoi KAI Scheduler a-t-il fait attendre le second calcul ?](tp-kai-2t4.md) Lisez les événements du cluster et [déplacez le curseur dans l’atelier](atelier.html#tp-kai) pour distinguer l’attente d’un GPU du temps d’exécution.
-
-### Séance 4 · Assurer l’astreinte · 35 min
-
-Dans [le module 8 · Le chat ralentit au fil de la conversation](08-mise-en-situation.md), partez d’un signalement, classez quatre requêtes, mesurez l’impact sur 150 envois, examinez les erreurs et proposez une action réversible. Rédigez la relève avant de lire les corrections. Huit critères vous indiquent les notions à retravailler.
-
-## Réviser en manipulant les chiffres
-
-L’[atelier interactif](atelier.html) propose **huit décisions**, une par module de 0 à 7. Comptez 10 à 15 minutes. Comparez les mesures, faites varier des hypothèses et obtenez une explication pour chaque réponse. Les deux TP sur T4 ont leur propre compteur. Ils restent facultatifs pour accéder au cas final du module 8.
-
-Depuis chaque module, le lien « Réviser ce module » ouvre directement l’exercice correspondant dans une visionneuse qui accepte les pages locales. Dans votre copie du dépôt, ouvrez **`docs/formation/atelier.html`** avec un navigateur, par exemple en double-cliquant sur le fichier dans l’Explorateur Windows. Si une interface affiche le code de la page, ouvrez le fichier local directement. L’atelier fonctionne sans connexion, ne contacte aucun service et conserve la progression uniquement le temps de l’ouverture de la page. Pour garder vos réponses, utilisez le carnet.
-
-## Comment vérifier les chiffres
-
-Les exemples distinguent les mesures du lab, les règles configurées et les situations inventées pour apprendre. Quand vous hésitez, revenez à la question que la source permet de trancher.
-
-| Ma question | Où regarder |
+| Mention | Ce qu’elle signifie |
 |---|---|
-| Qu’a-t-on vraiment envoyé et reçu ? | [Archives de résultats](../../results/) et [mode d’emploi des fichiers](../reference/README.md) |
-| Quels seuils applique le lab ? | [Objectifs par usage](../sre/SLO.md) et [configuration](../../gitops/observability/config/values.yaml) |
-| Comment sont faits les calculs ? | [Réponses conformes côté client](../../tests/goodput.py) et [mesures côté serveur](../../tests/run_window.py) |
-| Que signifie ce terme ? | [Glossaire](../sre/GLOSSAIRE.md) et [trajet d’une requête](../guide/02-architecture.md) |
+| « Chiffres du lab » | Mesuré pendant un essai réel. Le fichier est cité en fin de module. |
+| « Exemple » ou « inventé » | Créé pour expliquer une idée |
+| « Simulation » ou « calcul » | Obtenu par une formule, sans essai |
 
-Après la formation, utilisez le [dossier SRE](../sre/README.md) pour refaire un diagnostic, le [dossier GPU](../gpu/README.md) pour approfondir les compteurs et les [fiches des services](../services/00-index.md) pour retrouver le rôle d’un composant. Le [parcours général](../PARCOURS.md) situe ces lectures dans le reste du lab.
+Les essais principaux utilisent deux modèles sur la même carte.
+
+| Nom court | Modèle | Particularité |
+|---|---|---|
+| **7B** | Qwen 2.5 7B, compressé sur 4 bits | Plus grand, plus lent |
+| **1,5B** | Qwen 2.5 1,5B, sur 16 bits | Plus petit, plus rapide |
+
+### Les logiciels que vous allez croiser
+
+| Nom | Rôle dans le lab |
+|---|---|
+| **AKS** | Le cluster Kubernetes géré par Azure |
+| **vLLM** | Le moteur qui fait tourner le modèle sur le GPU |
+| **LiteLLM** | La porte d’entrée : contrôle l’accès et reconnaît l’usage |
+| **Istio et llm-d** | Choisissent la copie du modèle qui répond |
+| **KServe et Argo CD** | Installent le modèle et le reste à partir de Git |
+| **KEDA** | Ajoute ou retire des copies selon la charge |
+| **Prometheus et Grafana** | Relèvent les mesures et les affichent |
+| **Alertmanager** | Envoie les alertes |
+| **DCGM** | Surveille les cartes NVIDIA |
+| **inference-perf** | Le banc de charge, qui simule les utilisateurs |
+
+## Ce que cette formation ne couvre pas
+
+Elle s’appuie uniquement sur ce que le lab a mesuré : une ou deux cartes T4 dans le cloud. Quatre sujets d’un grand cluster GPU n’y figurent donc pas.
+
+- **Le partage matériel d’une carte (MIG).** La T4 ne le propose pas.
+- **Les modèles répartis sur plusieurs cartes**, avec les liaisons rapides NVLink et InfiniBand.
+- **L’entraînement de modèles**, dont les contraintes diffèrent de celles de l’inférence.
+- **La justesse des réponses.** Le lab a mesuré la rapidité et les échecs, pas encore la qualité du texte.
+
+La méthode, elle, reste la même sur ces sujets : mesurer ce que vit l’utilisateur, fixer un objectif, trouver la limite, agir et vérifier.
+
+## Pour aller plus loin
+
+- [Atelier interactif](atelier.html) : une décision par module, à ouvrir dans un navigateur depuis votre copie du dépôt.
+- [Lecteur de résultats](resultats.html) : les 42 essais publiés, palier par palier.
+- [Remise en service sur deux T4](aks-t4/README.md) : une matinée d’astreinte racontée étape par étape.
+- [Simulateur d’incidents GPU](../gpu/astreinte.html) et [parcours d’entretien NVIDIA](../../nvidia-devops-labs/README.md).
+- [Glossaire complet](../sre/GLOSSAIRE.md) et [objectifs de service du lab](../sre/SLO.md).
+
+[Commencer par le module 0](00-premiers-pas.md)

@@ -10,7 +10,7 @@ Pour une première séance sans GPU, lancez `make preflight`, `make interview Q=
 
 L’**inférence** consiste à faire répondre un modèle déjà entraîné. Le rôle du **SRE** (*Site Reliability Engineering*) est ici de vérifier que le service répond à temps, d’expliquer les ralentissements et de mesurer l’effet d’un changement.
 
-**[Commencer en 15 minutes](docs/formation/00-premiers-pas.md)** · [Formation complète](docs/formation/README.md) · [Parcours guidé](docs/PARCOURS.md) · [Glossaire](docs/sre/GLOSSAIRE.md)
+**[Commencer par le module 0 (45 minutes)](docs/formation/00-premiers-pas.md)** · [Formation complète](docs/formation/README.md) · [Parcours guidé](docs/PARCOURS.md) · [Glossaire](docs/sre/GLOSSAIRE.md)
 
 **Pour pratiquer hors ligne**, ouvrez [`docs/formation/atelier.html`](docs/formation/atelier.html) dans votre navigateur depuis votre copie du dépôt. Après les huit exercices, deux TP facultatifs permettent de comparer les délais avec [llm-d](docs/formation/tp-llmd-2t4.md) et de suivre seconde par seconde l’attribution d’un GPU avec [KAI Scheduler](docs/formation/tp-kai-2t4.md). Azure sert à rejouer les expériences sur de vraies machines.
 

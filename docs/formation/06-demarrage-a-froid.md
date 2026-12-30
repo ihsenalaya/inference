@@ -1,158 +1,269 @@
-# Module 6 · Combien de temps avant de pouvoir servir une requête ?
+# Module 6 · Être prêt avant le pic
 
-[Formation](README.md) · [Carnet de pratique](CARNET.md#module-6) · [Glossaire](../sre/GLOSSAIRE.md)
+[Sommaire](README.md) · [Formulaire](FORMULAIRE.md) · [Glossaire complet](../sre/GLOSSAIRE.md)
 
-**20 min · Lecture des relevés du lab, sans lancer de machine.**
+> **La question du module.** « Un pic de quatre minutes arrive. Peut-on ajouter une copie du modèle au dernier moment ? »
 
-Un pic de trafic durera quatre minutes. Votre équipe propose de démarrer une deuxième copie du modèle dès que le pic commence. Sera-t-elle prête à temps ?
-
-Pour répondre, vous allez choisir deux événements à chronométrer, reconstituer une installation et comparer votre calcul à un ajout de capacité réellement observé.
-
-## 1. Choisir le début et la fin
-
-Un **démarrage à froid** (*cold start*) est le temps de préparation nécessaire quand le service demandé n’est pas encore prêt. « Le démarrage prend douze minutes » laisse plusieurs questions ouvertes.
-
-| Ce que je veux savoir | Départ du chronomètre | Arrivée |
-|---|---|---|
-| Quand pourrai-je commencer le lab ? | Début de création de l’infrastructure par Terraform | Test de bout en bout réussi |
-| Combien de temps faut-il pour préparer une nouvelle machine GPU ? | Création du nœud GPU dans Kubernetes | Pod vLLM déclaré `Ready` |
-| Quand une copie supplémentaire sera-t-elle prête ? | Décision d’augmenter le nombre de copies | Deuxième pod `Ready` |
-| Quand l’utilisateur voit-il du texte ? | Envoi de sa requête | Premier token reçu, le [TTFT](00-premiers-pas.md) |
-
-Un **nœud** est une machine du cluster. Un **pod** est l’unité dans laquelle Kubernetes lance ici le moteur vLLM. L’état **`Ready`** indique que le pod a passé ses vérifications de préparation. Une requête de test qui traverse les passerelles apporte une preuve supplémentaire du fonctionnement du service complet.
-
-## 2. Reconstruire une installation
-
-Voici les heures UTC relevées pour l’installation B du 17 novembre 2026. **Terraform** crée l’infrastructure. **Argo CD** applique les configurations du dépôt au cluster. Des opérations se déroulent en parallèle.
-
-| Heure UTC | Événement |
+| Fiche du module | |
 |---|---|
-| 07:38:02 | Début de Terraform |
-| 07:44:56 | Création du nœud GPU |
-| 07:46:52 | Fin de Terraform, 530 s après le départ |
-| 07:55:59 | Fin de la dernière opération de synchronisation Argo CD parmi les 21 applications |
-| 07:56:57 | Pod vLLM prêt |
+| Niveau | Intermédiaire, après le module 5 |
+| Durée | Environ 45 min |
+| Vous saurez | Mesurer un démarrage, trouver l’étape qui bloque, calculer l’heure à laquelle il faut agir, chiffrer une réserve |
+| Vous y gagnez | Le renfort arrive avant les utilisateurs, et non après |
 
-**Arrêtez-vous ici.** Quel délai annonciez-vous en partant du début de Terraform ? En partant du nœud ? Pourquoi ne peut-on pas additionner les 530 s de Terraform et toute la préparation du nœud ?
+## 1. Pourquoi ce module existe
 
-<details>
-<summary>Corrigé · Deux chronomètres pour une installation</summary>
+Pour un site web classique, on ajoute un serveur en quelques secondes. Beaucoup d’équipes pensent que c’est pareil avec un GPU. Elles découvrent le contraire le jour d’un lancement.
 
-- De 07:38:02 à 07:56:57, il s’écoule **18 min 55 s**, soit 1 135 s.
-- De 07:44:56 à 07:56:57, il s’écoule **12 min 01 s**, soit 721 s.
-- Le nœud existe déjà **116 s** avant la fin de Terraform. L’addition 530 + 721 compterait ces 116 s deux fois. On peut additionner les 414 s avant la création du nœud et les 721 s suivantes.
-- Le pod est prêt **58 s après** la fin de la dernière synchronisation. La synchronisation seule ne suffit donc pas pour annoncer que le modèle est prêt.
+**Ce que le lab a observé.** Pendant un pic de quatre minutes, une deuxième copie du modèle a été demandée automatiquement. Aucune requête n’a échoué : 960 réussites sur 960. Un tableau de bord qui compte seulement les erreurs affiche donc 100 %.
 
-</details>
+> **Côté utilisateur.** Pendant ce même pic, le p95 de l’attente du premier mot a atteint **59 secondes**. Celui de la réponse complète a atteint **3 minutes et 16 secondes**. La deuxième copie est devenue prête une fois le pic terminé.
 
-**Limite du relevé.** La commande d’installation s’est interrompue pendant l’attente, car le lien vers `kubectl` dépendait d’un Docker Desktop arrêté. Les heures de B sont reconstituées à partir des événements. Une relance de 51 s a permis de valider les neuf contrôles du test de bout en bout (*smoke test*). Les **28 min 46 s** de l’installation A vont jusqu’à ce test. Les **18 min 55 s** de B s’arrêtent au pod prêt. Les soustraire mélangerait deux fins différentes.
+## 2. Les mots du module
 
-## 3. Trouver où partent les minutes
+| Mot | Définition simple | Exemple |
+|---|---|---|
+| **Démarrage à froid** | Temps nécessaire quand rien n’est prêt. | 12 minutes pour une machine GPU neuve. |
+| **Nœud** | Une machine du cluster Kubernetes. | Une machine Azure avec une carte T4. |
+| **Pilote (driver)** | Logiciel qui permet au système d’utiliser la carte. | Il faut 3 à 4 minutes pour l’installer. |
+| **Image** | Paquet qui contient le logiciel à lancer. | L’image de vLLM pèse environ 9 Go. |
+| **Poids du modèle** | Les fichiers que le modèle doit charger pour répondre. | 5,29 Gio pour le 7B compressé. |
+| **Prêt (`Ready`)** | Kubernetes a vérifié que le pod répond. | On peut lui envoyer du trafic. |
+| **Copie (réplica)** | Un exemplaire du modèle, sur sa propre carte. | Deux copies, deux cartes T4. |
+| **Mise à l’échelle automatique** | Le cluster ajoute ou retire des copies selon la charge. | KEDA le fait dans le lab. |
 
-Sur chaque nœud, un logiciel appelé **pilote** (*driver*) permet au système d’utiliser le GPU. Kubernetes affecte ensuite le pod à une machine, ce qu’on appelle la **planification**. Le pod prépare les fichiers du modèle. Le conteneur principal démarre avec une **image** qui contient le logiciel vLLM. Enfin, vLLM charge le modèle et prépare les calculs.
+## 3. Étape 1 · Choisir le départ et l’arrivée du chronomètre
 
-Comparez maintenant deux installations depuis un environnement vide. A sert le **7B AWQ** et B le **1,5B FP16**. La taille du modèle et la représentation de ses paramètres changent toutes les deux.
+« Le démarrage prend douze minutes. » Cette phrase n’a aucun sens tant qu’on ne sait pas de quoi à quoi. Selon la question, on obtient des durées très différentes.
 
-Les lignes 1 à 6 sont des intervalles **successifs**. Elles s’additionnent. Les durées proviennent du [compte rendu des installations](../BASELINE.md#3-cold-start-déploiement-depuis-zéro) et des relevés détaillés de cette séance. La ligne 3 est calculée par différence.
+| Ma question | Départ | Arrivée | Durée dans le lab |
+|---|---|---|---:|
+| Quand le lab sera-t-il utilisable, en partant de rien ? | Début de la création de l’infrastructure | Modèle prêt | 18 min 55 s |
+| Combien de temps pour une nouvelle machine GPU ? | Machine créée | Modèle prêt | 12 min 01 s |
+| Combien de temps pour une copie de plus, la machine étant là ? | Décision d’ajouter une copie | Copie prête | 6 min 51 s |
 
-| Intervalle mesuré | A · 16–17 novembre | B · 17 novembre | B − A |
+**La bonne habitude.** Une durée s’écrit toujours avec ses deux bornes : « 12 min 01 s, de la création de la machine au modèle prêt ».
+
+## 4. Étape 2 · Découper le temps
+
+**Pourquoi cet essai ?** On voulait savoir où partent les minutes, pour agir au bon endroit.
+
+**Ce qu’on a fait.** On a relevé les heures de deux installations complètes, à partir des événements de Kubernetes. Entre les deux, l’équipe a apporté deux améliorations. L’installation A sert le modèle 7B. L’installation B sert le modèle 1,5B.
+
+**Ce qu’on a trouvé.**
+
+| Étape | A | B | Écart |
 |---|---:|---:|---:|
-| 1. Nœud créé → démarrage du pod du pilote | 590 s | 317 s | −273 s |
-| 2. Démarrage du pod du pilote → pilote prêt | 191 s | 221 s | +30 s |
-| 3. Pilote prêt → planification du pod vLLM (calcul) | 37 s | 43 s | +6 s |
-| 4. Planification → fin de l’initialisation, modèle récupéré | 41 s | 24 s | −17 s |
-| 5. Fin de l’initialisation → démarrage du conteneur principal | 215 s | 1 s | −214 s |
-| 6. Démarrage du conteneur → pod prêt | 154 s | 115 s | −39 s |
-| **Nœud créé → pod prêt** | **1 228 s** | **721 s** | **−507 s** |
+| 1. Attente avant l’installation du pilote | 590 s | 317 s | **−273 s** |
+| 2. Installation du pilote | 191 s | 221 s | +30 s |
+| 3. Attente avant la planification | 37 s | 43 s | +6 s |
+| 4. Téléchargement du modèle | 41 s | 24 s | −17 s |
+| 5. Téléchargement de l’image vLLM | 215 s | 1 s | **−214 s** |
+| 6. Chargement du modèle par vLLM | 154 s | 115 s | −39 s |
+| **Total** | **1 228 s** | **721 s** | **−507 s** |
 
-**À vous.** Cachez la ligne 3. Retrouvez ses 43 s sur B. Le relevé du script indique aussi « GPU annoncé » après 564 s en B et 804 s en A. Où placer ces valeurs ?
+![Deux barres découpées en six étapes. L’installation A dure 20 min 28 s, l’installation B 12 min 01 s. Les deux plus grandes économies sont l’attente avant le pilote et le téléchargement de l’image.](img/06-demarrage.png)
 
-<details>
-<summary>Corrigé · Tracer les événements sur une même horloge</summary>
+*Figure 6.1 · Une fois le temps découpé, on voit où agir.*
 
-Sur B, la planification se situe à 721 − (24 + 1 + 115) = **581 s** après la création du nœud. Le pilote est prêt après 317 + 221 = **538 s**. L’écart vaut 581 − 538 = **43 s**. Il rassemble tout ce qui s’est produit entre les deux événements. Il ne prouve pas que le planificateur a travaillé pendant 43 s.
+#### Équation 6.1 · La durée totale d’un démarrage
 
-```text
-Secondes écoulées depuis la création du nœud B
+**À quoi elle sert.** Reconstituer un délai et vérifier qu’aucune étape n’a été oubliée.
 
-0 → 317 → 538 → 564 → 581 → 605 → 606 → 721
-          pilote       pod              pod
-          prêt         affecté          prêt
+```math
+T_{\text{total}} = t_1 + t_2 + \dots + t_k
 ```
 
-Les 564 s partent déjà de zéro. Elles sont incluses dans les 721 s. Même raisonnement pour les 804 s de A. Le [script de mesure](../../tests/coldstart.py) utilise le démarrage du validateur CUDA comme **approximation** de la disponibilité du GPU, ou à défaut l’heure où le pilote est prêt. L’heure exacte de la mise à disposition de `nvidia.com/gpu` reste inconnue.
+t<sub>1</sub>, t<sub>2</sub>… sont les durées des étapes, dans l’ordre.
 
-</details>
+**La condition.** On additionne seulement des étapes **qui se suivent**. Deux étapes qui se déroulent en même temps ne s’additionnent pas : on compte la plus longue.
 
-## 4. Expliquer le changement sans lui attribuer trop de mérite
+**Avec les chiffres du lab.** 317 + 221 + 43 + 24 + 1 + 115 = **721 s**, soit 12 min 01 s.
 
-Le délai du nœud au pod prêt diminue de **507 s**, soit **8 min 27 s** ou environ **41 %** de 1 228 s. Les deux plus grandes baisses correspondent à des changements documentés dans la [décision D-27](../DECISIONS.md).
+**Ce qu’on y gagne.** Le modèle lui-même ne se charge qu’à la fin, en moins de deux minutes. Les trois quarts du temps passent à préparer la machine. Optimiser vLLM en premier serait une erreur.
 
-| Changement dans le dépôt | Effet attendu | Observation compatible |
+## 5. Étape 3 · Mesurer un gain sans se raconter d’histoire
+
+#### Équation 6.2 · Le gain relatif
+
+**À quoi elle sert.** Dire ce que représente une économie de temps.
+
+```math
+\text{gain} = \frac{\text{avant} - \text{après}}{\text{avant}} \times 100
+```
+
+**Avec les chiffres du lab.** (1 228 − 721) ÷ 1 228 × 100 ≈ **41 %**.
+
+**Ce qu’on y gagne.** « 507 secondes de moins » ne dit rien si l’on ignore la durée de départ. « 41 % de moins » se comprend tout de suite.
+
+Deux changements expliquent l’essentiel de la baisse.
+
+| Changement | Idée | Effet observé |
 |---|---|---|
-| [GPU Operator en vague 1](../../gitops/root/values.yaml). Argo CD peut lancer plus tôt le composant qui installe le pilote. | Réduire l’attente **avant** le démarrage du pilote | 590 → 317 s. La phase suivante, elle, augmente de 30 s. |
-| [Téléchargement anticipé de l’image](../../gitops/platform/image-prepull/prepull.yaml). Un programme par nœud GPU prépare la même image vLLM pendant d’autres travaux. | Avoir déjà l’image sur la machine lorsque le conteneur doit démarrer | 215 → 1 s après l’initialisation. Cela ne veut pas dire que le transfert de 9 Go a duré une seconde. |
+| Installer le pilote plus tôt | Ne plus attendre que tous les autres logiciels soient en place | 590 → 317 s |
+| Télécharger l’image à l’avance | L’image arrive pendant que le pilote s’installe | 215 → 1 s |
 
-Chaque installation a été mesurée une fois. Pour isoler le bénéfice du téléchargement anticipé, gardez le même modèle, le même type de machine et le même ordre de déploiement. Comparez plusieurs démarrages sur des nœuds neufs avec et sans cette option. Mesurez à la fois l’intervalle 5 et le total. Un travail plus rapide en parallèle peut laisser le délai final inchangé.
+**Pourquoi 1 seconde ?** L’image pèse toujours 9 Go. Elle n’est pas téléchargée plus vite. Elle est téléchargée **pendant une autre étape**. Faire deux choses en même temps est souvent plus efficace que d’accélérer chacune.
 
-<details>
-<summary>Calcul facultatif · Combien représentent les 273 secondes ?</summary>
+> **Piège.** Le modèle a aussi changé entre A et B. Il y a eu une seule mesure de chaque côté. On peut dire « le démarrage est plus court de 507 secondes ». On ne peut pas dire « nos deux améliorations font gagner 507 secondes ». Souvenez-vous de la règle du module 1, partie B : un seul changement à la fois.
 
-Avec l’hypothèse du lab de 0,526 dollar par heure, 273 s d’occupation de la machine représentent 273 / 3 600 × 0,526 ≈ **0,04 dollar**. Une économie sur la facture suppose que le temps facturé diminue effectivement. Un nœud qui reste allumé aussi longtemps peut servir plus tôt tout en coûtant autant.
+## 6. Étape 4 · Le pic de quatre minutes
 
-</details>
+**L’essai.** Deux machines GPU sont déjà allumées, une seule sert le modèle. Le trafic passe de 1 à 4 questions par seconde pendant quatre minutes. Le système décide seul d’ajouter une copie.
 
-## 5. Décider si un pic de quatre minutes peut attendre
+| Heure | Événement | Temps depuis la décision |
+|---|---|---:|
+| 00:59:29 | Décision d’ajouter une copie | 0 s |
+| 01:00:13 | Modèle téléchargé | 44 s |
+| 01:03:44 | Image vLLM téléchargée | 255 s |
+| 01:06:20 | **Deuxième copie prête** | **411 s** |
 
-Le cluster fonctionne déjà. **KEDA** et le contrôleur d’autoscaling de Kubernetes ajustent le nombre de copies, ou **réplicas**, selon la charge. L’équipe veut attendre le début du pic pour demander une copie supplémentaire.
+![Le pic dure 240 secondes. La deuxième copie, demandée dès la première seconde, est prête après 411 secondes, soit 171 secondes trop tard.](img/06-pic.png)
 
-Dans [l’essai distinct du 7B sur deux nœuds T4](../BASELINE.md#7-keda-baseline-7b-keda-1-à-2-réplicas-2-nœuds-t4), les deux machines existaient déjà.
+*Figure 6.2 · Même en décidant à la première seconde du pic, le renfort arrive trop tard.*
 
-| Heure UTC | Événement |
+#### Équation 6.3 · Le renfort arrive-t-il à temps ?
+
+**À quoi elle sert.** Décider si l’ajout automatique de copies protège vraiment le service.
+
+```math
+\text{retard} = T_{\text{préparation}} - T_{\text{pic}}
+```
+
+Si le résultat est positif, la copie arrive après le pic.
+
+**Avec les chiffres du lab.** 411 − 240 = **171 secondes trop tard**. Dans l’essai réel, la situation était pire : il a fallu une à deux minutes au système pour remarquer le pic et décider.
+
+**Ce qu’on y gagne.** Une vérité simple : l’ajout automatique ne protège pas d’un pic plus court que le temps de préparation. Il sert pour une hausse longue, comme le début d’une journée de travail.
+
+## 7. Étape 5 · Décider plus tôt
+
+#### Équation 6.4 · L’heure de la décision
+
+**À quoi elle sert.** Savoir à quelle heure lancer la préparation d’un événement connu.
+
+```math
+\text{heure de décision} = \text{heure du pic} - T_{\text{préparation}} - \text{marge}
+```
+
+**Exemple.** Le pic est prévu à midi. La préparation prend 6 min 51 s. Sans marge, il faut décider à 11:53:09. Une seule mesure ne suffit pas pour jouer à la seconde près. Avec dix minutes de marge, on décide à **11 h 43**.
+
+**Ce qu’on y gagne.** L’heure est inscrite à l’avance dans le calendrier de l’équipe. Personne ne décide dans l’urgence.
+
+**Que vérifier à 11 h 55 ?** Les deux copies sont prêtes, elles reçoivent toutes les deux du trafic, et les délais côté client sont bons.
+
+### Quatre façons de se préparer
+
+| Stratégie | Avantage | Inconvénient |
+|---|---|---|
+| **Garder une copie de réserve** | Prête immédiatement | On paie même quand elle dort |
+| **Démarrer à heure fixe** | Peu coûteux si les pics sont réguliers | Inutile contre une surprise |
+| **Raccourcir le démarrage** : image et modèle déjà sur la machine | Profite à tous les redémarrages, y compris après une panne | Demande du travail et du stockage |
+| **Limiter les entrées pendant le pic** | Protège ceux qui sont déjà servis | Certains utilisateurs sont refusés ou patientent |
+
+On les combine presque toujours.
+
+#### Équation 6.5 · Le prix d’une réserve
+
+**À quoi elle sert.** Comparer le coût d’une carte qui attend au coût d’un service qui ralentit.
+
+```math
+\text{coût} = \text{nombre de cartes} \times \text{prix par heure} \times \text{heures allumées}
+```
+
+**Au tarif retenu par le lab**, 0,526 dollar par heure pour une machine T4 :
+
+| Réserve d’une carte | Heures par mois | Coût par mois |
+|---|---:|---:|
+| Allumée en permanence | 730 | 384 $ |
+| Deux heures par jour ouvré | 44 | 23 $ |
+
+**Comment lire le résultat.** Si vos pics sont réguliers, démarrer à heure fixe coûte seize fois moins cher. Si vos pics sont imprévisibles et que le service est vital, 384 dollars par mois sont le prix de la tranquillité.
+
+**Ce qu’on y gagne.** L’équipe choisit entre deux montants, au lieu de débattre sur des impressions. Votre rôle est d’apporter ces chiffres.
+
+## 8. En production
+
+> **En production.** Ajoutez une copie quand la **file d’attente** grandit, et non quand le GPU dépasse un certain taux d’utilisation. Vous l’avez vu au module 5 : une carte à 100 % peut très bien servir tout le monde.
+
+Le lab demande une copie de plus quand il y a en moyenne plus de 2 requêtes en attente par copie.
+
+```promql
+sum(vllm:num_requests_waiting) / count(vllm:num_requests_waiting)
+```
+
+**La liste de contrôle avant un événement.**
+
+- [ ] J’ai mesuré le temps de préparation **plusieurs fois**, et noté le plus long.
+- [ ] Une machine GPU est disponible : j’ai vérifié le quota, c’est-à-dire le nombre maximal de machines autorisé par le fournisseur.
+- [ ] L’image et le modèle sont déjà sur la machine.
+- [ ] J’ai testé que la nouvelle copie reçoit vraiment du trafic.
+- [ ] Je sais ce que je fais si le renfort n’arrive pas.
+- [ ] Je sais quand j’éteins la réserve.
+
+**Le lien avec le budget d’erreur.** Au module 3, une panne de 12 minutes consommait 27,8 % du budget mensuel à 99,9 %. Raccourcir le démarrage augmente donc directement la fiabilité que vous pouvez promettre.
+
+## 9. S’entraîner
+
+### Exercice 1 · Deux chronomètres pour une installation
+
+Voici les heures de l’installation B.
+
+| Heure | Événement |
 |---|---|
-| 00:59:29 | Décision de passer à deux copies |
-| 01:00:13 | Modèle téléchargé sur le deuxième nœud |
-| 01:03:44 | Image disponible sur ce nœud |
-| 01:06:20 | Deuxième pod prêt |
+| 07:38:02 | Début de la création de l’infrastructure |
+| 07:44:56 | Machine GPU créée |
+| 07:46:52 | Fin de la création de l’infrastructure |
+| 07:56:57 | Modèle prêt |
 
-1. Combien de temps après la décision le deuxième pod est-il prêt ?
-2. Même avec une décision immédiate au début d’un pic de quatre minutes, quelle partie du pic couvrirait-il à ce rythme ?
-3. Pour un pic prévu à midi, que testeriez-vous ? Quelle preuve demanderiez-vous avant midi ?
+Calculez la durée depuis le début, puis depuis la création de la machine. Un collègue additionne la création de l’infrastructure (530 s) et la préparation de la machine (721 s). Pourquoi se trompe-t-il ?
 
 <details>
-<summary>Corrigé · Préparer la capacité assez tôt</summary>
+<summary>Corrigé de l’exercice 1</summary>
 
-1. **6 min 51 s**, soit 411 s. Le téléchargement de l’image occupe ici 211 s de cet intervalle.
-2. Quatre minutes valent 240 s. La deuxième copie serait prête **171 s après la fin** du pic. Elle pourrait aider à résorber la file restante. Dans la réalité, la détection du pic ajoute aussi du délai.
-3. Testez une préparation anticipée. Sur la base de cet unique essai, une décision à 11:53:09 laisserait exactement 411 s. Prévoyez une marge fondée sur plusieurs essais et vérifiez les deux pods, la répartition des requêtes et les délais côté client avant le pic. Comparez le coût du temps d’attente au bénéfice pour les utilisateurs.
+De 07:38:02 à 07:56:57 : **18 min 55 s**, soit 1 135 s. De 07:44:56 à 07:56:57 : **12 min 01 s**, soit 721 s.
 
-On ignore le délai de ce même scénario avec l’image déjà présente. Soustraire les 214 s de l’installation B donnerait une prédiction sans mesure comparable.
+Le collègue obtient 1 251 s, soit 116 s de trop. La machine a été créée 116 secondes **avant** la fin de la création de l’infrastructure. Ces 116 secondes appartiennent aux deux périodes. Il les a comptées deux fois.
 
 </details>
 
+### Exercice 2 · Choisir l’étape à raccourcir
+
+Dans l’essai du pic, l’image prend 211 secondes sur 411. Supposons qu’elle soit déjà sur la machine et que rien d’autre ne change. Quand la copie serait-elle prête ? Est-ce suffisant pour un pic de 240 secondes ?
+
 <details>
-<summary>Facultatif · Retrouver les étapes sur une installation existante</summary>
+<summary>Corrigé de l’exercice 2</summary>
 
-Le cours se termine sans accès à Azure. Si vous avez déjà un cluster de lab actif, vérifiez la cible de `kubectl`. Ces commandes lisent les objets et les journaux depuis la racine du dépôt.
-
-```bash
-kubectl config current-context
-kubectl get nodes -l workload=inference
-kubectl -n inference get pods -l kserve.io/component=workload -o wide
-```
-
-Sur un lab avec **un seul** nœud GPU et **un seul** pod du modèle, tous deux prêts, vous pouvez alors lire les durées.
-
-```bash
-python3 tests/coldstart.py
-```
-
-Le script choisit le premier nœud et le premier pod de la liste, et prend le plus récent démarrage des validateurs. Avec plusieurs machines, des pods recréés ou des transitions répétées de l’état `Ready`, les dates peuvent mélanger des démarrages différents. Vérifiez le nom du nœud et les événements de la même installation avant d’exploiter le total.
+411 − 211 = **200 secondes**. La copie serait prête 40 secondes avant la fin du pic, si la décision était prise à la première seconde. Avec une à deux minutes de détection, elle arriverait encore trop tard. C’est un vrai progrès, mais il ne suffit pas pour un pic aussi court. Il faut aussi décider à l’avance ou garder une réserve. Et ce calcul reste une prévision : on la vérifie par un essai.
 
 </details>
 
-## Dans votre carnet
+### Exercice 3 · Préparer un lancement
 
-Dans la [fiche du module 6](CARNET.md#module-6), notez les deux bornes du délai qui baisse de 507 s, les changements qui empêchent d’isoler une cause et votre décision pour le pic de quatre minutes. Ajoutez la mesure à refaire avant de fixer une heure de démarrage.
+Un lancement est prévu mardi à 9 h. Vous avez mesuré trois préparations : 7, 9 et 14 minutes. À quelle heure demandez-vous la copie supplémentaire ? Que vérifiez-vous avant 9 h ?
 
-[Réviser ce module dans l’atelier](atelier.html#module-6) · [Suivant · Vérifier la santé du GPU et choisir un réglage](07-sante-et-efficacite-du-gpu.md)
+<details>
+<summary>Corrigé de l’exercice 3</summary>
+
+On part de la plus longue, 14 minutes, et on ajoute une marge du même ordre. Demander la copie vers **8 h 30** laisse le temps de réagir si quelque chose échoue. Avant 9 h, on vérifie que la copie est prête, qu’elle reçoit du trafic et que les premiers mots arrivent vite. On fixe aussi l’heure d’extinction pour ne pas payer toute la semaine.
+
+</details>
+
+## 10. À retenir
+
+- Une durée de démarrage s’écrit avec son point de départ et son point d’arrivée.
+- On découpe le temps avant d’optimiser. L’étape la plus longue n’est pas toujours celle qu’on croit.
+- Faire deux étapes en même temps vaut souvent mieux que les accélérer.
+- L’ajout automatique ne protège pas d’un pic plus court que le temps de préparation.
+- On ajoute des copies selon la file d’attente, pas selon l’utilisation du GPU.
+- Zéro erreur pendant un pic ne veut pas dire que les utilisateurs ont été bien servis.
+
+## 11. Où vérifier les chiffres
+
+- Démarrages A et B : [mesures de référence, section 3](../BASELINE.md) et [décision D-27](../DECISIONS.md).
+- Essai du pic : [mesures de référence, section 7](../BASELINE.md) et [rapport du palier central](../../results/2026-11-17-baseline-7b-keda-burst/stage_1_lifecycle_metrics.json).
+- Réglage de l’ajout automatique : [scénario KEDA](../../gitops/scenarios/baseline-7b-keda.yaml).
+- Tarifs retenus : valeurs par défaut de [lab.sh](../../lab.sh), région `eastus`, hors disques et réseau.
+- Script qui mesure un démarrage : [tests/coldstart.py](../../tests/coldstart.py).
+
+[Réviser dans l’atelier interactif](atelier.html#module-6) · [Suite : module 7](07-sante-et-efficacite-du-gpu.md)
