@@ -432,6 +432,41 @@ L’équipe produit veut un premier mot en 0,8 seconde au plus, à une question 
 
 ## 13. Où vérifier les chiffres
 
+<!-- lignes:debut -->
+**Les chiffres, ligne par ligne.** Cliquez sur la ligne : GitHub la surligne. Le fichier écrit toutes les décimales, avec un point au lieu d’une virgule.
+
+| Chiffre du cours | Écrit dans le fichier | Où |
+|---|---|---|
+| Chat, utilisation du GPU : **100 %** | `100.0` | [ligne 4](../../results/2026-11-17-small-fp16-interactive-class/server_window.json#L4) |
+| Lot, utilisation du GPU : **83 %** | `83.3333` | [ligne 4](../../results/2026-11-17-small-fp16-batch-class/server_window.json#L4) |
+| Chat, requêtes en cours : **5** | `5.1111` | [ligne 14](../../results/2026-11-17-small-fp16-interactive-class/server_window.json#L14) |
+| Lot, requêtes en cours : **200** | `199.5556` | [ligne 14](../../results/2026-11-17-small-fp16-batch-class/server_window.json#L14) |
+| Lot, requêtes en attente : **89** | `89.4444` | [ligne 15](../../results/2026-11-17-small-fp16-batch-class/server_window.json#L15) |
+| Chat, attente médiane : **0,12 s** | `0.12099438299992471` | [ligne 14](../../results/2026-11-17-small-fp16-interactive-class/goodput.json#L14) |
+| Lot, attente médiane : **39,2 s** | `39.22120794700095` | [ligne 14](../../results/2026-11-17-small-fp16-batch-class/goodput.json#L14) |
+| Chat, texte par seconde : **284 tokens** | `283.6` | [ligne 13](../../results/2026-11-17-small-fp16-interactive-class/goodput.json#L13) |
+| Lot, texte par seconde : **933 tokens** | `933.4` | [ligne 13](../../results/2026-11-17-small-fp16-batch-class/goodput.json#L13) |
+| Montée en charge à 0,5 /s, terminé : **0,47 /s** | `0.465826567664641` | [ligne 113](../../results/2026-11-17-baseline-7b-sweep/stage_0_lifecycle_metrics.json#L113) |
+| Montée en charge à 1 /s, terminé : **0,94 /s** | `0.9354039130811292` | [ligne 113](../../results/2026-11-17-baseline-7b-sweep/stage_1_lifecycle_metrics.json#L113) |
+| Montée en charge à 1,5 /s, terminé : **1,30 /s** | `1.3043084399165048` | [ligne 113](../../results/2026-11-17-baseline-7b-sweep/stage_2_lifecycle_metrics.json#L113) |
+| Montée en charge à 2 /s, terminé : **1,47 /s** | `1.4729653721926446` | [ligne 113](../../results/2026-11-17-baseline-7b-sweep/stage_3_lifecycle_metrics.json#L113) |
+| Montée en charge à 3 /s, terminé : **1,54 /s** | `1.542770625461792` | [ligne 113](../../results/2026-11-17-baseline-7b-sweep/stage_4_lifecycle_metrics.json#L113) |
+| Montée en charge à 0,5 /s, réponse complète p95 : **12,0 s** | `11.99535935859994` | [ligne 40](../../results/2026-11-17-baseline-7b-sweep/stage_0_lifecycle_metrics.json#L40) |
+| Montée en charge à 1 /s, réponse complète p95 : **16,6 s** | `16.6316971882502` | [ligne 40](../../results/2026-11-17-baseline-7b-sweep/stage_1_lifecycle_metrics.json#L40) |
+| Montée en charge à 1,5 /s, réponse complète p95 : **44,3 s** | `44.295711261899804` | [ligne 40](../../results/2026-11-17-baseline-7b-sweep/stage_2_lifecycle_metrics.json#L40) |
+| Montée en charge à 2 /s, réponse complète p95 : **94,5 s** | `94.5444852672995` | [ligne 40](../../results/2026-11-17-baseline-7b-sweep/stage_3_lifecycle_metrics.json#L40) |
+| Montée en charge à 3 /s, réponse complète p95 : **151,0 s** | `151.0169783536501` | [ligne 40](../../results/2026-11-17-baseline-7b-sweep/stage_4_lifecycle_metrics.json#L40) |
+| Lot du 7B, cache occupé : **99,9 %** | `0.999` | [ligne 16](../../results/2026-11-17-baseline-7b-batch-class/server_window.json#L16) |
+| Lot du 7B, requêtes en cours : **153** | `152.8889` | [ligne 14](../../results/2026-11-17-baseline-7b-batch-class/server_window.json#L14) |
+| Lot du 7B, requêtes en attente : **93** | `92.7778` | [ligne 15](../../results/2026-11-17-baseline-7b-batch-class/server_window.json#L15) |
+| Lot du 7B, abandons : **238** | `238` | [ligne 6](../../results/2026-11-17-baseline-7b-batch-class/goodput.json#L6) |
+| Lot du 1,5B, réponses par seconde : **3,63** | `3.629233509429766` | [ligne 113](../../results/2026-11-17-small-fp16-batch-class/stage_1_lifecycle_metrics.json#L113) |
+
+**Calculés dans le cours, donc absents des fichiers :** la loi de Little, le taux de charge, le nombre de copies, la taille d’un token en mémoire et la vitesse de lecture.
+
+**Les fichiers complets :**
+<!-- lignes:fin -->
+
 - Chat et lot, côté serveur : [chat](../../results/2026-11-17-small-fp16-interactive-class/server_window.json), [lot](../../results/2026-11-17-small-fp16-batch-class/server_window.json).
 - Montée en charge : [dossier de l’essai](../../results/2026-11-17-baseline-7b-sweep/), un rapport par palier.
 - Loi de Little : λ et W calculés sur les fichiers `requests.csv`, comparés à `running` et `waiting` des fichiers `server_window.json` des quatre essais de novembre.

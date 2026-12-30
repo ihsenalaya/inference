@@ -267,6 +267,22 @@ On part de la plus longue, 14 minutes, et on ajoute une marge du même ordre. De
 
 ## 11. Où vérifier les chiffres
 
+<!-- lignes:debut -->
+**Les chiffres, ligne par ligne.** Cliquez sur la ligne : GitHub la surligne. Le fichier écrit toutes les décimales, avec un point au lieu d’une virgule.
+
+| Chiffre du cours | Écrit dans le fichier | Où |
+|---|---|---|
+| Pic, questions envoyées : **960** | `960` | [ligne 4](../../results/2026-11-17-baseline-7b-keda-burst/stage_1_lifecycle_metrics.json#L4) |
+| Pic, réponses réussies : **960** | `960` | [ligne 26](../../results/2026-11-17-baseline-7b-keda-burst/stage_1_lifecycle_metrics.json#L26) |
+| Pic, p95 du premier mot : **59 s** | `58.99390668279957` | [ligne 88](../../results/2026-11-17-baseline-7b-keda-burst/stage_1_lifecycle_metrics.json#L88) |
+| Pic, p95 de la réponse complète : **196 s** | `195.93993225904984` | [ligne 40](../../results/2026-11-17-baseline-7b-keda-burst/stage_1_lifecycle_metrics.json#L40) |
+| Seuil d’ajout d’une copie : **2 en attente** | `2` | [ligne 15](../../gitops/scenarios/baseline-7b-keda.yaml#L15) |
+
+**Calculés dans le cours, donc absents des fichiers :** les 3 minutes 16 secondes (196 s), les gains en pourcentage et les coûts. Les durées des étapes se trouvent dans les tableaux des mesures de référence, cités ci-dessous.
+
+**Les fichiers complets :**
+<!-- lignes:fin -->
+
 - Démarrages A et B : [mesures de référence, section 3](../BASELINE.md) et [décision D-27](../DECISIONS.md).
 - Essai du pic : [mesures de référence, section 7](../BASELINE.md) et [rapport du palier central](../../results/2026-11-17-baseline-7b-keda-burst/stage_1_lifecycle_metrics.json).
 - Réglage de l’ajout automatique : [scénario KEDA](../../gitops/scenarios/baseline-7b-keda.yaml).

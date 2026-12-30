@@ -193,6 +193,29 @@ Le même calcul, appliqué aux mêmes trois essais, donne des résultats très d
 | Longueur moyenne d’une réponse | 144,2 tokens | 151,7 tokens | +5,2 % |
 | **Débit de texte** (produit des deux) | **140,9 tokens/s** | **148,7 tokens/s** | **+5,5 %** |
 
+<!-- longueur:debut -->
+**D’où vient la longueur moyenne ?** C’est une simple moyenne. Le banc de charge compte les tokens de chaque réponse, additionne, puis divise par le nombre de réponses. Pour l’essai 2, 43 273 tokens ÷ 300 réponses ≈ 144,2 tokens.
+
+**D’où vient l’équation ?** Le débit de texte est un nombre de tokens divisé par un temps. On le coupe en deux : (réponses ÷ secondes) × (tokens ÷ réponses). « Réponses » apparaît en haut puis en bas, et se simplifie.
+
+**Pourquoi la longueur change-t-elle ?** Le banc de charge tire au hasard une longueur entre [64 et 256 tokens](../../results/2026-11-17-baseline-7b-steady-noise-r2/config.yaml#L24) pour chaque réponse. Le tirage de l’essai 3 était un peu plus long.
+
+**Voir les chiffres dans les fichiers.** Cliquez sur la ligne : GitHub la surligne.
+
+| Chiffre du cours | Écrit dans le fichier | Où |
+|---|---|---|
+| Réponses de l’essai 2 : **300** | `300` | [ligne 26](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L26) |
+| Réponses de l’essai 3 : **300** | `300` | [ligne 26](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L26) |
+| Longueur moyenne, essai 2 : **144,2 tokens** | `144.24333333333334` | [ligne 217](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L217) |
+| Longueur moyenne, essai 3 : **151,7 tokens** | `151.71666666666667` | [ligne 217](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L217) |
+| Réponses par seconde, essai 2 : **0,977** | `0.9767556255053772` | [ligne 113](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L113) |
+| Réponses par seconde, essai 3 : **0,980** | `0.9800502136023724` | [ligne 113](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L113) |
+| Débit de texte, essai 2 : **140,9 tokens/s** | `140.89048727498061` | [ligne 111](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L111) |
+| Débit de texte, essai 3 : **148,7 tokens/s** | `148.68995157370662` | [ligne 111](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L111) |
+
+Le total de 43 273 tokens est recalculé (144,2433 × 300). Le fichier contient aussi un [total de 43 299 tokens](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L233), issu d’un autre comptage. L’écart est de 0,06 %. Le débit de texte utilise le premier.
+<!-- longueur:fin -->
+
 **Comment lire le résultat.** Le service n’a pas servi plus de monde. Les réponses contenaient simplement plus de texte. Presque toute la hausse vient de là.
 
 **Ce qu’on y gagne.** Devant un débit de texte qui monte, vous avez un réflexe : regarder d’abord la longueur des réponses.
@@ -281,14 +304,14 @@ Voici deux paliers d’un même essai de montée en charge sur le modèle 7B.
 | Débit demandé | Attente du premier mot, p95 |
 |---:|---:|
 | 3 req/s | 39,2 s |
-| 4 req/s | 6,6 s |
+| 4 req/s | 6,5 s |
 
 Avec plus de charge, l’attente a été divisée par six. Le service s’est-il amélioré ? Ajoutons une colonne.
 
 | Débit demandé | p95 des réponses réussies | Questions envoyées | Réponses reçues | Échecs |
 |---:|---:|---:|---:|---:|
 | 3 req/s | 39,2 s | 270 | 270 | 0 % |
-| 4 req/s | 6,6 s | 360 | 15 | **95,8 %** |
+| 4 req/s | 6,5 s | 360 | 15 | **95,8 %** |
 
 **Le service s’est effondré.** Le p95 ne porte que sur les 15 réponses qui ont survécu. Les 345 personnes sans réponse ont disparu du calcul.
 
@@ -414,6 +437,27 @@ On cherche les 38 réponses manquantes. Elles ont probablement échoué ou expir
 - On ne lit jamais un délai sans le taux d’échec.
 
 ## 12. Où vérifier les chiffres
+
+<!-- lignes:debut -->
+**Les chiffres, ligne par ligne.** Cliquez sur la ligne : GitHub la surligne. Le fichier écrit toutes les décimales, avec un point au lieu d’une virgule.
+
+| Chiffre du cours | Écrit dans le fichier | Où |
+|---|---|---|
+| Essai 1, p95 du premier mot : **1,652 s** | `1.651653312549479` | [ligne 88](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L88) |
+| Essai 2, p95 du premier mot : **1,954 s** | `1.9538395646504796` | [ligne 88](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L88) |
+| Essai 3, p95 du premier mot : **2,855 s** | `2.8548818824500817` | [ligne 88](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L88) |
+| Essai 1, p95 de la durée totale : **23,48 s** | `23.477003373249865` | [ligne 40](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L40) |
+| Essai 2, p95 de la durée totale : **22,71 s** | `22.71016186449979` | [ligne 40](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L40) |
+| Essai 3, p95 de la durée totale : **33,15 s** | `33.15435730649993` | [ligne 40](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L40) |
+| Palier à 3 req/s, p95 du premier mot : **39,2 s** | `39.18544587214956` | [ligne 88](../../results/2026-11-17-baseline-7b-sweep/stage_4_lifecycle_metrics.json#L88) |
+| Palier à 4 req/s, p95 du premier mot : **6,5 s** | `6.546518029400521` | [ligne 88](../../results/2026-11-17-baseline-7b-sweep/stage_5_lifecycle_metrics.json#L88) |
+| Palier à 4 req/s, réponses reçues : **15** | `15` | [ligne 26](../../results/2026-11-17-baseline-7b-sweep/stage_5_lifecycle_metrics.json#L26) |
+| Palier à 4 req/s, échecs : **345** | `345` | [ligne 256](../../results/2026-11-17-baseline-7b-sweep/stage_5_lifecycle_metrics.json#L256) |
+
+**Calculés dans le cours, donc absents des fichiers :** l’étendue, l’écart-type, le CV, les marges, la covariance et toutes les variations en pourcentage. Leur calcul est montré dans le module.
+
+**Les fichiers complets :**
+<!-- lignes:fin -->
 
 - Les trois rapports : [essai 1](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L76-L91), [essai 2](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L76-L91), [essai 3](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L76-L91).
 - Le programme qui calcule le bruit : [tests/noise.py](../../tests/noise.py). Depuis la racine du dépôt, lancez `python3 tests/noise.py "results/2026-11-17-baseline-7b-steady-noise-r[123]"`.

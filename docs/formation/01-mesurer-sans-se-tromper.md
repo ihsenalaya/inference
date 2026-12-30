@@ -287,6 +287,29 @@ Votre directeur dit : « 95 % des réponses sont rapides, c’est très bien. »
 
 ## 11. Où vérifier les chiffres
 
+<!-- lignes:debut -->
+**Les chiffres, ligne par ligne.** Cliquez sur la ligne : GitHub la surligne. Le fichier écrit toutes les décimales, avec un point au lieu d’une virgule.
+
+| Chiffre du cours | Écrit dans le fichier | Où |
+|---|---|---|
+| Questions mesurées : **300** | `300` | [ligne 26](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L26) |
+| Minimum : **0,193 s** | `0.19298102599987033` | [ligne 78](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L78) |
+| Moyenne : **0,776 s** | `0.7764195180500125` | [ligne 77](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L77) |
+| Médiane : **0,653 s** | `0.653201462999732` | [ligne 85](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L85) |
+| p95 : **1,652 s** | `1.651653312549479` | [ligne 88](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L88) |
+| p99 : **1,940 s** | `1.9399549804494831` | [ligne 89](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L89) |
+| Maximum : **2,523 s** | `2.5233398249993115` | [ligne 79](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L79) |
+| Durée des envois : **299,02 s** | `299.02055297100014` | [ligne 21](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L21) |
+| Durée jusqu’à la dernière réponse : **306,55 s** | `306.5495499480003` | [ligne 2](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L2) |
+| Envois par seconde : **1,003** | `1.0032755174160046` | [ligne 23](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L23) |
+| Réponses par seconde : **0,979** | `0.9786346124171076` | [ligne 113](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L113) |
+| p95 des 240 attentes du 23 décembre : **1,929 s** | `1.9290180297501134` | [ligne 88](../../results/2026-12-23-baseline-7b-shared-prefix-gateway-tp-llmd-154340/stage_0_lifecycle_metrics.json#L88) |
+
+**Calculés dans le cours, donc absents des fichiers :** les rangs 228 et 229 (en triant la colonne `ttft` de `requests.csv`) et le tableau des chances de tomber sur une réponse lente.
+
+**Les fichiers complets :**
+<!-- lignes:fin -->
+
 - Résumé des 300 questions : [rapport de mesure de l’essai 1](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L76-L91).
 - Plan de l’essai : [config.yaml](../../results/2026-11-17-baseline-7b-steady-noise-r1/config.yaml#L45-L53).
 - Les 240 attentes triées : [requests.csv du 23 décembre](../../results/2026-12-23-baseline-7b-shared-prefix-gateway-tp-llmd-154340/requests.csv).

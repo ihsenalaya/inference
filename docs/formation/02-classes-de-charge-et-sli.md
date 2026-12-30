@@ -242,6 +242,25 @@ La limite se choisit avec l’utilisateur, et non pour obtenir un beau chiffre. 
 
 ## 12. Où vérifier les chiffres
 
+<!-- lignes:debut -->
+**Les chiffres, ligne par ligne.** Cliquez sur la ligne : GitHub la surligne. Le fichier écrit toutes les décimales, avec un point au lieu d’une virgule.
+
+| Chiffre du cours | Écrit dans le fichier | Où |
+|---|---|---|
+| Questions envoyées : **60** | `60` | [ligne 5](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json#L5) |
+| Erreurs : **0** | `0` | [ligne 6](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json#L6) |
+| Premier mot après 10 secondes : **5** | `5` | [ligne 9](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json#L9) |
+| Fin après 30 secondes : **2** | `2` | [ligne 10](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json#L10) |
+| Réponses conformes : **53** | `53` | [ligne 7](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json#L7) |
+| Part bien servie : **88,3 %** | `0.8833` | [ligne 8](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json#L8) |
+| Débit utile : **0,088 par seconde** | `0.088` | [ligne 11](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json#L11) |
+| p95 du premier mot : **13,2 s** | `13.20766266300052` | [ligne 15](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json#L15) |
+
+**Calculés dans le cours, donc absents des fichiers :** les deux SLI (91,7 % et 96,7 %) et la vague de 13 secondes, à partir des heures d’envoi.
+
+**Les fichiers complets :**
+<!-- lignes:fin -->
+
 - Les 60 requêtes : [requests.csv](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/requests.csv) (lignes 8 à 67) et leur bilan, [goodput.json](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json).
 - Les limites de chaque classe : [values.yaml](../../gitops/observability/config/values.yaml), section `slo`.
 - Le programme qui classe les réponses : [tests/goodput.py](../../tests/goodput.py).

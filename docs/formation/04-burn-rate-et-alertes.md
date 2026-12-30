@@ -339,6 +339,20 @@ Quatorze jours valent 336 heures. Rapide : 0,02 × 336 ÷ 1 = **6,72**. Lente : 
 
 ## 13. Où vérifier les chiffres
 
+<!-- lignes:debut -->
+**Les chiffres, ligne par ligne.** Cliquez sur la ligne : GitHub la surligne. Le fichier écrit toutes les décimales, avec un point au lieu d’une virgule.
+
+| Chiffre du cours | Écrit dans le fichier | Où |
+|---|---|---|
+| Alerte rapide, part du budget : **2 %** | `0.02` | [ligne 45](../../gitops/observability/config/values.yaml#L45) |
+| Alerte lente, part du budget : **5 %** | `0.05` | [ligne 46](../../gitops/observability/config/values.yaml#L46) |
+| Période de l’objectif : **30 jours** | `30` | [ligne 44](../../gitops/observability/config/values.yaml#L44) |
+
+**Calculés dans le cours, donc absents des fichiers :** les seuils 14,4 et 6 (équation 4.3) et tous les délais. Les vitesses de la surcharge (20 ; 11,3 ; 5,3) viennent du compte rendu cité ci-dessous.
+
+**Les fichiers complets :**
+<!-- lignes:fin -->
+
 - La surcharge : [compte rendu](../sre/SLO.md#6-comprendre-une-alerte-réelle), [décision D-36](../DECISIONS.md) et [script d’essai](../../tests/slo_alert_test.sh). Les journaux détaillés n’ont pas été publiés.
 - Les règles : [slo.yaml](../../gitops/observability/config/templates/slo.yaml) et leurs [tests sur données simulées](../../tests/promtool/lab_rules_test.yml).
 - Les fiches d’intervention : [alerte rapide](../runbooks/LabSLOBurnFast.md) et [alerte lente](../runbooks/LabSLOBurnSlow.md).

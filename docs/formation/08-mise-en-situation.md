@@ -350,6 +350,31 @@ Votre responsable vous écrit : « Redémarre le pod, on verra après. » Que r�
 
 ## 13. Où vérifier les chiffres
 
+<!-- lignes:debut -->
+**Les chiffres, ligne par ligne.** Cliquez sur la ligne : GitHub la surligne. Le fichier écrit toutes les décimales, avec un point au lieu d’une virgule.
+
+| Chiffre du cours | Écrit dans le fichier | Où |
+|---|---|---|
+| Ligne 66, premier mot : **0,73 s** | `0.7274733710000874` | [ligne 66](../../results/2026-11-17-baseline-7b-multi-turn-class/requests.csv#L66) |
+| Ligne 140, premier mot : **2,33 s** | `2.3276085140023497` | [ligne 140](../../results/2026-11-17-baseline-7b-multi-turn-class/requests.csv#L140) |
+| Ligne 170, premier mot : **6,76 s** | `6.76050434300123` | [ligne 170](../../results/2026-11-17-baseline-7b-multi-turn-class/requests.csv#L170) |
+| 7B, envois : **150** | `150` | [ligne 5](../../results/2026-11-17-baseline-7b-multi-turn-class/goodput.json#L5) |
+| 7B, refus : **6** | `6` | [ligne 6](../../results/2026-11-17-baseline-7b-multi-turn-class/goodput.json#L6) |
+| 7B, premier mot en retard : **7** | `7` | [ligne 9](../../results/2026-11-17-baseline-7b-multi-turn-class/goodput.json#L9) |
+| 7B, fin en retard : **9** | `9` | [ligne 10](../../results/2026-11-17-baseline-7b-multi-turn-class/goodput.json#L10) |
+| 7B, conformes : **128** | `128` | [ligne 7](../../results/2026-11-17-baseline-7b-multi-turn-class/goodput.json#L7) |
+| 7B, p95 du premier mot : **4,26 s** | `4.26156519000142` | [ligne 15](../../results/2026-11-17-baseline-7b-multi-turn-class/goodput.json#L15) |
+| 7B, p95 de la durée totale : **30,1 s** | `30.131824048999988` | [ligne 19](../../results/2026-11-17-baseline-7b-multi-turn-class/goodput.json#L19) |
+| 1,5B, conformes : **144** | `144` | [ligne 7](../../results/2026-11-17-small-fp16-multi-turn-class/goodput.json#L7) |
+| Utilisation du GPU : **78 %** | `77.7778` | [ligne 4](../../results/2026-11-17-baseline-7b-multi-turn-class/server_window.json#L4) |
+| Requêtes en attente : **0** | `0.0` | [ligne 15](../../results/2026-11-17-baseline-7b-multi-turn-class/server_window.json#L15) |
+| Occupation maximale du cache : **43 %** | `0.4337` | [ligne 16](../../results/2026-11-17-baseline-7b-multi-turn-class/server_window.json#L16) |
+
+**Calculés dans le cours, donc absents des fichiers :** la part bien servie, la vitesse de consommation, les retards par longueur et la durée d’une panne.
+
+**Les fichiers complets :**
+<!-- lignes:fin -->
+
 - Requêtes du 7B : [requests.csv](../../results/2026-11-17-baseline-7b-multi-turn-class/requests.csv), [goodput.json](../../results/2026-11-17-baseline-7b-multi-turn-class/goodput.json), [server_window.json](../../results/2026-11-17-baseline-7b-multi-turn-class/server_window.json).
 - Message des refus : [rapport de mesure](../../results/2026-11-17-baseline-7b-multi-turn-class/stage_1_lifecycle_metrics.json), cherchez `Context Window`.
 - Comparaison avec le 1,5B : [goodput.json](../../results/2026-11-17-small-fp16-multi-turn-class/goodput.json).

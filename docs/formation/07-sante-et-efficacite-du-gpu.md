@@ -115,7 +115,7 @@ Le dernier diagnostic ne signale aucun échec, et le rapport de santé dit « en
 |---|---:|---:|---:|
 | Puissance moyenne | 64,6 W | 49,2 W | −24 % |
 | Température moyenne | 64,5 °C | 57,5 °C | −7 °C |
-| Débit de texte | 177,8 tokens/s | 163,4 tokens/s | −8 % |
+| Débit de texte | 177,7 tokens/s | 163,4 tokens/s | −8 % |
 
 #### Équation 7.2 · Le rendement énergétique
 
@@ -127,7 +127,7 @@ Le dernier diagnostic ne signale aucun échec, et le rapport de santé dit « en
 
 **Pourquoi cette division fonctionne.** Un watt est un joule par seconde. Les secondes se simplifient. Il reste des tokens par joule.
 
-**Avec les chiffres du lab.** A : 177,8 ÷ 64,6 = **2,75**. B : 163,4 ÷ 49,2 = **3,32**. Le gain vaut (3,32 − 2,75) ÷ 2,75 ≈ **+21 %**.
+**Avec les chiffres du lab.** A : 177,7 ÷ 64,6 = **2,75**. B : 163,4 ÷ 49,2 = **3,32**. Le gain vaut (3,32 − 2,75) ÷ 2,75 ≈ **+21 %**.
 
 **Ce qu’on y gagne.** Un seul nombre pour comparer deux réglages de la carte. Il manque encore l’utilisateur : c’est l’étape suivante.
 
@@ -151,7 +151,7 @@ Regardons maintenant les personnes devant leur écran.
 
 | Mesure côté client | A · Automatique | B · 900 MHz | Variation |
 |---|---:|---:|---:|
-| Attente médiane du premier mot | 0,80 s | 2,37 s | **× 3** |
+| Attente médiane du premier mot | 0,79 s | 2,37 s | **× 3** |
 | Premiers mots en 1 seconde ou moins | 61 % | 16 % | |
 | Requêtes en cours dans le moteur | 30 | 86 | × 2,9 |
 
@@ -179,7 +179,7 @@ Regardons maintenant les personnes devant leur écran.
 
 **Avec les chiffres du lab**, à 0,526 dollar par heure pour la machine T4 :
 
-- A : 0,526 ÷ (177,8 × 3 600) × 1 000 000 ≈ **0,82 $**
+- A : 0,526 ÷ (177,7 × 3 600) × 1 000 000 ≈ **0,82 $**
 - B : 0,526 ÷ (163,4 × 3 600) × 1 000 000 ≈ **0,89 $**
 
 **La surprise.** Le réglage qui économise de l’énergie coûte **9 % plus cher**. Dans le cloud, on loue la machine à l’heure. L’électricité est comprise. Une carte plus lente produit moins pour le même loyer.
@@ -299,7 +299,7 @@ Une alerte signale un XID 79 sur une carte qui sert le chat. Aucune simulation n
 
 ### Exercice 5 · Placer un nouvel essai
 
-Le 30 décembre, à une question par seconde, le même modèle produit 142,8 tokens/s pour une puissance moyenne de 66,6 W. Calculez le rendement et le coût d’un million de tokens. Comparez avec le réglage A à 1,5 question par seconde : 177,8 tokens/s et 64,6 W.
+Le 30 décembre, à une question par seconde, le même modèle produit 142,8 tokens/s pour une puissance moyenne de 66,6 W. Calculez le rendement et le coût d’un million de tokens. Comparez avec le réglage A à 1,5 question par seconde : 177,7 tokens/s et 64,6 W.
 
 <details>
 <summary>Corrigé de l’exercice 5</summary>
@@ -323,6 +323,29 @@ La puissance est presque la même dans les deux cas. Une carte moins chargée co
 - On cherche le réglage le moins cher **parmi ceux qui respectent l’objectif**.
 
 ## 12. Où vérifier les chiffres
+
+<!-- lignes:debut -->
+**Les chiffres, ligne par ligne.** Cliquez sur la ligne : GitHub la surligne. Le fichier écrit toutes les décimales, avec un point au lieu d’une virgule.
+
+| Chiffre du cours | Écrit dans le fichier | Où |
+|---|---|---|
+| A, puissance : **64,6 W** | `64.6126` | [ligne 11](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/server_window.json#L11) |
+| B, puissance : **49,2 W** | `49.2233` | [ligne 11](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/server_window.json#L11) |
+| A, température : **64,5 °C** | `64.5` | [ligne 13](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/server_window.json#L13) |
+| B, température : **57,5 °C** | `57.5` | [ligne 13](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/server_window.json#L13) |
+| B, fréquence : **900 MHz** | `900.0` | [ligne 12](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/server_window.json#L12) |
+| A, requêtes en cours : **30** | `30.0` | [ligne 14](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/server_window.json#L14) |
+| B, requêtes en cours : **86** | `85.5` | [ligne 14](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/server_window.json#L14) |
+| A, débit de texte : **177,7 tokens/s** | `177.7466965047604` | [ligne 108](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/summary_lifecycle_metrics.json#L108) |
+| B, débit de texte : **163,4 tokens/s** | `163.41158084100482` | [ligne 108](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/summary_lifecycle_metrics.json#L108) |
+| A, attente médiane : **0,79 s** | `0.7946093434998147` | [ligne 82](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/summary_lifecycle_metrics.json#L82) |
+| B, attente médiane : **2,37 s** | `2.3687203089998548` | [ligne 82](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/summary_lifecycle_metrics.json#L82) |
+| Alerte de température : **85 °C** | `85` | [ligne 18](../../gitops/observability/config/values.yaml#L18) |
+
+**Calculés dans le cours, donc absents des fichiers :** les tokens par joule, les joules par token, le coût d’un million de tokens et les moyennes du 30 décembre.
+
+**Les fichiers complets :**
+<!-- lignes:fin -->
 
 - Diagnostics : [modèle chargé](../../results/session-gpu-2026-11-17/dcgm/diag-r3.txt), [carte libre](../../results/session-gpu-2026-11-17/dcgm/diag-r3-gpu-libre.txt), [rapport de santé final](../../results/session-gpu-2026-11-17/dcgm/health-apres-diag-libre.txt).
 - Réglage A : [client](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/summary_lifecycle_metrics.json) et [serveur](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/server_window.json).

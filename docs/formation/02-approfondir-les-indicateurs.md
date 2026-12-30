@@ -216,6 +216,20 @@ Tokens produits : **compteur**. Température : **jauge**. Durée des réponses :
 
 ## 11. Où vérifier les chiffres
 
+<!-- lignes:debut -->
+**Les chiffres, ligne par ligne.** Cliquez sur la ligne : GitHub la surligne. Le fichier écrit toutes les décimales, avec un point au lieu d’une virgule.
+
+| Chiffre du cours | Écrit dans le fichier | Où |
+|---|---|---|
+| Client, p95 de la durée totale : **5,66 s** | `5.663835290000861` | [ligne 19](../../results/2026-11-17-small-fp16-interactive-class/goodput.json#L19) |
+| Passerelle : **8,96 s** | `8.9598` | [ligne 23](../../results/2026-11-17-small-fp16-interactive-class/server_window.json#L23) |
+| Moteur : **8,92 s** | `8.9198` | [ligne 20](../../results/2026-11-17-small-fp16-interactive-class/server_window.json#L20) |
+
+**Calculés dans le cours, donc absents des fichiers :** le nombre de réponses par seau (169, 238, 476, 600) et l’estimation de 8,79 s.
+
+**Les fichiers complets :**
+<!-- lignes:fin -->
+
 - p95 du client : [goodput.json](../../results/2026-11-17-small-fp16-interactive-class/goodput.json). p95 de la passerelle et du moteur : [server_window.json](../../results/2026-11-17-small-fp16-interactive-class/server_window.json).
 - Les 600 durées : [requests.csv](../../results/2026-11-17-small-fp16-interactive-class/requests.csv), 300 dernières secondes d’envoi.
 - Les règles Prometheus : [slo.yaml](../../gitops/observability/config/templates/slo.yaml).

@@ -252,6 +252,22 @@ Par exemple : « Est-ce que l’écran reste vide longtemps, ou est-ce que le te
 
 ## 9. Où vérifier les chiffres
 
+<!-- lignes:debut -->
+**Les chiffres, ligne par ligne.** Cliquez sur la ligne : GitHub la surligne. Le fichier écrit toutes les décimales, avec un point au lieu d’une virgule.
+
+| Chiffre du cours | Écrit dans le fichier | Où |
+|---|---|---|
+| La requête étudiée, premier mot : **0,216 s** | `0.21595455699934973` | [ligne 720](../../results/2026-11-17-small-fp16-interactive-class/requests.csv#L720) |
+| Questions mesurées : **600** | `600` | [ligne 5](../../results/2026-11-17-small-fp16-interactive-class/goodput.json#L5) |
+| La moitié commence en moins de : **0,121 s** | `0.12099438299992471` | [ligne 14](../../results/2026-11-17-small-fp16-interactive-class/goodput.json#L14) |
+| Limite du premier mot : **5 s** | `5.0` | [ligne 21](../../results/2026-11-17-small-fp16-interactive-class/goodput.json#L21) |
+| Limite de la réponse complète : **30 s** | `30.0` | [ligne 22](../../results/2026-11-17-small-fp16-interactive-class/goodput.json#L22) |
+
+**Calculés dans le cours, donc absents des fichiers :** la durée totale (fin − envoi), la réponse la plus rapide et la plus lente des 600. Elles se retrouvent en triant `requests.csv`.
+
+**Les fichiers complets :**
+<!-- lignes:fin -->
+
 - Requête étudiée : [fichier des 720 requêtes du chat 1,5B](../../results/2026-11-17-small-fp16-interactive-class/requests.csv), cherchez `18374.163805445`.
 - Résumé des 600 dernières : [goodput.json](../../results/2026-11-17-small-fp16-interactive-class/goodput.json).
 - Limites de 5 et 10 secondes : [décision D-31](../DECISIONS.md).

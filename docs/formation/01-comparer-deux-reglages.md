@@ -341,6 +341,31 @@ Le gain est réel : l’intervalle va de −365 à −315 ms, entièrement au-de
 
 ## 13. Où vérifier les chiffres
 
+<!-- lignes:debut -->
+**Les chiffres, ligne par ligne.** Cliquez sur la ligne : GitHub la surligne. Le fichier écrit toutes les décimales, avec un point au lieu d’une virgule.
+
+| Chiffre du cours | Écrit dans le fichier | Où |
+|---|---|---|
+| B01, p95 du premier mot : **850,6 ms** | `0.8505590000000001` | [ligne 176](../../results/2026-12-30-aks-t4-rejeu-bc/bilan.json#L176) |
+| B02, p95 du premier mot : **859,4 ms** | `0.8593901` | [ligne 201](../../results/2026-12-30-aks-t4-rejeu-bc/bilan.json#L201) |
+| B03, p95 du premier mot : **863,8 ms** | `0.8638165` | [ligne 226](../../results/2026-12-30-aks-t4-rejeu-bc/bilan.json#L226) |
+| C01, p95 du premier mot : **863,6 ms** | `0.86361865` | [ligne 327](../../results/2026-12-30-aks-t4-rejeu-bc/bilan.json#L327) |
+| C02, p95 du premier mot : **858,6 ms** | `0.8585792` | [ligne 352](../../results/2026-12-30-aks-t4-rejeu-bc/bilan.json#L352) |
+| C03, p95 du premier mot : **862,5 ms** | `0.8624527000000002` | [ligne 377](../../results/2026-12-30-aks-t4-rejeu-bc/bilan.json#L377) |
+| Moyenne des trois écarts : **+3,6 ms** | `0.0036283166666667053` | [ligne 692](../../results/2026-12-30-aks-t4-rejeu-bc/bilan.json#L692) |
+| B, bruit (CV) du p95 : **0,8 %** | `0.786738381769` | [ligne 244](../../results/2026-12-30-aks-t4-rejeu-bc/bilan.json#L244) |
+| C, bruit (CV) du p95, trois paires : **0,3 %** | `0.306211452837` | [ligne 632](../../results/2026-12-30-aks-t4-rejeu-bc/bilan.json#L632) |
+| B, p95 de la durée totale : **17,50 s** | `17.495312233333337` | [ligne 564](../../results/2026-12-30-aks-t4-rejeu-bc/bilan.json#L564) |
+| C, p95 de la durée totale : **17,72 s** | `17.722180033333338` | [ligne 636](../../results/2026-12-30-aks-t4-rejeu-bc/bilan.json#L636) |
+| Requêtes en cours au maximum, avec C : **14** | `14.0` | [ligne 218](../../results/2026-12-30-aks-t4-rejeu-bc/controles.json#L218) |
+| Relevés du moteur avec B : **381** | `381` | [ligne 203](../../results/2026-12-30-aks-t4-rejeu-bc/controles.json#L203) |
+| Relevés du moteur avec C : **508** | `508` | [ligne 214](../../results/2026-12-30-aks-t4-rejeu-bc/controles.json#L214) |
+
+**Calculés dans le cours, donc absents des fichiers :** les 889 relevés (381 + 508), la marge de 20 ms, les températures moyennes et les durées moyennes par passage.
+
+**Les fichiers complets :**
+<!-- lignes:fin -->
+
 - La séance : [compte rendu](../../results/2026-12-30-aks-t4-rejeu-bc/README.md), [protocole](../../results/2026-12-30-aks-t4-rejeu-bc/protocole.json) et [ordre des passages](../../results/2026-12-30-aks-t4-rejeu-bc/seance.json).
 - Les p95, les écarts et les garde-fous : [bilan.json](../../results/2026-12-30-aks-t4-rejeu-bc/bilan.json). Les 889 relevés du moteur : [controles.json](../../results/2026-12-30-aks-t4-rejeu-bc/controles.json).
 - La question `m001` : [B01, ligne 62](../../results/2026-12-30-aks-t4-rejeu-bc/b01.csv#L62) et [C01, ligne 62](../../results/2026-12-30-aks-t4-rejeu-bc/c01.csv#L62).

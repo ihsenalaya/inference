@@ -49,7 +49,7 @@ Tous les modules suivent le même plan. Vous savez toujours où vous êtes.
 | **En production** | Ce qu’un SRE met en place concrètement |
 | **S’entraîner** | Des exercices de difficulté croissante, avec corrigés |
 | **À retenir** | L’essentiel en quelques lignes |
-| **Où vérifier les chiffres** | Les fichiers bruts du dépôt |
+| **Où vérifier les chiffres** | Les chiffres du lab, avec leur valeur exacte et un lien vers la ligne du fichier |
 
 Quatre encadrés reviennent partout.
 

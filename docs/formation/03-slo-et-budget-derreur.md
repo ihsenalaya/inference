@@ -273,6 +273,23 @@ En réalité, tout dépend de la copie restante. Si elle peut absorber tout le t
 
 ## 12. Où vérifier les chiffres
 
+<!-- lignes:debut -->
+**Les chiffres, ligne par ligne.** Cliquez sur la ligne : GitHub la surligne. Le fichier écrit toutes les décimales, avec un point au lieu d’une virgule.
+
+| Chiffre du cours | Écrit dans le fichier | Où |
+|---|---|---|
+| Réponses de l’essai : **60** | `60` | [ligne 5](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json#L5) |
+| Premiers mots en retard : **5** | `5` | [ligne 9](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json#L9) |
+| Objectif de délai : **95 %** | `0.95` | [ligne 23](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json#L23) |
+| Objectif de disponibilité : **99 %** | `0.99` | [ligne 25](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json#L25) |
+| Période de l’objectif : **30 jours** | `30` | [ligne 44](../../gitops/observability/config/values.yaml#L44) |
+| Conservation des mesures : **7 jours** | `7` | [ligne 25](../../gitops/observability/kube-prometheus-stack/values.yaml#L25) |
+
+**Calculés dans le cours, donc absents des fichiers :** les retards autorisés, la part de budget consommée et les minutes de panne.
+
+**Les fichiers complets :**
+<!-- lignes:fin -->
+
 - Les 60 réponses : [goodput.json](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json).
 - Les objectifs configurés : [values.yaml](../../gitops/observability/config/values.yaml), section `slo`.
 - La durée de démarrage : [module 6](06-demarrage-a-froid.md) et [mesures de référence](../BASELINE.md).
