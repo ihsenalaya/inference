@@ -1,309 +1,269 @@
-# Module 1 · Mesurer sans se tromper
+# Module 1 · Pourquoi refaire trois fois le même test du chat ?
 
-[Formation](README.md) · [Carnet de pratique](CARNET.md#module-1) · [Glossaire](../sre/GLOSSAIRE.md)
+[Formation](README.md) · [Comment les résultats ont été collectés](#collecte) · [Les 11 fichiers expliqués](01-lire-les-fichiers.md) · [Exercice](CARNET.md#module-1)
 
-**20 min avec les exercices · Hors ligne · Papier et calculatrice**
+> « On a changé un réglage. Le chat commence à répondre une demi-seconde plus tôt. Est-ce qu’on a vraiment gagné du temps ? »
 
-« Le service produit 5,5 % de texte en plus par seconde. On peut annoncer que le chat répond plus vite ! » Avant de relayer ce message, vous ouvrez les résultats. Le nombre de réponses terminées a-t-il augmenté ? Les personnes qui attendaient le plus longtemps ont-elles vu leur réponse commencer plus tôt ?
+Avant d’attribuer ce gain au réglage, on a besoin d’un point de comparaison. **De combien l’attente varie-t-elle déjà quand on refait le même test ?**
 
-**Votre objectif** est de rendre un avis en trois lignes. Vous devrez préciser les conditions de l’essai, donner un chiffre sur l’attente et expliquer ce qu’il reste à vérifier avant de parler d’amélioration.
+Le 17 novembre, sur notre cluster Kubernetes dans Azure (AKS), on a envoyé **une question par seconde** au modèle Qwen 7B. On a refait le test deux fois avec les mêmes réglages pour voir de combien le délai avant les premiers mots pouvait varier.
 
-## 1. Que veut dire « répondre plus vite » ?
+**Votre exercice dure environ 20 minutes.** Vous pouvez tout faire avec les fichiers du dépôt.
 
-Vous envoyez une question à 14 h 00 min 00 s. Les premiers mots apparaissent à 14 h 00 min 02 s. La réponse se termine à 14 h 00 min 12 s. Avez-vous attendu 2 secondes ou 12 secondes ? Cela dépend du moment qui vous intéresse.
+1. Suivre une question pour savoir quand lancer et arrêter le chronomètre.
+2. Suivre les mesures depuis AKS jusqu’au fichier JSON et vérifier les 300 réponses.
+3. Comparer les trois essais et répondre au collègue.
 
-Un modèle de langage produit des fragments de texte appelés **tokens**. Un token peut être un mot ou une partie de mot. Pour cette réponse, supposons que le modèle ait produit 101 tokens.
+## 1. Que voit la personne devant le chat ?
 
-| Ce que vous observez | Nom de la mesure | Calcul sur cet exemple |
+Imaginez que vous envoyez « Explique-moi Kubernetes ». Voici un exemple fictif pour **une seule question**.
+
+```text
+0 s                    2 s                                12 s
+J’envoie               « Kubernetes est… »                Fin du texte
+│                       │                                 │
+├── écran vide ─────────┤                                 │
+├────────── durée totale, attente du début comprise ───────┤
+```
+
+- **2 s avant le début.** Le chat envoie le texte par morceaux. Le premier morceau s’appelle le *premier token*. Le temps pour le recevoir s’appelle **TTFT** (*Time To First Token*).
+- **12 s jusqu’à la fin.** C’est la durée totale de la demande, appelée aussi **latence de la requête**.
+
+La plainte concerne l’écran vide. On choisit donc le **TTFT**. Pour le mesurer sur des centaines de questions, un programme appelé **inference-perf** a joué le rôle des utilisateurs. Il envoyait des textes générés pour l’essai et chronométrait les réponses.
+
+```mermaid
+flowchart TD
+    A["inference-perf démarre le chronomètre"] -->|Question| B["LiteLLM transmet la demande"]
+    B --> C["vLLM exécute le modèle Qwen 7B sur le GPU NVIDIA T4"]
+    C -->|Texte envoyé par morceaux via LiteLLM| D["inference-perf reçoit le premier token et note le TTFT"]
+    D --> E["À la fin de la réponse, il note la durée totale"]
+    E --> F["Il regroupe les mesures dans un rapport"]
+```
+
+Le chronomètre est côté client. Il inclut aussi le trajet et une éventuelle attente en file. Un TTFT élevé, à lui seul, ne prouve donc pas que le GPU est lent.
+
+<details>
+<summary>Exemple · Comment le programme passe-t-il des heures aux durées ?</summary>
+
+Reprenons la question fictive du schéma. Supposons qu’elle parte à 14 h et que le deuxième morceau de texte arrive 70 millisecondes après le premier.
+
+| Événement observé par le client | Heure dans cet exemple | Ce qu’on peut calculer |
 |---|---|---|
-| Le délai avant le premier fragment de réponse | **TTFT** (*Time To First Token*) | 2 s après l’envoi |
-| Le temps moyen entre deux tokens, une fois la réponse commencée | **TPOT** (*Time Per Output Token*) | 10 s pour 100 intervalles, soit 0,10 s ou 100 ms |
-| La durée de toute la requête | **Latence de bout en bout** | 12 s après l’envoi, attente initiale comprise |
+| Envoi | 14:00:00,000 | Le chronomètre démarre. |
+| Premier morceau reçu | 14:00:02,000 | TTFT = 2 − 0 = **2 s**. |
+| Deuxième morceau reçu | 14:00:02,070 | Intervalle entre ces deux arrivées = 2,070 − 2 = **0,070 s**, soit **70 ms**. |
+| Réponse terminée | 14:00:12,000 | Durée totale = 12 − 0 = **12 s**. |
 
-Le **débit** mesure combien de travail le service accomplit par seconde. On peut compter les requêtes terminées par seconde (req/s) ou les tokens de sortie par seconde (tokens/s). Si le modèle produit des réponses plus longues pour autant de personnes dans le même temps, le nombre de tokens par seconde augmente.
+Pour cette question, la suite du texte a pris **12 − 2 = 10 s** après le premier morceau. On peut faire cette soustraction parce que les deux temps concernent la même question.
 
-**Choisissez le critère avant de regarder les résultats.** Dans ce cours, vous cherchez à réduire l’attente des personnes qui restent le plus longtemps devant un écran vide. Vous suivrez donc le délai avant le premier token, en portant une attention particulière aux réponses lentes.
+</details>
 
-### Comment rendre visibles les attentes longues ?
+## 2. Pourquoi y a-t-il deux étapes dans le premier essai ?
 
-Imaginez 100 personnes rangées du délai le plus court au plus long.
+Ouvrez [le dossier du premier essai](../../results/2026-11-17-baseline-7b-steady-noise-r1/). Dans son nom, `steady` signifie que le rythme demandé reste constant. **`r1` signifie première répétition**. Le script du lab a inscrit le nom du modèle (`qwen-7b-awq`) et la destination (`litellm`) dans [`meta.json`](../../results/2026-11-17-baseline-7b-steady-noise-r1/meta.json), la fiche d’identité du test.
 
-- Le **p50**, ou médiane, situe le milieu du groupe. Environ la moitié a attendu moins longtemps.
-- Le **p95**, ou 95ᵉ percentile, situe le délai sous lequel se trouvent environ 95 personnes. Environ 5 ont attendu encore plus longtemps.
+Le programme a conservé son plan dans [`config.yaml`, lignes 45 à 53](../../results/2026-11-17-baseline-7b-steady-noise-r1/config.yaml#L45-L53). Ce fichier permet de savoir ce qu’on lui a demandé. Voici l’extrait simplifié.
 
-Si le p95 vaut 2 secondes, vous ignorez encore le temps d’attente maximal. Certaines personnes ont pu attendre beaucoup plus longtemps. Parmi les 95 premières, beaucoup ont pu recevoir le début de leur réponse bien avant 2 secondes.
+```yaml
+stages:
+  - rate: 1.0
+    duration: 60
+  - rate: 1.0
+    duration: 300
+```
 
-## 2. Reconstruire l’essai avant de comparer
+Chaque tiret commence une étape (*stage*). `rate` indique combien de questions envoyer par seconde. `duration` indique pendant combien de secondes. Une nouvelle question part même si la précédente attend encore sa réponse.
 
-Le 17 novembre 2026, un programme a simulé des utilisateurs. On l’appelle le **banc de charge**. Il a répété trois fois le même plan de mesure, ou **protocole**.
+```text
+r1 · première répétition
+│
+├── stage_0 · échauffement    1 ×  60 secondes =  60 questions
+│   On laisse le service commencer à travailler.
+│
+└── stage_1 · mesure          1 × 300 secondes = 300 questions
+    On mesure l’attente quand le service travaille déjà.
 
-| Question à poser | Réponse dans les archives |
+    Total de l’essai                            360 questions
+```
+
+Le programme commence à compter à zéro. **`stage_1` est donc la deuxième étape de `r1`.** On retrouve les mêmes étapes dans `r2` et `r3`. Sur les 1 080 questions envoyées, on compare les 300 questions de mesure de chaque essai, soit 900 au total.
+
+<a id="collecte"></a>
+## 3. Comment a-t-on récupéré les mesures depuis AKS ?
+
+**Qui tenait le chronomètre sur Azure ?** Kubernetes a lancé une tâche temporaire appelée *Job*. Elle a démarré un *Pod*, l’environnement où tournait inference-perf, [sur une machine du groupe CPU](https://github.com/ihsenalaya/inference/blob/477927a17653ca1f21986cd57c9c7def9e9c110b/gitops/bench/templates/job.yaml#L25-L37). La T4 servait au calcul des réponses.
+
+Voici la commande exécutée **dans ce Pod** le jour du test. Vous pouvez suivre toute la collecte sans relancer le lab.
+
+```bash
+inference-perf --config_file /cfg/config.yml
+```
+
+`--config_file` indique où lire les consignes. Le programme chronomètre chaque demande. Pour cette étape, il regroupe les **300 délais avant le premier token** d’un côté et les **300 durées totales** de l’autre. Il calcule la moyenne et les autres statistiques de chaque groupe, puis écrit le rapport.
+
+**Comment le fichier sort-il du Pod ?** Le dossier `/results` du Pod est [temporaire](https://github.com/ihsenalaya/inference/blob/477927a17653ca1f21986cd57c9c7def9e9c110b/gitops/bench/templates/job.yaml#L48-L56). Pour pouvoir relire les résultats après sa suppression, le lab en a gardé une copie sur le poste qui a lancé le test.
+
+```mermaid
+flowchart TD
+    subgraph AKS["Dans le cluster AKS"]
+        A["inference-perf écrit le rapport dans /results"] --> B["La tâche écrit le nom puis le contenu du fichier dans son journal"]
+    end
+    subgraph LOCAL["Sur le poste du lab"]
+        C["Le script enregistre le journal dans run.log"] --> D["Python repère le nom du fichier et recopie le JSON"]
+        D --> E["Le rapport se trouve dans results/…-noise-r1/"]
+    end
+    B -->|kubectl logs| C
+    E --> F["Le rapport est publié dans le dépôt GitHub"]
+```
+
+Le [script du lab à la date du test](https://github.com/ihsenalaya/inference/blob/477927a17653ca1f21986cd57c9c7def9e9c110b/lab.sh#L359-L374) a attendu la fin du Job, puis a récupéré son journal avec cette commande.
+
+```bash
+kubectl -n inference logs "job/$name" >"$out/run.log" 2>&1 || true
+```
+
+`kubectl` interroge Kubernetes. `-n inference` désigne l’espace du lab. `logs` lit le journal de la tâche dont le script connaît le nom (`$name`). Le signe `>` enregistre le texte dans le dossier de l’essai (`$out`).
+
+**La preuve dans notre essai.** À 03 h 23 min 44 s, le journal local annonce la création du rapport. Plus loin, on retrouve le nom du fichier, puis ses premières lignes. Voici deux extraits raccourcis.
+
+```text
+Report saved to: /results/stage_1_lifecycle_metrics.json
+
+=== FILE stage_1_lifecycle_metrics.json
+{
+  "benchmark_time_seconds": 306.5495499480003,
+  "load_summary": {
+    "count": 300,
+```
+
+[Comparez avec le début du JSON publié](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L1-L5). On retrouve la durée et les 300 envois. **inference-perf a calculé les résultats dans AKS. Python a recopié le rapport sur le poste.** Le détail de chaque question n’a pas été conservé dans cet essai.
+
+[Voir la commande qui écrit le journal et refaire la vérification hors ligne](01-lire-les-fichiers.md#origine) · [Pourquoi 306,55 s pour 300 s d’envoi ?](01-lire-les-fichiers.md#client)
+
+## 4. Que contient `stage_1_lifecycle_metrics.json` ?
+
+**C’est le bilan des 300 questions de la phase de mesure.** Dans [les réglages du rapport](../../results/2026-11-17-baseline-7b-steady-noise-r1/config.yaml#L73-L78), `per_stage: true` demande un bilan par étape et `per_request: false` désactive le rapport par question.
+
+| Partie du nom | Ce qu’elle vous dit |
 |---|---|
-| Quel modèle ? | Qwen 7B, environ sept milliards de paramètres, sur une carte NVIDIA T4. |
-| Quel chemin ? | Le banc passe par LiteLLM, une passerelle qui transmet les demandes au moteur du modèle. |
-| Quel texte ? | Le [profil `steady`](../../gitops/bench/profiles/steady.yaml) demande des entrées de 128 à 1 024 tokens et des réponses de 64 à 256 tokens. Les longueurs varient. |
-| Quel rythme ? | Une requête par seconde en moyenne. |
-| Quelle durée ? | 60 s d’échauffement, puis 300 s d’envoi pour la mesure. |
+| `stage_1` | On lit les cinq minutes de mesure. |
+| `lifecycle` | On suit la vie d’une demande, de l’envoi à la fin de la réponse. |
+| `metrics` | Le programme a calculé des nombres à partir de ces observations. |
+| `.json` | Les accolades regroupent les informations. Les mots entre guillemets nomment les valeurs. |
 
-### Pourquoi le rythme d’envoi compte
+[Ouvrez le vrai rapport](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json). Les noms se répètent. Pour trouver le bon chiffre, cherchez d’abord le nom du groupe avec **Ctrl+F**, puis le champ à l’intérieur.
 
-En **boucle ouverte**, le banc planifie les envois indépendamment des réponses. Si le service ralentit, de nouvelles questions continuent d’arriver. Elles peuvent s’accumuler dans une file d’attente. C’est le mode utilisé ici. Vérifiez que le banc lui-même a pu suivre la cadence prévue.
+### A. Le test a-t-il envoyé les 300 questions prévues ?
 
-En **boucle fermée**, chaque client attend la fin de sa réponse avant de poser sa question suivante. Avec dix clients et des réponses de deux secondes, on obtient environ cinq envois par seconde. Si les réponses prennent cinq secondes, le rythme tombe à deux envois par seconde. La demande s’adapte au ralentissement du service. Ce mode convient pour étudier un nombre fixe de conversations simultanées.
+Dans [`load_summary`](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L3-L24), le programme résume les envois. Voici les champs utiles, arrondis.
 
-### Quel fichier ouvrir ?
-
-Le démarrage du moteur et le remplissage de ses mémoires temporaires peuvent changer les premières mesures. L’**échauffement** laisse au service du temps pour se stabiliser. Ici, les résultats de cette phase sont conservés à part. La [configuration de l’essai 1](../../results/2026-11-17-baseline-7b-steady-noise-r1/config.yaml) indique deux étapes sous `load` puis `stages`.
-
-| Fichier de l’essai 1 | Ce qu’il contient | À utiliser pour ce cours ? |
-|---|---|---|
-| [`stage_0_lifecycle_metrics.json`](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_0_lifecycle_metrics.json) | 60 requêtes d’échauffement | Non |
-| [`stage_1_lifecycle_metrics.json`](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json) | 300 requêtes de mesure | **Oui** |
-| [`summary_lifecycle_metrics.json`](../../results/2026-11-17-baseline-7b-steady-noise-r1/summary_lifecycle_metrics.json) | Les 360 requêtes des deux étapes | Non |
-
-Le premier numéro est zéro. Dans un autre essai sans échauffement, `stage_0` peut donc être la mesure elle-même. Lisez le plan d’envoi avant de choisir.
-
-### Retrouvez votre premier chiffre
-
-Ouvrez le fichier de mesure de l’essai 1. Un fichier **JSON** range les valeurs par noms et par groupes. Utilisez la recherche de votre éditeur pour trouver `time_to_first_token`, puis lisez le champ `p95` **dans ce groupe**.
-
-```text
-successes                  requêtes réussies
-  latency                  délais
-    time_to_first_token    attente avant le premier token
-      p95                  1.651653312549479
+```json
+{
+  "load_summary": {
+    "count": 300,
+    "requested_rate": 1.0,
+    "achieved_rate": 1.003
+  }
+}
 ```
 
-Le fichier emploie le point décimal. Vous pouvez écrire **1,652 s** dans votre carnet. Sur 300 requêtes, environ `300 × 5 ÷ 100 = 15` ont attendu encore plus longtemps. Les délais de ces fichiers concernent les réussites. Vérifiez aussi combien d’envois ont échoué.
+On demandait **1 envoi/s** (`requested_rate`). On a obtenu **1,003 envoi/s** (`achieved_rate`) et **300 envois** (`count`). Le programme a tenu la cadence. Si le test avait envoyé deux fois moins de questions, un meilleur délai aurait pu s’expliquer par une charge plus faible.
 
-<details>
-<summary>Vérifier la cadence dans le même fichier</summary>
+### B. Les 300 demandes ont-elles réussi ?
 
-Le [fichier de l’essai 1](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json) donne trois débits.
+Dans [`successes`](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L25-L28), `count` vaut **300**. Dans [`failures`](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L255-L258), il vaut **0**. Le taux de réussite technique est donc **300 ÷ 300 × 100 = 100 %**.
 
-1. `load_summary.requested_rate` indique la consigne de **1 req/s**.
-2. `load_summary.achieved_rate` indique **1,003 envoi/s**. Le banc compte 300 envois sur 299,02 s entre le premier et le dernier.
-3. `successes.throughput.requests_per_sec` indique **0,979 réussite/s**. Le banc attend aussi les dernières réponses et mesure 306,55 s au total. On retrouve `300 ÷ 306,55 ≈ 0,979`.
+Une réponse peut réussir et arriver très tard. C’est pourquoi on vérifie maintenant les délais.
 
-Les 300 requêtes ont réussi. L’écart entre 1 et 0,979 ne représente donc pas un taux d’erreur. Quand le rythme demandé dépasse franchement les possibilités du banc ou du service, les trois valeurs peuvent diverger davantage. Vous le vérifierez dans le [module 2](02-classes-de-charge-et-sli.md).
+### C. Combien de temps avant les premiers mots ?
 
-</details>
+Ouvrez [les lignes 76 à 91](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L76-L91). Voici le chemin jusqu’au chiffre qui nous intéresse. On a masqué les champs voisins pour que vous voyiez comment les accolades s’emboîtent.
 
-## 3. Enquêter sur les 5,5 % annoncés
+```json
+{
+  "successes": {
+    "latency": {
+      "time_to_first_token": {
+        "p95": 1.651653312549479
+      }
+    }
+  }
+}
+```
 
-Voici les trois mesures dans leur ordre réel. Chaque lien ouvre le palier de mesure, échauffement exclu. Les valeurs sont arrondies pour faciliter la lecture.
+Lisez de haut en bas. Parmi les **réussites** (`successes`), on examine les **délais** (`latency`), puis le **temps avant le premier token** (`time_to_first_token`). Le point correspond à notre virgule décimale. Le [relevé complémentaire](../../results/2026-11-17-baseline-7b-steady-noise-r1/inference-perf.partial.stage_1.yaml#L50-L63) précise l’unité avec `units: s`, pour secondes.
 
-| Essai | Succès / envois | TTFT p50 | TTFT p95 | Tokens de sortie/s | Réussites/s |
-|---|---:|---:|---:|---:|---:|
-| [1](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json) | 300 / 300 | 0,653 s | 1,652 s | 146,0 | 0,979 |
-| [2](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json) | 300 / 300 | 0,666 s | 1,954 s | 140,9 | 0,977 |
-| [3](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json) | 300 / 300 | 0,786 s | 2,855 s | 148,7 | 0,980 |
+| Champ | Valeur arrondie | Comment la lire |
+|---|---:|---|
+| `min` | 0,193 s | La réponse la plus rapide a commencé après 193 millisecondes. |
+| `mean` | 0,776 s | C’est la somme des 300 attentes divisée par 300. |
+| `median` | 0,653 s | La moitié des réponses ont commencé dans ce délai. |
+| **`p95`** | **1,652 s** | Environ 95 % ont commencé dans ce délai. |
+| `p99` | 1,940 s | Environ 99 % ont commencé dans ce délai. |
+| `max` | 2,523 s | C’est l’attente la plus longue avant le premier texte. |
 
-### Étape A · Refaire le calcul annoncé
+**Pourquoi suivre le p95 ?** La moyenne est inférieure à une seconde. Pourtant, certaines personnes attendraient plus de deux secondes. On veut suivre les attentes longues sans fonder notre avis sur la seule réponse la plus lente.
 
-Entre les essais 2 et 3, la différence de débit vaut `148,7 − 140,9 = 7,8 tokens/s`. Pour l’exprimer en pourcentage, divisez l’écart par la valeur de départ.
+Imaginez qu’on range les 300 attentes de la plus courte à la plus longue.
 
-**7,8 ÷ 140,9 × 100 ≈ 5,5 %**. Le chiffre annoncé correspond bien au débit de texte. Les deux essais ont pourtant servi pratiquement le même nombre de requêtes par seconde.
+```text
+Début rapide                                     Début lent
+│                                                    │
+├──────── environ 285 réponses ─────────────────┬─ 15 ┤
+                                              ↑
+                                  p95 ≈ 1,652 s
+```
 
-### Étape B · Regarder ce que les utilisateurs ont reçu
+Le **95ᵉ percentile**, abrégé **p95**, se situe vers la 285ᵉ place car **300 × 0,95 = 285**. Il reste environ **300 − 285 = 15** attentes plus longues. Le programme peut calculer le seuil entre deux observations proches.
 
-Le champ `successes.output_len.mean` donne une longueur moyenne de 144,24 tokens par réponse dans l’essai 2 et de 151,72 dans l’essai 3. Vous pouvez retrouver ces moyennes en divisant les tokens de sortie par seconde par les réponses réussies par seconde, avec les valeurs non arrondies.
+### D. Et pour recevoir la réponse complète ?
 
-- L’essai 2 compte 43 273 tokens en 307,14 s, soit **140,9 tokens/s**.
-- L’essai 3 compte 45 515 tokens en 306,11 s, soit **148,7 tokens/s**.
+Cherchez maintenant [`request_latency`](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L28-L43). Le chronomètre part du même instant, mais on le lit à la fin.
 
-Les réponses de l’essai 3 contiennent en moyenne environ **5,2 % de tokens de plus**. Un même profil de charge autorise des longueurs différentes. On peut ainsi produire plus de texte par seconde avec très peu de changement dans le nombre de réponses servies.
-
-### Étape C · Revenir à la question de départ
-
-Pour les attentes les plus longues, le p95 passe de 1,954 à 2,855 s. L’écart vaut **0,901 s de plus**, soit `0,901 ÷ 1,954 × 100 ≈ 46 %`. La médiane augmente aussi.
-
-**Votre verdict** peut déjà être précis. Le débit de texte a augmenté entre deux essais, tandis que le début des réponses lentes s’est fait attendre davantage. Il s’agit de répétitions de la même référence. Aucune variante optimisée n’a été testée dans cette série.
-
-### Que nous apprend le troisième chiffre ?
-
-Reprenez les trois p95. Le plus bas vaut 1,652 s, le plus haut 2,855 s. L’écart entre les deux atteint **1,203 s**. La valeur du milieu est **1,954 s**. C’est la médiane de trois p95 calculés séparément. Pour connaître le p95 de toutes les requêtes réunies, il faudrait leurs délais individuels ou une distribution suffisamment détaillée.
-
-Cette variation entre répétitions d’un même protocole s’appelle le **bruit de mesure**. Les textes et les instants d’arrivée peuvent varier. L’état du serveur, de ses mémoires temporaires et du réseau peut aussi jouer. Les fichiers ne permettent pas d’isoler la contribution de chaque cause.
-
-<details>
-<summary>Contrôler la comparabilité des trois essais dans les archives</summary>
-
-Comparez les fichiers `config.yaml` des [essais 1](../../results/2026-11-17-baseline-7b-steady-noise-r1/config.yaml), [2](../../results/2026-11-17-baseline-7b-steady-noise-r2/config.yaml) et [3](../../results/2026-11-17-baseline-7b-steady-noise-r3/config.yaml). La cible, le profil, les durées et les cadences concordent. La valeur `base_seed`, qui initialise les tirages aléatoires, change. Les moyennes des entrées évoluent aussi, de 509,45 à 514,01 puis 522,12 tokens.
-
-La révision Git consignée dans [les métadonnées de l’essai 1](../../results/2026-11-17-baseline-7b-steady-noise-r1/meta.json) diffère de celle des [essais 2](../../results/2026-11-17-baseline-7b-steady-noise-r2/meta.json) et [3](../../results/2026-11-17-baseline-7b-steady-noise-r3/meta.json). Entre ces révisions, le dépôt ajoute notamment le [script de répétition](../../tests/repeat_steady.sh). Les profils de charge et la configuration de service comparés restent identiques. Une référence Git locale ne suffit pas à vérifier tout l’état de la machine pendant l’essai.
-
-Pour reproduire le calcul des tokens/s, utilisez `successes.output_len.mean × successes.count ÷ benchmark_time_seconds`. Le champ voisin `output_tokens.mean` donne des valeurs légèrement différentes. Pour comparer à l’indicateur du banc, vérifiez toujours votre résultat contre `successes.throughput.output_tokens_per_sec`.
-
-</details>
-
-## 4. Décider si un changement a un effet (doc, calcul)
-
-Vous proposez maintenant une vraie comparaison. La configuration actuelle sera **A**, la référence. Vous changez un seul réglage et appelez cette version **B**, la variante. Par exemple, `max-num-seqs` limite le nombre de séquences que le moteur peut traiter ensemble.
-
-Avant de lancer un nouvel essai, écrivez votre décision à l’avance.
-
-1. **Quel résultat serait utile ?** Par exemple, diminuer d’au moins 0,3 s la moyenne des p95 du premier token. Ce chiffre est une hypothèse pédagogique. En pratique, choisissez-le avec les personnes qui utilisent le service.
-2. **Que faut-il préserver ?** Surveillez aussi les erreurs, le nombre de réponses servies et la durée totale. Un p95 calculé uniquement sur les réussites peut baisser si les requêtes lentes se mettent à échouer.
-3. **Que faut-il garder identique ?** Même modèle, machine, trajet, texte ou tirages comparables, rythme, échauffement, durée et méthode de calcul. Consignez ce qui peut varier.
-4. **Comment recueillir les mesures ?** Prévoyez plusieurs essais de chaque côté. Répartissez les essais A et B dans le temps pour limiter le risque de confondre l’effet du réglage avec un changement de la machine en cours de séance.
-5. **Comment juger ?** Calculez la différence entre les moyennes des deux séries. Estimez aussi l’incertitude de cette différence à partir des deux séries. Si les données restent compatibles avec une dégradation comme avec une amélioration, le verdict reste ouvert.
-
-### Lire une conclusion sans connaître les formules
-
-Un **intervalle de confiance** permet d’exprimer l’incertitude autour d’un écart mesuré. Prenez la moyenne de B moins celle de A. Pour un délai, une valeur négative correspond à une amélioration.
-
-Les trois exemples ci-dessous sont **fictifs**. Le gain utile choisi est toujours de 0,3 s. Essayez de décider avant de lire la dernière colonne.
-
-| Intervalle estimé pour B − A | Ce que les valeurs permettent encore | Décision prudente |
-|---|---|---|
-| De −0,8 à +0,2 s | Une baisse ou une hausse du délai | L’effet reste incertain. |
-| De −0,5 à −0,1 s | Une baisse qui pourrait se limiter à 0,1 s | L’amélioration paraît réelle, mais son utilité reste incertaine. |
-| De −0,7 à −0,4 s | Une baisse d’au moins 0,4 s sur tout l’intervalle | L’objectif de 0,3 s est soutenu par les données. Vérifiez aussi les erreurs et le débit. |
-
-Notre série actuelle ne contient que A. Elle aide à préparer la comparaison. Il manque encore les mesures de B.
-
-<details>
-<summary>Approfondir · Calculer la dispersion avec les trois p95</summary>
-
-La **moyenne** des trois p95 vaut environ 2,153 s. Le calcul suivant utilise davantage de décimales que le tableau affiché.
-
-1. Soustrayez cette moyenne à chacune des trois valeurs. Vous obtenez environ −0,502 s, −0,200 s et +0,701 s.
-2. Élevez ces écarts au carré, additionnez-les et divisez par `3 − 1 = 2` pour estimer la variance sur cet échantillon.
-3. Prenez la racine carrée. L’**écart-type** est d’environ **0,626 s**. Il exprime la dispersion dans la même unité que le délai.
-4. Rapportez l’écart-type à la moyenne. Le **coefficient de variation**, abrégé CV, vaut `100 × 0,626 ÷ 2,153 ≈ 29,1 %`.
-
-Ces 29,1 % mesurent la dispersion de **trois valeurs de p95**. Ils ne donnent ni la part des réponses lentes ni le gain minimal nécessaire pour retenir B.
-
-Le [calcul du dépôt](../../tests/noise.py) porte sur les valeurs avant arrondi. Le tableau compare les trois essais du 7B aux trois essais du modèle plus petit, le [1,5B, essai 1](../../results/2026-11-17-small-fp16-steady-noise-r1/stage_1_lifecycle_metrics.json), [essai 2](../../results/2026-11-17-small-fp16-steady-noise-r2/stage_1_lifecycle_metrics.json) et [essai 3](../../results/2026-11-17-small-fp16-steady-noise-r3/stage_1_lifecycle_metrics.json). Chaque médiane est la valeur du milieu parmi les trois répétitions.
-
-| Indicateur | 7B à 1 req/s, médiane | CV | 1,5B à 2 req/s, médiane | CV |
+| Quel délai mesure-t-on ? | Moyenne | Médiane | p95 | Maximum |
 |---|---:|---:|---:|---:|
-| TTFT p50 | 0,666 s | 10,5 % | 0,200 s | 2,0 % |
-| TTFT p95 | 1,954 s | 29,1 % | 0,416 s | 6,9 % |
-| TPOT p50 | 69,6 ms | 2,3 % | 25,6 ms | 0,7 % |
-| TPOT p95 | 130,6 ms | 18,7 % | 35,9 ms | 4,9 % |
-| Durée totale p95 | 23,5 s | 22,0 % | 7,73 s | 2,3 % |
-| Tokens de sortie/s | 146,0 | 2,7 % | 283,1 | 0,7 % |
-| Réussites/s | 0,979 | 0,2 % | 1,975 | 0,2 % |
-| Échecs | 0 | Indéfini | 0 | Indéfini |
+| Avant le premier texte | 0,776 s | 0,653 s | **1,652 s** | 2,523 s |
+| Jusqu’à la réponse complète | 11,10 s | 9,88 s | **23,48 s** | 32,94 s |
 
-Un CV exige une moyenne non nulle. Il est donc indéfini pour les échecs. Les deux séries diffèrent par le modèle, le format des poids, le débit demandé et l’installation. L’écart de dispersion n’est pas attribuable à la seule taille du modèle. La proximité d’une saturation pourrait amplifier les variations de la file d’attente. Il faudrait l’étudier sous des charges comparables.
-
-</details>
+**À vous.** Un collègue lit « p95 = 23,48 s » et dit que l’écran est resté vide aussi longtemps. Quel champ lui montreriez-vous ?
 
 <details>
-<summary>Approfondir · Calculer une marge à 95 % et planifier les répétitions</summary>
+<summary>Vérifier ma réponse</summary>
 
-Une méthode possible repose sur la loi de Student pour deux échantillons indépendants. Elle suppose ici une dispersion comparable des deux versions et des valeurs approximativement normales d’un essai à l’autre. Avec trois répétitions, on vérifie mal ces hypothèses. Si vous avez apparié les essais, par exemple en rejouant exactement les mêmes requêtes par paire, l’analyse doit tenir compte de cet appariement.
-
-Avec `n` essais de chaque côté, notez `sA` et `sB` les écarts-types des répétitions. Pour l’indicateur choisi, vous disposez d’une valeur par essai.
-
-```text
-écart-type commun = √((sA² + sB²) / 2)
-marge à 95 % = coefficient de Student × √(2 / n) × écart-type commun
-intervalle = (moyenne B − moyenne A) ± marge
-```
-
-Avec trois essais de chaque côté, les quatre degrés de liberté donnent un coefficient d’environ 2,776. Le facteur total vaut `2,776 × √(2 ÷ 3) ≈ 2,27`. En supposant provisoirement que B varie comme A, la marge prévue pour le TTFT p95 vaut `2,27 × 0,626 ≈ 1,42 s`, soit environ **66 %** de la moyenne de référence. C’est large face au gain de 0,3 s envisagé. Il faudrait recalculer la marge avec les deux écarts-types réellement observés.
-
-| Répétitions A et B | Facteur approximatif | Marge prévue pour le TPOT p50 du 7B | Marge prévue pour le TTFT p95 du 7B |
-|---|---:|---:|---:|
-| 3 et 3 | 2,27 | 5,3 % | 65,9 % |
-| 5 et 5 | 1,46 | 3,4 % | 42,4 % |
-| 10 et 10 | 0,94 | 2,2 % | 27,3 % |
-| 20 et 20 | 0,64 | 1,5 % | 18,6 % |
-
-Ces chiffres aident à prévoir l’effort. Ils ne garantissent pas qu’un effet sera détecté. Avec une seule répétition de B, on ne peut même pas estimer sa dispersion propre. Dix répétitions de chaque côté représentent déjà deux heures d’envoi prévu, hors démarrage et attente des dernières réponses.
-
-Les p95 varient davantage ici que le temps médian par token. Si le problème des utilisateurs porte sur le premier token, gardez cet indicateur. Vous pouvez prévoir davantage de répétitions ou tester des essais plus longs en mesurant à nouveau la dispersion des deux côtés. Pour l’[expérience V1 sur les textes longs](../sre/EXPERIENCE-V1.md), il faut établir une nouvelle référence.
+Je lui montre [la ligne 88](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L76-L88) sous `time_to_first_token`. Environ 95 % des réponses commencent en 1,652 s ou moins. Les 23,48 s de [la ligne 40](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L28-L40) concernent la fin. Les deux p95 peuvent correspondre à des questions différentes. Les soustraire ne donne donc pas la durée d’écriture d’une réponse particulière.
 
 </details>
 
-## 5. Un piège rencontré dans le lab
+## 5. Pourquoi refaire le test ? D’où vient le « bruit » ?
 
-Un [ancien essai du 7B](../../results/2026-11-17-baseline-7b-steady/stage_0_lifecycle_metrics.json) affiche **49,2 ms** entre deux tokens en médiane. Les trois nouveaux essais donnent **69,6 ms** au milieu de leurs trois médianes. On pourrait croire à un ralentissement important.
+On refait le même exercice deux fois. Dans chaque rapport, on prend **le même champ**, `time_to_first_token` puis `p95`, sur les **300 réponses réussies** de `stage_1`.
 
-Ouvrez l’[ancien plan d’envoi](../../results/2026-11-17-baseline-7b-steady/config.yaml). L’essai durait 180 s sans palier d’échauffement. Dans les nouveaux essais, l’envoi mesuré dure 300 s après 60 s d’échauffement. Plusieurs conditions ont changé. La cause de l’écart reste inconnue. Pour isoler l’effet d’un réglage, il faudrait mesurer les deux versions selon le même protocole.
+| Répétition | Attente du premier texte au milieu du groupe | Attente du premier texte au p95 |
+|---|---:|---:|
+| [`r1` · première mesure](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L76-L91) | 0,653 s | **1,652 s** |
+| [`r2` · deuxième mesure](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L76-L91) | 0,666 s | **1,954 s** |
+| [`r3` · troisième mesure](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L76-L91) | 0,786 s | **2,855 s** |
 
-## 6. Mise en pratique SRE
+**De combien le p95 a-t-il bougé ?** On retire la plus petite valeur de la plus grande. Cette différence s’appelle l’**étendue**.
 
-Quand vous êtes chargé de la fiabilité du service, une annonce de performance doit aider l’équipe à prendre une décision. Avant de la diffuser, vérifiez trois points.
+**2,855 − 1,652 = 1,203 s** d’écart entre les répétitions.
 
-- **Le problème de départ.** Mesurez-vous l’attente avant le début, la fluidité de la suite ou le temps nécessaire pour tout recevoir ?
-- **La qualité de la comparaison.** Les envois correspondent-ils au plan, les échecs ont-ils été comptés et les périodes sont-elles comparables ?
-- **La conclusion autorisée.** Avez-vous deux versions réellement testées et assez de répétitions pour distinguer l’effet utile de la variabilité ?
+C’est cette variation qu’on appelle ici le **bruit de mesure**. On l’observe en répétant l’essai. On sait par exemple que les textes générés changent. La longueur moyenne des questions passe de [509 tokens au premier essai](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L197-L201) à [522 au troisième](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L197-L201). Ces fichiers ne disent pas quelle part de l’écart vient de la longueur des textes, de la file ou du réseau.
 
-Une vérification simple consiste à essayer d’écrire votre conclusion sans le mot « plus rapide ». Vous devrez nommer ce qui a changé et pour qui.
+<a id="4-décider-si-un-changement-a-un-effet-doc-calcul"></a>
+## 6. Que répondre au collègue ?
 
-## 7. Exercices hors ligne
+> Le délai avant les premiers mots a déjà varié de plus d’une seconde au p95 avec le même réglage. Une demi-seconde gagnée sur un seul passage ne suffit donc pas à attribuer le gain au changement.
 
-### Exercice 1 · Trouver le bon p95
+Pour le vérifier, gardez la version actuelle **A** et préparez **B** avec un seul changement. Alternez plusieurs essais A et B avec les mêmes questions et le même rythme. Comparez les délais **et** les échecs. Si les requêtes lentes se mettent à échouer, le p95 des réussites peut baisser alors que le service se dégrade.
 
-Vous recevez deux chiffres pour l’essai 3 du 7B, 2,763 s et 2,855 s. Ouvrez le [résumé global](../../results/2026-11-17-baseline-7b-steady-noise-r3/summary_lifecycle_metrics.json) et le [palier de mesure](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json). Quel chiffre retenez-vous pour la comparaison ? Combien de requêtes ont été écartées et pourquoi ?
+**À retenir** · Pour lire un nouveau rapport, vérifiez dans l’ordre le nombre d’envois, les réussites, les échecs, puis le délai qui correspond à la plainte.
 
-<details>
-<summary>Corrigé · Justifier le choix du fichier</summary>
+[Refaire la comparaison dans le carnet](CARNET.md#module-1) · [Essayer l’atelier](atelier.html#module-1) · [Module 2 · Combien de temps avant les premiers mots ?](02-classes-de-charge-et-sli.md)
 
-Le champ `successes.latency.time_to_first_token.p95` vaut environ **2,855 s** dans le palier de mesure. Le résumé global donne **2,763 s** sur 360 réussites. Le palier n’en compte que 300. Les 60 autres appartiennent à l’échauffement. Utilisez le même périmètre pour les trois essais. Soustraire deux percentiles ne permettrait pas de retirer l’échauffement du résumé global.
+### Si vous voulez vérifier un autre chiffre
 
-</details>
-
-### Exercice 2 · Vérifier une affirmation différente
-
-Une personne prend maintenant l’essai 1 comme référence et l’essai 3 comme résultat final. Calculez la variation en pourcentage du débit de texte et celle du TTFT p95. Pourquoi n’obtenez-vous plus les 5,5 % annoncés ? Votre décision change-t-elle ?
-
-<details>
-<summary>Corrigé · Identifier la référence choisie</summary>
-
-Le débit passe de 146,0 à 148,7 tokens/s. Avec les chiffres arrondis, `(148,7 − 146,0) ÷ 146,0 × 100 ≈ 1,8 %`. Le TTFT p95 passe de 1,652 à 2,855 s, soit `(2,855 − 1,652) ÷ 1,652 × 100 ≈ 72,8 %` de hausse.
-
-La phrase initiale comparait les essais 2 et 3. En choisissant un autre point de départ, vous obtenez un autre écart. La conclusion ne change pas. Ces trois mesures décrivent la variabilité de la référence et aucune ne démontre l’effet d’une optimisation.
-
-</details>
-
-### Exercice 3 · Prendre une décision avec une incertitude
-
-Cas fictif. Une variante diminue la moyenne des p95 de 0,4 s. L’équipe a estimé une marge de 0,25 s de part et d’autre. Elle avait fixé comme objectif une baisse d’au moins 0,3 s. Calculez les bornes de l’intervalle pour B − A, puis rédigez une décision en une phrase.
-
-<details>
-<summary>Corrigé · Séparer la direction et l’ampleur de l’effet</summary>
-
-Le changement mesuré vaut −0,4 s. La borne basse vaut `−0,4 − 0,25 = −0,65 s`. La borne haute vaut `−0,4 + 0,25 = −0,15 s`. L’intervalle est entièrement négatif, mais reste compatible avec une baisse de seulement 0,15 s.
-
-Vous pouvez écrire « Les résultats soutiennent une réduction de l’attente, mais nous avons besoin d’une estimation plus précise avant d’annoncer un gain d’au moins 0,3 s. »
-
-</details>
-
-## Dans votre carnet
-
-Complétez la fiche du [module 1](CARNET.md#module-1) avec **trois lignes** sur la série réelle du 7B.
-
-1. Donnez le profil, le rythme, l’échauffement, la durée de mesure et le nombre de répétitions.
-2. Notez les trois p95 du premier token en secondes. Indiquez à quel indicateur se rapportent les 5,5 %.
-3. Donnez votre verdict et la comparaison qui manque pour conclure sur une optimisation.
-
-Votre note est prête si un collègue peut retrouver les chiffres, savoir ce que les utilisateurs ont attendu et comprendre pourquoi vous gardez une réserve.
-
-<details>
-<summary>Après rédaction · Comparer votre note à un exemple</summary>
-
-> Les trois essais du 7B utilisent le profil `steady` à 1 req/s, avec 60 s d’échauffement puis 300 s de mesure.
->
-> Les p95 du premier token valent 1,652 s, 1,954 s et 2,855 s. Les 5,5 % concernent le débit de texte entre les essais 2 et 3, où les réponses sont aussi plus longues en moyenne.
->
-> Je n’annoncerais pas une réduction de l’attente. Pour évaluer une optimisation, il faut répéter les mesures avec une variante et estimer l’incertitude de l’écart entre les deux séries.
-
-</details>
-
-<details>
-<summary>Sources et lectures facultatives</summary>
-
-- Le [profil steady](../../gitops/bench/profiles/steady.yaml), la [décision D-29](../DECISIONS.md) et le [calcul de la dispersion](../../tests/noise.py) documentent la méthode du lab.
-- L’[étude de cas sur le bruit](../sre/ETAT-DES-LIEUX.md#3-bruit-de-mesure) permet de retrouver les résultats des deux modèles.
-- Le [manuel statistique du NIST et de SEMATECH](https://itl.nist.gov/div898/handbook/prc/section3/prc31.htm) présente la comparaison de deux moyennes. Sa [section sur les écarts-types](https://itl.nist.gov/div898/handbook/prc/section2/prc261.htm) donne des repères sur la dispersion.
-- A. Georges, D. Buytaert et L. Eeckhout, [Statistically Rigorous Java Performance Evaluation](https://dri.es/files/oopsla07-georges.pdf), OOPSLA 2007, étudient l’incertitude des comparaisons de performance.
-
-</details>
-
-[Réviser ce module dans l’atelier](atelier.html#module-1) · [Suivant · Choisir le bon indicateur pour chaque usage](02-classes-de-charge-et-sli.md)
+- [Quel fichier ouvrir parmi les 11 du dossier ?](01-lire-les-fichiers.md) Retrouvez les réglages, les unités, les avertissements et les rapports du serveur.
+- [Comment a-t-on obtenu 29,1 % de variation ?](01-approfondir-mesures.md#variation) Refaire le calcul sur les trois p95.
+- [Le chat produit 5,5 % de texte en plus par seconde. Répond-il plus tôt ?](01-approfondir-mesures.md#debit) Comparer les essais 2 et 3.
+- [Puis-je recalculer le p95 moi-même ?](01-approfondir-mesures.md#recalculer) Utiliser un essai qui a conservé le détail de chaque question.

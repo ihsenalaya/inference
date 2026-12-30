@@ -8,7 +8,7 @@ Vous pouvez faire cet exercice en lisant les archives, sans préparer de certifi
 
 ## 1. À quoi sert le référentiel NCP-AIO ?
 
-Le **NCP-AIO** est une certification NVIDIA sur l’exploitation de systèmes d’intelligence artificielle. Son [programme officiel](https://www.nvidia.com/en-us/learn/certification/ai-operations-professional/) donne des exemples d’activités professionnelles. Le lab permet de travailler quelques-unes d’entre elles, en particulier la surveillance d’une machine et le diagnostic d’un ralentissement.
+Le **NCP-AIO** est une certification NVIDIA sur l’exploitation des systèmes d’IA. Son [programme officiel](https://www.nvidia.com/en-us/learn/certification/ai-operations-professional/) donne des exemples d’activités professionnelles. Le lab permet de travailler quelques-unes d’entre elles, en particulier la surveillance d’une machine et le diagnostic d’un ralentissement.
 
 <details>
 <summary>Si vous préparez la certification · Situer le lab dans les quatre domaines</summary>

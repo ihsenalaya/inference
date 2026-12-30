@@ -28,11 +28,46 @@ Un chiffre sans unité, une fraction sans dénominateur ou une hypothèse sans m
 
 ### Module 1
 
-[Une annonce de gain](01-mesurer-sans-se-tromper.md)
+[Relire le cours](01-mesurer-sans-se-tromper.md) · [Retrouver un fichier](01-lire-les-fichiers.md) · [Comparer les essais dans l’atelier](atelier.html#module-1)
 
-- J’ai comparé ___ répétitions du profil ___ sur le modèle ___ à ___ requête(s)/s. Échauffement de ___ s, puis ___ s de mesure.
-- Les trois p95 du premier token valent ___, ___ et ___ s. Les 5,5 % annoncés concernent ___ entre les essais ___ et ___.
-- Ma réponse à l’équipe est ___. Pour confirmer un effet, il manque ___.
+**Ma question.** Le chat commence à répondre une demi-seconde plus tôt après un réglage. Est-ce qu’une telle différence peut apparaître quand on répète simplement le même test ?
+
+1. J’ouvre [`meta.json`](../../results/2026-11-17-baseline-7b-steady-noise-r1/meta.json). Le modèle testé est ___ et les questions passent par ___.
+2. Je lis [`stages` dans le plan](../../results/2026-11-17-baseline-7b-steady-noise-r1/config.yaml#L45-L53). À un envoi par seconde, j’écarte les ___ premières questions car ___. Je garde les ___ suivantes.
+3. Je vérifie [les envois et les réussites](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L1-L26) puis [les échecs](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L255-L257). Sur ___ demandes, ___ ont réussi et ___ ont échoué.
+4. Le p95 de [`request_latency`](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L28-L40) vaut 23,48 s. Celui de [`time_to_first_token`](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L76-L88) vaut 1,652 s. Pour une plainte sur l’écran vide, je choisis ___ car ___.
+
+**À moi de comparer.** Dans chaque rapport, je retrouve le p95 du premier token. L’[unité](../../results/2026-11-17-baseline-7b-steady-noise-r1/inference-perf.partial.stage_1.yaml#L50-L63) est la seconde.
+
+| Rapport des 300 questions | Attente du premier texte au p95 |
+|---|---:|
+| [Essai 1](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L76-L91) | 1,652 s |
+| [Essai 2](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L76-L91) | ___ s |
+| [Essai 3](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L76-L91) | ___ s |
+
+Le plus grand délai moins le plus petit donne ___ − ___ = ___ s. Avant de conclure que le réglage m’a fait gagner 0,5 s, je propose de ___.
+
+<details>
+<summary>Vérifier mes réponses</summary>
+
+Le modèle `qwen-7b-awq` est derrière LiteLLM. Les 60 premières questions servent d’échauffement. Sur les 300 mesurées, 300 ont réussi, aucune n’a échoué. Le TTFT décrit l’attente avant le début du texte. Les 23,48 s concernent la réponse complète.
+
+Les trois p95 valent 1,652 s, 1,954 s et 2,855 s. Leur écart maximal est **2,855 − 1,652 = 1,203 s**. Un écart de 0,5 s sur un seul passage reste difficile à attribuer au réglage. Je propose de comparer plusieurs fois l’ancien et le nouveau réglage à charge identique.
+
+</details>
+
+<details>
+<summary>Défi facultatif · Produire 5,5 % de texte en plus par seconde réduit-il l’attente ?</summary>
+
+Dans [l’essai 2](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L108-L115) et [l’essai 3](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L108-L115), cherchez `throughput`, la quantité produite par seconde.
+
+- Texte produit (`output_tokens_per_sec`) · Je divise l’écart par le débit de départ. `(148,7 − 140,9) ÷ 140,9 × 100 ≈ ___ %`.
+- Réponses terminées (`requests_per_sec`) · Le débit passe de ___ à ___ réponse/s. Une réponse contient en moyenne ___ puis ___ tokens (`output_len.mean`).
+- Attente du premier texte · Au p95, l’écart entre les essais 3 et 2 vaut `2,855 − 1,954 = ___ s`. L’attente a donc ___.
+
+[Comparer avec le corrigé](01-approfondir-mesures.md#debit)
+
+</details>
 
 ### Module 2
 

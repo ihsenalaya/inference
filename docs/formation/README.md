@@ -54,8 +54,10 @@ Comptez environ **3 h** avec les exercices, hors approfondissements et atelier f
 | Module | Décision à prendre | Durée |
 |---|---|---:|
 | [0 · Suivre une réponse](00-premiers-pas.md) | Quels délais décrivent ce que voit la personne devant le chat ? | 15 min |
-| [1 · Mesurer sans se tromper](01-mesurer-sans-se-tromper.md) | Peut-on annoncer une amélioration de 5,5 % ? | 20 min |
+| [1 · Pourquoi refaire trois fois le même test du chat ?](01-mesurer-sans-se-tromper.md) | De combien l’attente varie-t-elle sans changer de réglage ? | 20 min |
 | [2 · Combien de temps avant les premiers mots ?](02-classes-de-charge-et-sli.md) | Le chat a répondu aux 60 questions. Combien de fois l’écran est-il resté vide plus de 10 secondes ? | 10 min |
+
+**Un nom de fichier vous bloque au module 1 ?** [Parcourez les 11 fichiers du premier essai](01-lire-les-fichiers.md). Chaque exemple part d’une question et montre où lire la réponse.
 
 ### Séance 2 · Fixer un objectif et répondre à une alerte · 40 min
 

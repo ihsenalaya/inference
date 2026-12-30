@@ -204,15 +204,34 @@ const modules = [
       " s pour Samir. La durée totale reste de 4 s pour les deux. Comparez les temps jusqu’au premier token pour connaître l’attente devant l’écran vide."
   },
   {
-    name:"Mesure", file:"01-mesurer-sans-se-tromper.md", title:"Le chat a-t-il gagné en vitesse ?",
-    intro:"On vous annonce une hausse de 5,5 % du débit de texte entre les essais 2 et 3. Les trois essais du 7B reprennent le même profil de charge.",
-    measure:"Attente du premier token au p95", source:"Archives du lab · Profil steady, trois paliers de 300 requêtes. Le p95 décrit la valeur sous laquelle se trouvent environ 95 % des temps observés.",
-    view:() => [1.652,1.954,2.855].map((v,i) => band("Essai " + (i+1),fr(v) + " s",[v/3*100])).join("") +
-      table(["Essai","Tokens/s","Réussites/s"],[[1,"146,0","0,979"],[2,"140,9","0,977"],[3,"148,7","0,980"]]),
-    prompt:"Quelle conclusion peut-on transmettre ?",
-    options:["Les réponses commencent 5,5 % plus vite.","Le service termine 5,5 % de requêtes en plus par seconde.","Le débit de texte augmente et le p95 du premier token s’allonge."],
+    name:"Mesure", file:"01-mesurer-sans-se-tromper.md", title:"Pourquoi répéter trois fois le même test ?",
+    intro:"Après un réglage, vous gagnez une demi-seconde sur le début des réponses. Le délai pourrait-il varier autant sans intervention ? Regardez trois essais du même modèle avec la même consigne.",
+    measure:"Attente du premier texte au p95",
+    source:"AKS · Qwen 7B sur T4 · 17 novembre 2026. À chaque essai, une question par seconde pendant 60 s d’échauffement, puis 300 s de mesure. Les 300 questions mesurées ont toutes reçu une réponse.",
+    view:() => {
+      const folder = "../../results/2026-11-17-baseline-7b-steady-noise-r";
+      const link = (url,text) => '<a target="_blank" rel="noopener" href="' + url + '">' + text + '</a>';
+      return '<p>Chaque barre représente un essai. Environ 95 % des réponses commencent dans le délai indiqué. Sur 300 réponses, environ 15 commencent plus tard.</p>' +
+        [1.652,1.954,2.855].map((v,i) =>
+          band(link(folder + (i+1) + "/stage_1_lifecycle_metrics.json#L76-L91","Essai " + (i+1)),fr(v) + " s",[v/3*100])
+      ).join("") +
+        '<details class="control"><summary>Retrouver les trois chiffres dans les rapports</summary><p>' +
+        "Les dossiers r1, r2 et r3 correspondent aux trois passages. Le " + link("../../tests/repeat_steady.sh","script actuel du lab") + " permet de répéter ce scénario. Dans " +
+        link(folder + "1/config.yaml","les réglages du premier essai") + ", cherchez stages. La période 0 prépare le service, la période 1 sert à la mesure.</p>" +
+        '<p>Le programme inference-perf rédige un rapport par période. Chaque lien « Essai » ouvre celui de la période 1. Pour trouver le délai du premier texte, suivez ces rubriques.</p>' +
+        '<p><code style="overflow-wrap:anywhere">successes → latency → time_to_first_token → p95</code></p></details>' +
+        '<details class="control"><summary>Complément · Plus de texte, moins d’attente ?</summary>' +
+        '<p>Comparez les essais 2 et 3. Sous <code>throughput</code>, cherchez <code style="overflow-wrap:anywhere">output_tokens_per_sec</code> pour les fragments de texte et <code style="overflow-wrap:anywhere">requests_per_sec</code> pour les réponses réussies.</p>' +
+        table(["Mesure","Essai 2","Essai 3"],[["Tokens/s","140,9","148,7"],["Réussites/s","0,977","0,980"],["Délai p95","1,954 s","2,855 s"]]) +
+        '<p>Pour chaque ligne, divisez l’écart par la valeur de départ, celle de l’essai 2, puis multipliez par 100. Ouvrez les questions pour vérifier vos calculs.</p>' +
+        '<details><summary>Combien de texte en plus par seconde ?</summary><p>(148,7 − 140,9) ÷ 140,9 × 100 ≈ 5,5 %. La longueur moyenne (<code>output_len</code> puis <code>mean</code>) passe de 144,24 à 151,72 tokens par réponse.</p></details>' +
+        '<details><summary>Combien de réponses en plus par seconde ?</summary><p>(0,980 − 0,977) ÷ 0,977 × 100 ≈ 0,3 %. Les deux essais terminent 300 réponses en presque autant de temps.</p></details>' +
+        '<details><summary>Le texte arrive-t-il plus tôt au p95 ?</summary><p>2,855 − 1,954 = 0,901 s de plus. L’attente augmente de 0,901 ÷ 1,954 × 100 ≈ 46 %, alors que le débit de texte augmente aussi.</p></details></details>';
+    },
+    prompt:"Quelle est l’étendue des trois p95 ? Repérez la barre la plus longue et retirez-lui la durée de la plus courte.",
+    options:["0,302 s","0,901 s","1,203 s"],
     answer:() => 2,
-    explain:() => "Les 5,5 % concernent les tokens produits par seconde. Entre les essais 2 et 3, le p95 augmente d’environ 46 %. Le rythme des réussites change peu. Ces répétitions montrent la variabilité du même profil."
+    explain:() => "2,855 − 1,652 = 1,203 s. Les trois répétitions présentent plus d’une seconde d’écart entre les extrêmes. Une demi-seconde gagnée sur un seul passage ne suffit donc pas à établir l’effet du réglage. Répétez la comparaison avec et sans ce réglage."
   },
   {
     name:"Documents", file:"02-classes-de-charge-et-sli.md", title:"Combien de temps avant les premiers mots ?",

@@ -21,6 +21,8 @@ Pour apprendre sans agent, ouvre directement le [cours](docs/formation/README.md
 
 ## 1. Ta mission de formateur
 
+Dans tout le dépôt, conserve le sigle **IA** sans le développer. Privilégie le terme précis quand tu parles du modèle, de l’inférence ou du serveur.
+
 Tu es mon formateur en **Site Reliability Engineering** (SRE). Ici, la fiabilité se juge du point de vue des personnes qui utilisent un service de génération de texte. J’ai déjà travaillé avec Azure, Terraform et Kubernetes. Vérifie mes acquis dans l’exercice si tu as un doute. Je débute en inférence et en SRE appliqué aux modèles de langage. Je veux devenir capable de prendre une décision d’exploitation, de la défendre avec des mesures et de revenir en arrière si elle aggrave le service.
 
 À la fin, je dois pouvoir répondre à ces questions sans ton aide.
