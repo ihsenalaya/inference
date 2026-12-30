@@ -1,6 +1,6 @@
 # Module 1 · Pourquoi refaire trois fois le même test du chat ?
 
-[Formation](README.md) · [Comment les résultats ont été collectés](#collecte) · [Les 11 fichiers expliqués](01-lire-les-fichiers.md) · [Exercice](CARNET.md#module-1)
+[Formation](README.md) · [La collecte](#collecte) · [Les 11 fichiers expliqués](01-lire-les-fichiers.md) · [Le cas des 5,5 %](#debit) · [Exercice](CARNET.md#module-1)
 
 > « On a changé un réglage. Le chat commence à répondre une demi-seconde plus tôt. Est-ce qu’on a vraiment gagné du temps ? »
 
@@ -259,11 +259,101 @@ Pour le vérifier, gardez la version actuelle **A** et préparez **B** avec un s
 
 **À retenir** · Pour lire un nouveau rapport, vérifiez dans l’ordre le nombre d’envois, les réussites, les échecs, puis le délai qui correspond à la plainte.
 
+<a id="3-enquêter-sur-les-55--annoncés"></a>
+<a id="debit"></a>
+## 7. Le chat produit 5,5 % de texte en plus par seconde. Répond-il plus vite ?
+
+> « Le tableau de bord est passé de 140,9 à 148,7 tokens par seconde. Peut-on annoncer aux utilisateurs qu’ils attendent moins ? »
+
+Pour le savoir, on va vérifier **combien de texte** le serveur produit, **combien de réponses** il termine et **combien de temps** les utilisateurs attendent. Ce sont trois questions différentes.
+
+### A. Comment produire plus de texte avec autant de réponses ?
+
+Imaginez deux séries de dix questions. Dans la première, on demande une définition courte. Dans la seconde, on demande aussi un exemple. Les chiffres ci-dessous sont fictifs. Chaque carré représente 100 tokens, des morceaux de texte.
+
+```text
+                          Texte produit en une minute
+10 réponses courtes       ■■■■■■■■■■              1 000 tokens
+10 réponses détaillées    ■■■■■■■■■■■■■■■■■■■■    2 000 tokens
+```
+
+Le **débit de texte** double, de 1 000 ÷ 60 ≈ **16,7 tokens/s** à 2 000 ÷ 60 ≈ **33,3 tokens/s**. Pourtant, dans les deux cas, on termine dix réponses en une minute. Pour savoir quand la première ligne apparaît, il nous manque encore le chronomètre.
+
+### B. D’où viennent les 5,5 % du lab ?
+
+Reprenons les **vrais essais 2 et 3** sur Qwen 7B et la T4. Le chiffre annoncé compare ces deux répétitions du même réglage. Dans les deux fichiers `stage_1_lifecycle_metrics.json` produits par inference-perf, ouvrez [le débit de l’essai 2](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L108-L115) et [celui de l’essai 3](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L108-L115). Sous `throughput` (« débit »), lisez `output_tokens_per_sec`.
+
+1. **Combien de texte en plus chaque seconde ?** 148,7 − 140,9 = **7,8 tokens/s**.
+2. **Que représente cet écart par rapport au départ ?** On divise par 140,9, le débit de l’essai 2. On multiplie par 100 pour exprimer le résultat en pourcentage. **7,8 ÷ 140,9 × 100 ≈ 5,5 %**.
+
+Pour comprendre cet écart, lisez maintenant `output_len` puis `mean`. C’est le nombre moyen de tokens par réponse selon le client. Il passe de [144,24](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L216-L218) à [151,72](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L216-L218). Voici comment on retrouve les débits.
+
+```mermaid
+flowchart TD
+    A["Même consigne · 1 question par seconde"] --> B["Essai 2 · 300 réponses"]
+    A --> C["Essai 3 · 300 réponses"]
+    B --> D["144,24 tokens par réponse en moyenne"]
+    C --> E["151,72 tokens par réponse en moyenne"]
+    D --> F["43 273 tokens en 307,14 s"]
+    E --> G["45 515 tokens en 306,11 s"]
+    F --> H["140,9 tokens par seconde"]
+    G --> I["148,7 tokens par seconde"]
+```
+
+On utilise les moyennes avant arrondi pour calculer les totaux. La durée inclut la fin des réponses encore en cours après les cinq minutes d’envoi. [Refaire les calculs avec les champs du JSON](01-approfondir-mesures.md#debit).
+
+**La longueur moyenne a augmenté de (151,72 − 144,24) ÷ 144,24 × 100 ≈ 5,2 %.** Le service a terminé 300 réponses en presque autant de temps. L’essentiel des 5,5 % vient donc du fait que les réponses contenaient davantage de texte. Ce test à une question par seconde ne mesure pas combien d’utilisateurs le service pourrait accepter au maximum.
+
+### C. Que voit la personne devant son écran ?
+
+Le **p95** est le délai dans lequel environ 95 % des réponses réussies commencent ou finissent, selon la colonne du rapport. Comparez les valeurs de [l’essai 2](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L25-L115) et de [l’essai 3](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L25-L115).
+
+| Mesure | Essai 2 | Essai 3 | Ce qu’on observe |
+|---|---:|---:|---|
+| Texte produit par seconde | 140,9 tokens | 148,7 tokens | +5,5 % de texte |
+| Réponses terminées par seconde | 0,977 | 0,980 | +0,3 %, presque stable |
+| Attente avant le premier texte au p95 (TTFT) | 1,954 s | 2,855 s | **0,901 s de plus** |
+| Attente jusqu’à la fin au p95 | 22,71 s | 33,15 s | **10,44 s de plus** |
+| Échecs | 0 sur 300 | 0 sur 300 | Toutes les demandes ont abouti |
+
+Pour la plainte sur l’écran vide, on compare les deux TTFT. **2,855 − 1,954 = 0,901 s**. Rapportée à l’attente de départ, la hausse vaut **0,901 ÷ 1,954 × 100 ≈ 46,1 %**. Ce pourcentage décrit la hausse du délai au p95. Il ne donne pas la proportion d’utilisateurs touchés.
+
+<details>
+<summary>À vous · Retrouver la variation du nombre de réponses par seconde et du temps total</summary>
+
+Pour chaque ligne, soustrayez la valeur de l’essai 2 à celle de l’essai 3. Divisez l’écart par la valeur de l’essai 2, puis multipliez par 100.
+
+- **Réponses terminées par seconde** · (0,980 − 0,977) ÷ 0,977 × 100 ≈ **+0,3 %**. Les deux essais ont servi presque autant de demandes par seconde.
+- **Temps total au p95** · (33,15 − 22,71) ÷ 22,71 × 100 ≈ **+46 %**. Le délai jusqu’à la fin a augmenté lui aussi.
+
+</details>
+
+**Verdict du lab.** À l’essai 3, le service a produit davantage de texte par seconde et les utilisateurs ont attendu plus longtemps au p95. Les réponses plus longues expliquent l’essentiel du gain de débit. La cause de l’attente supplémentaire reste inconnue. Les trois essais répètent la même configuration de référence. Aucune nouvelle version de vLLM n’a été évaluée ici.
+
+### D. En production, faut-il poursuivre le déploiement ?
+
+**Scénario fictif.** Vous testez une nouvelle version de vLLM sur une petite part du trafic. L’équipe a fixé comme objectif un p95 du premier token inférieur ou égal à **2 s**. Vous observez les mêmes valeurs que dans le tableau. La version actuelle tient l’objectif à 1,954 s. La nouvelle le dépasse à 2,855 s. Que faites-vous ?
+
+```mermaid
+flowchart TD
+    A["La nouvelle version respecte-t-elle le délai de 2 s au p95 ?"] -->|Non| B["Suspendre l’extension du déploiement"]
+    A -->|Oui| C["Vérifier la durée totale, les erreurs et les expirations"]
+    C -->|Dégradation| B
+    C -->|Objectifs tenus| D["Étendre progressivement et surveiller"]
+    B --> E["Limiter l’impact puis comparer les deux versions à charge égale"]
+```
+
+1. **Protéger les utilisateurs.** Garder la version actuelle disponible. Si les retards persistent sur la nouvelle version, rediriger le trafic concerné vers l’ancienne après avoir vérifié sa capacité.
+2. **Vérifier la comparaison.** Rejouer les mêmes questions sur chaque version, au même rythme, avec les mêmes limites de longueur. Contrôler les longueurs réellement obtenues et répéter les tests.
+3. **Chercher où le temps se perd.** Si le premier texte tarde, vérifier la file d’attente et le temps de traitement de la question. Si le texte commence vite puis avance lentement, regarder [le temps entre les tokens](01-approfondir-mesures.md#entre-tokens). Vérifier aussi l’activité du GPU et la mémoire disponible sur la carte pendant la même période.
+
+**À dire en entretien** · « Sur notre T4, le débit de texte a augmenté de 5,5 %. Les réponses étaient 5,2 % plus longues et le TTFT au p95 a augmenté de 0,901 seconde. Avant d’annoncer un gain pour les utilisateurs, je comparerais les deux versions à charge identique et je vérifierais les délais et les échecs. »
+
 [Refaire la comparaison dans le carnet](CARNET.md#module-1) · [Essayer l’atelier](atelier.html#module-1) · [Module 2 · Combien de temps avant les premiers mots ?](02-classes-de-charge-et-sli.md)
 
 ### Si vous voulez vérifier un autre chiffre
 
 - [Quel fichier ouvrir parmi les 11 du dossier ?](01-lire-les-fichiers.md) Retrouvez les réglages, les unités, les avertissements et les rapports du serveur.
 - [Comment a-t-on obtenu 29,1 % de variation ?](01-approfondir-mesures.md#variation) Refaire le calcul sur les trois p95.
-- [Le chat produit 5,5 % de texte en plus par seconde. Répond-il plus tôt ?](01-approfondir-mesures.md#debit) Comparer les essais 2 et 3.
+- [Pourquoi le gain de 5,5 % change-t-il si on part du premier essai ?](01-approfondir-mesures.md#reference) Changer la valeur de départ et refaire le calcul.
 - [Puis-je recalculer le p95 moi-même ?](01-approfondir-mesures.md#recalculer) Utiliser un essai qui a conservé le détail de chaque question.

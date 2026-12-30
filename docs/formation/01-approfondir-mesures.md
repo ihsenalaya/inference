@@ -54,6 +54,7 @@ Pour reproduire le calcul des tokens/s, utilisez `successes.output_len.mean × s
 
 Pour documenter la différence de révision, le [changement entre les deux versions](https://github.com/ihsenalaya/inference/compare/477927a...1c72c8c) porte sur les tableaux de bord, les règles et le script de répétition. On ne peut pas attribuer le premier lancement à ce script d’après sa seule présence dans le dépôt actuel.
 
+<a id="entre-tokens"></a>
 ## Pourquoi mesurer aussi le temps entre deux tokens ?
 
 Vous envoyez une question à 14 h 00 min 00 s. Les premiers mots apparaissent à 14 h 00 min 02 s. La réponse se termine à 14 h 00 min 12 s. Avez-vous attendu 2 secondes ou 12 secondes ? Cela dépend du moment qui vous intéresse.
@@ -73,7 +74,7 @@ Le **débit** mesure combien de travail le service accomplit par seconde. On peu
 <a id="debit"></a>
 ## Pourquoi parle-t-on aussi de 5,5 % ?
 
-Ce chiffre vient d’une **autre question posée aux mêmes résultats**. Combien de texte le service a-t-il produit par seconde ? Regardez dans [le rapport 2](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L108-L115) et [le rapport 3](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L108-L115) la rubrique `throughput`. Ce mot signifie **débit**, la quantité de travail réalisée par seconde.
+Le [cas pratique du module 1](01-mesurer-sans-se-tromper.md#debit) montre pourquoi on peut produire plus de texte et faire attendre les utilisateurs plus longtemps. Pour vérifier le calcul, ouvrez [le rapport 2](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L108-L115) et [le rapport 3](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L108-L115). Dans `successes`, la rubrique `throughput` donne les débits mesurés par le client.
 
 | Qu’a-t-on compté ? | Champ du rapport | Essai 2 | Essai 3 |
 |---|---|---:|---:|
@@ -84,8 +85,7 @@ Ce chiffre vient d’une **autre question posée aux mêmes résultats**. Combie
 
 **Pourquoi diviser par 140,9 ?** On cherche ce que représentent les 7,8 tokens supplémentaires par seconde par rapport au point de départ, l’essai 2. On calcule (148,7 − 140,9) ÷ 140,9 × 100 ≈ **+5,5 %**.
 
-<details>
-<summary>D’où viennent 140,9 et 148,7 ?</summary>
+### D’où viennent 140,9 et 148,7 ?
 
 Le rapport compte aussi le temps nécessaire pour terminer les réponses après le dernier envoi. Cherchez `benchmark_time_seconds` en haut du fichier pour retrouver cette durée totale. Les cinq minutes du plan concernent les **départs** des questions.
 
@@ -97,9 +97,7 @@ Le rapport compte aussi le temps nécessaire pour terminer les réponses après 
 
 Ce calcul reproduit le débit du rapport client. Dans les [contrôles de l’essai 3](../../results/2026-11-17-baseline-7b-steady-noise-r3/validation.json), inference-perf signale des différences entre son comptage de tokens et celui du serveur. Gardez donc la même convention quand vous comparez les essais.
 
-</details>
-
-Comment peut-on écrire plus de texte sans servir beaucoup plus de personnes ? À l’essai 3, les réponses étaient en moyenne plus longues. Le débit de texte s’obtient en multipliant le nombre de réponses par seconde par leur longueur moyenne. Avec les chiffres arrondis, 0,980 × 151,72 ≈ 148,7 tokens/s.
+**Vérification en sens inverse.** Le débit de texte s’obtient aussi en multipliant le nombre de réponses par seconde par leur longueur moyenne. Avec les chiffres arrondis, 0,980 réponse/s × 151,72 tokens/réponse ≈ 148,7 tokens/s.
 
 **Revenons à la personne devant l’écran.** Pour son attente, le calcul utile est 2,855 − 1,954 = **0,901 s de plus au p95**. Le début des réponses lentes s’est fait attendre davantage alors que le débit de texte augmentait. Ces deux observations sont compatibles.
 
@@ -247,6 +245,7 @@ Le champ `successes.latency.time_to_first_token.p95` vaut environ **2,855 s** da
 
 </details>
 
+<a id="reference"></a>
 ### Exercice 2 · Vérifier une affirmation différente
 
 Une personne prend maintenant l’essai 1 comme référence et l’essai 3 comme résultat final. Calculez la variation en pourcentage du débit de texte et celle du TTFT p95. Pourquoi n’obtenez-vous plus les 5,5 % annoncés ? Votre décision change-t-elle ?
