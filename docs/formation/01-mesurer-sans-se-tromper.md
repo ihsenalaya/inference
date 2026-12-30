@@ -1,12 +1,12 @@
 # Module 1 · Pourquoi refaire trois fois le même test du chat ?
 
-[Formation](README.md) · [Calcul du bruit](#bruit) · [Covariance](#covariance) · [Cas des 5,5 %](#debit) · [Exercice](CARNET.md#module-1)
+[Formation](README.md) · [Calcul du bruit](#bruit) · [Covariance](#covariance) · [4. Calcul des 5,5 %](#debit) · [Exercice](CARNET.md#module-1)
 
 > « Le chat commence à répondre une demi-seconde plus tôt. Est-ce grâce à mon nouveau réglage ? »
 
 **Pour le savoir, on a d’abord testé trois fois le chat sans changer le réglage.** On voulait voir de combien l’attente pouvait varier toute seule. C’est cette variation entre répétitions qu’on appelle ici le **bruit de mesure**.
 
-On va suivre une question, retrouver un chiffre par essai et calculer ce que représentent les **29,1 %** du lab. Vous pouvez tout faire avec les fichiers du dépôt, sans démarrer de machine.
+On va suivre une question et retrouver deux pourcentages dans les résultats du lab. Les **29,1 %** décrivent la variation de l’attente entre trois essais. Les **[5,5 %](#debit)** décrivent la hausse du débit de texte entre les essais 2 et 3. Vous pouvez refaire les calculs avec les fichiers du dépôt, sans démarrer de machine.
 
 ## 1. Qu’a-t-on chronométré ?
 
@@ -125,7 +125,8 @@ Le signe est positif. Dans les deux premiers essais, les deux délais sont sous 
 </details>
 
 <a id="4-décider-si-un-changement-a-un-effet-doc-calcul"></a>
-## 4. Que peut-on conclure pour le chat ?
+<a id="4-que-peut-on-conclure-pour-le-chat-"></a>
+### Que peut-on conclure pour le chat ?
 
 **On ne peut pas attribuer le gain de 0,5 s au nouveau réglage après un seul essai.** Le p95 a déjà varié de 1,203 s entre deux répétitions de la référence. La longueur moyenne des questions passe par exemple de [509 tokens](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L197-L201) à [522 tokens](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L197-L201) entre les essais 1 et 3. On ne sait pas quelle part de la variation elles expliquent.
 
@@ -133,17 +134,50 @@ Les **29,1 %** décrivent la dispersion des trois p95. Ils ne donnent ni le pour
 
 **Décision SRE.** Alterner plusieurs fois l’ancien et le nouveau réglage avec les mêmes questions au même rythme. Vérifier si le p95 baisse de façon régulière, puis contrôler la durée totale et les échecs. Si les requêtes lentes se mettent à échouer, le p95 des réussites peut baisser alors que le service se dégrade.
 
-[Refaire le calcul dans le carnet](CARNET.md#module-1) · [Comparer les trois essais](atelier.html#module-1) · [Passer au module 2](02-classes-de-charge-et-sli.md)
-
----
-
 <a id="3-enquêter-sur-les-55--annoncés"></a>
 <a id="debit"></a>
-## Cas pratique · Le chat produit 5,5 % de texte en plus par seconde. Répond-il plus vite ?
+## 4. Comment avons-nous calculé les 5,5 % ?
 
-> « Le tableau de bord est passé de 140,9 à 148,7 tokens par seconde. Peut-on annoncer aux utilisateurs qu’ils attendent moins ? »
+Nous avons comparé **les essais 2 et 3**. Cette fois, on compte combien de morceaux de texte (tokens) le serveur produit chaque seconde, toutes réponses confondues. C’est le **débit de texte**.
 
-Pour le savoir, on va vérifier **combien de texte** le serveur produit, **combien de réponses** il termine et **combien de temps** les utilisateurs attendent. Ce sont trois questions différentes.
+```text
+Essai 2    ████████████████████████████    140,9 tokens/s
+Essai 3    ██████████████████████████████  148,7 tokens/s
+```
+
+**Où retrouver ces deux valeurs ?** Dans les rapports `stage_1_lifecycle_metrics.json` produits par inference-perf, ouvrez [l’essai 2](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L108-L115) et [l’essai 3](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L108-L115). Sous `throughput` (« débit »), lisez `output_tokens_per_sec`. On arrondit ici à une décimale.
+
+### Étape A — Calculer la différence
+
+On soustrait le débit de départ (essai 2) au débit d’arrivée (essai 3).
+
+**148,7 − 140,9 = 7,8 tokens/s supplémentaires.**
+
+### Étape B — Calculer le pourcentage
+
+**Pourquoi diviser par 140,9 ?** Parce que c’est notre valeur de départ. On cherche combien représentent les 7,8 tokens/s supplémentaires par rapport à ce que le serveur produisait déjà à l’essai 2.
+
+La formule générale s’applique à toute variation par rapport à une valeur de départ positive.
+
+```math
+\text{Variation en pourcentage} = \frac{\text{Nouvelle valeur} - \text{Ancienne valeur}}{\text{Ancienne valeur}} \times 100
+```
+
+Remplaçons les deux valeurs par celles du lab.
+
+```math
+\frac{148{,}7 - 140{,}9}{140{,}9} \times 100
+= \frac{7{,}8}{140{,}9} \times 100
+\approx \boxed{5{,}5\%}
+```
+
+Sur une calculatrice, tapez **7,8 ÷ 140,9**. Vous obtenez environ **0,05536**. Multipliez par 100 pour obtenir **5,536 %**, soit **5,5 %** après arrondi.
+
+Le calcul est correct. **Mais avons-nous réellement amélioré notre service ?**
+
+### Étape C — Vérifier ce que les utilisateurs ont gagné
+
+Les deux essais ont terminé **300 réponses**. Pour comprendre pourquoi le serveur a produit plus de texte, regardons la longueur de ces réponses.
 
 <details>
 <summary>Exemple simple · Comment produire plus de texte avec autant de réponses ?</summary>
@@ -160,14 +194,7 @@ Le **débit de texte** double, de 1 000 ÷ 60 ≈ **16,7 tokens/s** à 2 000 ÷ 
 
 </details>
 
-### D’où viennent les 5,5 % du lab ?
-
-Reprenons les **vrais essais 2 et 3** sur Qwen 7B et la T4. Le chiffre annoncé compare ces deux répétitions du même réglage. Dans les deux fichiers `stage_1_lifecycle_metrics.json` produits par inference-perf, ouvrez [le débit de l’essai 2](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L108-L115) et [celui de l’essai 3](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L108-L115). Sous `throughput` (« débit »), lisez `output_tokens_per_sec`.
-
-1. **Combien de texte en plus chaque seconde ?** 148,7 − 140,9 = **7,8 tokens/s**.
-2. **Que représente cet écart par rapport au départ ?** On divise par 140,9, le débit de l’essai 2. On multiplie par 100 pour exprimer le résultat en pourcentage. **7,8 ÷ 140,9 × 100 ≈ 5,5 %**.
-
-Pour comprendre cet écart, lisez maintenant `output_len` puis `mean`. C’est le nombre moyen de tokens par réponse selon le client. Il passe de [144,24](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L216-L218) à [151,72](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L216-L218). Voici comment on retrouve les débits.
+Dans les mêmes rapports, lisez `output_len` puis `mean`. C’est le nombre moyen de tokens par réponse selon le client. Il passe de [144,24](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L216-L218) à [151,72](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L216-L218). Voici comment on retrouve les débits.
 
 ```mermaid
 flowchart TD
@@ -239,3 +266,5 @@ flowchart TD
 - [Quel fichier ouvrir parmi les 11 du dossier ?](01-lire-les-fichiers.md) Retrouvez les réglages, les unités, les avertissements et les rapports du serveur.
 - [Pourquoi le gain de 5,5 % change-t-il si on part du premier essai ?](01-approfondir-mesures.md#reference) Changer la valeur de départ et refaire le calcul.
 - [Puis-je recalculer le p95 moi-même ?](01-approfondir-mesures.md#recalculer) Utiliser un essai qui a conservé le détail de chaque question.
+
+[Refaire le calcul dans le carnet](CARNET.md#module-1) · [Comparer les trois essais](atelier.html#module-1) · [Passer au module 2](02-classes-de-charge-et-sli.md)
