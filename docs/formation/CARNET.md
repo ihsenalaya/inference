@@ -47,12 +47,16 @@ Un chiffre sans unité, une fraction sans dénominateur ou une hypothèse sans m
 
 Le plus grand délai moins le plus petit donne ___ − ___ = ___ s. Avant de conclure que le réglage m’a fait gagner 0,5 s, je propose de ___.
 
+**Calcul du bruit.** En suivant [les trois étapes du cours](01-mesurer-sans-se-tromper.md#bruit), je trouve une moyenne de ___ s et un écart-type de ___ s. Je divise l’écart-type par la moyenne puis je multiplie par 100. Le coefficient de variation vaut ___ %. Quelles sont les trois observations que je viens de comparer ?
+
 <details>
 <summary>Vérifier mes réponses</summary>
 
 Le modèle `qwen-7b-awq` est derrière LiteLLM. Les 60 premières questions servent d’échauffement. Sur les 300 mesurées, 300 ont réussi, aucune n’a échoué. Le TTFT décrit l’attente avant le début du texte. Les 23,48 s concernent la réponse complète.
 
 Les trois p95 valent 1,652 s, 1,954 s et 2,855 s. Leur écart maximal est **2,855 − 1,652 = 1,203 s**. Un écart de 0,5 s sur un seul passage reste difficile à attribuer au réglage. Je propose de comparer plusieurs fois l’ancien et le nouveau réglage à charge identique.
+
+Je compare les **trois p95**, un par essai. Avec le tableau arrondi, le calcul donne **0,626 ÷ 2,154 × 100 ≈ 29,1 %**. Le résultat décrit la dispersion des p95 autour de leur moyenne.
 
 </details>
 

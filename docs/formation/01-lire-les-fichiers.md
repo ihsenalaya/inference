@@ -98,6 +98,104 @@ Première question                            Dernière question    Dernière fi
 
 Dans [les lignes 1 à 26 du rapport de mesure](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L1-L26), on trouve `send_duration` et `benchmark_time_seconds`. Divisez les 300 envois par 299,02 s pour retrouver **1,003 envoi/s**. Divisez les 300 réussites par 306,55 s pour retrouver [**0,979 réponse terminée/s**](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L108-L115). Ces deux rythmes peuvent coexister sans qu’aucune question ait échoué.
 
+<a id="lecture-json"></a>
+<details>
+<summary>Lire le rapport des 300 questions ligne par ligne · Envois, échecs et délais</summary>
+
+**C’est le bilan des 300 questions de la phase de mesure.** Dans [les réglages du rapport](../../results/2026-11-17-baseline-7b-steady-noise-r1/config.yaml#L73-L78), `per_stage: true` demande un bilan par étape et `per_request: false` désactive le rapport par question.
+
+| Partie du nom | Ce qu’elle vous dit |
+|---|---|
+| `stage_1` | On lit les cinq minutes de mesure. |
+| `lifecycle` | On suit la vie d’une demande, de l’envoi à la fin de la réponse. |
+| `metrics` | Le programme a calculé des nombres à partir de ces observations. |
+| `.json` | Les accolades regroupent les informations. Les mots entre guillemets nomment les valeurs. |
+
+[Ouvrez le vrai rapport](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json). Les noms se répètent. Pour trouver le bon chiffre, cherchez d’abord le nom du groupe avec **Ctrl+F**, puis le champ à l’intérieur.
+
+#### Le test a-t-il envoyé les 300 questions prévues ?
+
+Dans [`load_summary`](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L3-L24), le programme résume les envois. Voici les champs utiles, arrondis.
+
+```json
+{
+  "load_summary": {
+    "count": 300,
+    "requested_rate": 1.0,
+    "achieved_rate": 1.003
+  }
+}
+```
+
+On demandait **1 envoi/s** (`requested_rate`). On a obtenu **1,003 envoi/s** (`achieved_rate`) et **300 envois** (`count`). Le programme a tenu la cadence. Si le test avait envoyé deux fois moins de questions, un meilleur délai aurait pu s’expliquer par une charge plus faible.
+
+#### Les 300 demandes ont-elles réussi ?
+
+Dans [`successes`](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L25-L28), `count` vaut **300**. Dans [`failures`](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L255-L258), il vaut **0**. Le taux de réussite technique est donc **300 ÷ 300 × 100 = 100 %**.
+
+Une réponse peut réussir et arriver très tard. C’est pourquoi on vérifie maintenant les délais.
+
+#### Combien de temps avant les premiers mots ?
+
+Ouvrez [les lignes 76 à 91](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L76-L91). Voici le chemin jusqu’au chiffre qui nous intéresse. On a masqué les champs voisins pour que vous voyiez comment les accolades s’emboîtent.
+
+```json
+{
+  "successes": {
+    "latency": {
+      "time_to_first_token": {
+        "p95": 1.651653312549479
+      }
+    }
+  }
+}
+```
+
+Lisez de haut en bas. Parmi les **réussites** (`successes`), on examine les **délais** (`latency`), puis le **temps avant le premier token** (`time_to_first_token`). Le point correspond à notre virgule décimale. Le [relevé complémentaire](../../results/2026-11-17-baseline-7b-steady-noise-r1/inference-perf.partial.stage_1.yaml#L50-L63) précise l’unité avec `units: s`, pour secondes.
+
+| Champ | Valeur arrondie | Comment la lire |
+|---|---:|---|
+| `min` | 0,193 s | La réponse la plus rapide a commencé après 193 millisecondes. |
+| `mean` | 0,776 s | C’est la somme des 300 attentes divisée par 300. |
+| `median` | 0,653 s | La moitié des réponses ont commencé dans ce délai. |
+| **`p95`** | **1,652 s** | Environ 95 % ont commencé dans ce délai. |
+| `p99` | 1,940 s | Environ 99 % ont commencé dans ce délai. |
+| `max` | 2,523 s | C’est l’attente la plus longue avant le premier texte. |
+
+**Pourquoi suivre le p95 ?** La moyenne est inférieure à une seconde. Pourtant, certaines personnes attendraient plus de deux secondes. On veut suivre les attentes longues sans fonder notre avis sur la seule réponse la plus lente.
+
+Imaginez qu’on range les 300 attentes de la plus courte à la plus longue.
+
+```text
+Début rapide                                     Début lent
+│                                                    │
+├──────── environ 285 réponses ─────────────────┬─ 15 ┤
+                                              ↑
+                                  p95 ≈ 1,652 s
+```
+
+Le **95ᵉ percentile**, abrégé **p95**, se situe vers la 285ᵉ place car **300 × 0,95 = 285**. Il reste environ **300 − 285 = 15** attentes plus longues. Le programme peut calculer le seuil entre deux observations proches.
+
+#### Et pour recevoir la réponse complète ?
+
+Cherchez maintenant [`request_latency`](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L28-L43). Le chronomètre part du même instant, mais on le lit à la fin.
+
+| Quel délai mesure-t-on ? | Moyenne | Médiane | p95 | Maximum |
+|---|---:|---:|---:|---:|
+| Avant le premier texte | 0,776 s | 0,653 s | **1,652 s** | 2,523 s |
+| Jusqu’à la réponse complète | 11,10 s | 9,88 s | **23,48 s** | 32,94 s |
+
+**À vous.** Un collègue lit « p95 = 23,48 s » et dit que l’écran est resté vide aussi longtemps. Quel champ lui montreriez-vous ?
+
+<details>
+<summary>Vérifier ma réponse</summary>
+
+Je lui montre [la ligne 88](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L76-L88) sous `time_to_first_token`. Environ 95 % des réponses commencent en 1,652 s ou moins. Les 23,48 s de [la ligne 40](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L28-L40) concernent la fin. Les deux p95 peuvent correspondre à des questions différentes. Les soustraire ne donne donc pas la durée d’écriture d’une réponse particulière.
+
+</details>
+
+</details>
+
 <a id="unite"></a>
 ## 3. Vérifier l’unité grâce aux deux fichiers YAML
 
@@ -164,7 +262,32 @@ En haut, `global` contient des listes vides, écrites `[]`. Descendez dans [`rep
 <a id="origine"></a>
 ## 6. Comment ces fichiers sont-ils arrivés dans le dépôt ?
 
-Le [schéma du module 1](01-mesurer-sans-se-tromper.md#collecte) suit un seul rapport. Le même mécanisme a servi pour tous les rapports du premier essai.
+**Qui tenait le chronomètre sur Azure ?** Kubernetes a lancé une tâche temporaire appelée *Job*. Elle a démarré un *Pod*, l’environnement où tournait inference-perf, [sur une machine du groupe CPU](https://github.com/ihsenalaya/inference/blob/477927a17653ca1f21986cd57c9c7def9e9c110b/gitops/bench/templates/job.yaml#L25-L37). La T4 servait au calcul des réponses.
+
+Voici la commande exécutée **dans ce Pod** le jour du test. Vous pouvez suivre toute la collecte sans relancer le lab.
+
+```bash
+inference-perf --config_file /cfg/config.yml
+```
+
+`--config_file` indique où lire les consignes. Le programme chronomètre chaque demande. Pour cette étape, il regroupe les **300 délais avant le premier token** d’un côté et les **300 durées totales** de l’autre. Il calcule la moyenne et les autres statistiques de chaque groupe, puis écrit le rapport.
+
+**Comment le fichier sort-il du Pod ?** Le dossier `/results` du Pod est [temporaire](https://github.com/ihsenalaya/inference/blob/477927a17653ca1f21986cd57c9c7def9e9c110b/gitops/bench/templates/job.yaml#L48-L56). Pour pouvoir relire les résultats après sa suppression, le lab en a gardé une copie sur le poste qui a lancé le test.
+
+```mermaid
+flowchart TD
+    subgraph AKS["Dans le cluster AKS"]
+        A["inference-perf écrit le rapport dans /results"] --> B["La tâche écrit le nom puis le contenu du fichier dans son journal"]
+    end
+    subgraph LOCAL["Sur le poste du lab"]
+        C["Le script enregistre le journal dans run.log"] --> D["Python repère le nom du fichier et recopie le JSON"]
+        D --> E["Le rapport se trouve dans results/…-noise-r1/"]
+    end
+    B -->|kubectl logs| C
+    E --> F["Le rapport est publié dans le dépôt GitHub"]
+```
+
+Le même mécanisme sert pour les autres rapports du premier essai.
 
 ```text
 inference-perf produit 10 fichiers
@@ -204,13 +327,29 @@ Les repères `BEGIN` et `END` délimitent les résultats au milieu des autres me
 
 ### Sur le poste, comment le script reconstitue-t-il un fichier ?
 
-Le [script de l’époque](https://github.com/ihsenalaya/inference/blob/477927a17653ca1f21986cd57c9c7def9e9c110b/lab.sh#L362-L379) récupérait le journal du Job avec `kubectl logs` et l’enregistrait dans `run.log`. Les journaux sont [exclus du dépôt](../../.gitignore#L11). Voici le repère observé à la ligne 2 200 de la copie locale.
+Le [script du lab à la date du test](https://github.com/ihsenalaya/inference/blob/477927a17653ca1f21986cd57c9c7def9e9c110b/lab.sh#L359-L374) a attendu la fin du Job, puis a récupéré son journal avec cette commande.
 
-```text
-=== FILE stage_1_lifecycle_metrics.json
+```bash
+kubectl -n inference logs "job/$name" >"$out/run.log" 2>&1 || true
 ```
 
-Python crée un fichier de ce nom dans le dossier de l’essai. Il y recopie les lignes suivantes jusqu’au prochain repère. Pour ce premier essai, le contenu du JSON extrait du journal correspond à celui du fichier publié, à la présentation des fins de ligne près.
+`kubectl` interroge Kubernetes. `-n inference` désigne l’espace du lab. `logs` lit le journal de la tâche dont le script connaît le nom (`$name`). Le signe `>` enregistre le texte dans le dossier de l’essai (`$out`).
+
+**La preuve dans notre essai.** À 03 h 23 min 44 s, le journal local annonce la création du rapport. Plus loin, on retrouve le nom du fichier, puis ses premières lignes. Voici deux extraits raccourcis.
+
+```text
+Report saved to: /results/stage_1_lifecycle_metrics.json
+
+=== FILE stage_1_lifecycle_metrics.json
+{
+  "benchmark_time_seconds": 306.5495499480003,
+  "load_summary": {
+    "count": 300,
+```
+
+[Comparez avec le début du JSON publié](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L1-L5). On retrouve la durée et les 300 envois. **inference-perf a calculé les résultats dans AKS. Python a recopié le rapport sur le poste.** Le détail de chaque question n’a pas été conservé dans cet essai.
+
+Les journaux comme `run.log` sont [exclus du dépôt](../../.gitignore#L11). Les extraits ci-dessus proviennent de la copie locale. Le JSON reconstitué correspond à celui du dépôt, à la présentation des fins de ligne près.
 
 **Pourquoi vérifier le fichier après la collecte ?** Dans la [commande historique](https://github.com/ihsenalaya/inference/blob/477927a17653ca1f21986cd57c9c7def9e9c110b/lab.sh#L362), `2>&1` enregistre aussi les messages d’erreur et `|| true` laisse le script continuer même si la lecture du journal échoue. La simple présence de `run.log` ne garantit donc pas que le rapport est complet.
 

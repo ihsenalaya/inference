@@ -130,7 +130,7 @@ Notre série actuelle ne contient que A. Elle aide à préparer la comparaison. 
 <a id="variation"></a>
 ## Combien représentent les écarts entre les trois p95 en pourcentage ?
 
-Dans le [cours](01-mesurer-sans-se-tromper.md), on a mesuré un écart de **1,203 s** entre le meilleur et le pire p95 du premier token. Pour comparer la variabilité de deux mesures qui utilisent des unités différentes, on peut aussi exprimer la dispersion en pourcentage de la moyenne.
+Le [calcul du bruit dans le cours](01-mesurer-sans-se-tromper.md#bruit) part des trois p95 arrondis au millième de seconde. La moyenne obtenue à la main vaut environ **2,154 s**. Avec toutes les décimales du JSON, elle vaut **2,15346 s**. Dans les deux cas, le coefficient de variation arrondi à une décimale vaut **29,1 %**.
 
 Le programme [`tests/noise.py`](../../tests/noise.py) lit les trois rapports. Il compare les **trois p95**, un par répétition. On lui demande de résumer leur dispersion pour la comparer à celle d’autres mesures, par exemple le nombre de réponses par seconde.
 
