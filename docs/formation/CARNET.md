@@ -73,6 +73,15 @@ Dans [l’essai 2](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_
 
 </details>
 
+**À moi de décider sur la T4.** Dans le [graphique de décembre](../../results/2026-12-30-aks-t4-rejeu-bc/ecarts-p95.svg), C est plus rapide dans ___ paires sur trois. Quel réglage garder si je veux gagner au moins 300 ms ? Pourquoi le septième passage ne donne-t-il pas une quatrième comparaison ?
+
+<details>
+<summary>Corrigé · Regarder de combien on gagne</summary>
+
+C gagne 0,811 et 1,364 ms sur deux paires, mais perd 13,060 ms sur la première. En moyenne, l’attente au p95 augmente d’environ 3,6 ms. Je garde B à un envoi par seconde. C04 est un passage réussi auquel il manque un B04 pour former une paire. [Relire la décision et ouvrir les fichiers](01-mesurer-sans-se-tromper.md#rejeu).
+
+</details>
+
 ### Module 2
 
 [Combien de temps avant les premiers mots ?](02-classes-de-charge-et-sli.md)

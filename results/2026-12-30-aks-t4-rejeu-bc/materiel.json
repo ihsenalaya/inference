@@ -1,0 +1,31 @@
+{
+  "utc": "2026-12-30T12:34:32Z",
+  "vmss": [
+    {
+      "capacity": 1,
+      "sku": "Standard_NC4as_T4_v3"
+    },
+    {
+      "capacity": 1,
+      "sku": "Standard_D4as_v7"
+    }
+  ],
+  "pods": [
+    {
+      "role": "rejeu-cpu",
+      "node_type": "platform",
+      "image": "docker.io/library/python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76",
+      "gpu_limit": null,
+      "restarts": 0
+    },
+    {
+      "role": "rejeu-gpu",
+      "node_type": "inference",
+      "image": "docker.io/vllm/vllm-openai@sha256:befccf0e7e4089aa23926bb6f887a85c0d46c2a99e6de5c5ffdf5cb7957c5b34",
+      "gpu_limit": "1",
+      "restarts": 0
+    }
+  ],
+  "gpu_model_mib_driver": "Tesla T4, 16384, 580.95.05",
+  "revision_Qwen": "b25037543e9394b818fdfca67ab2a00ecc7dd641"
+}

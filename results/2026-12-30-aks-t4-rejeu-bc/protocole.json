@@ -1,0 +1,29 @@
+{
+  "objet": "P95 du délai avant le premier fragment de texte, au rythme de 1 envoi/s",
+  "A": "Référence historique du 17 novembre 2026, trois essais non appariés par LiteLLM",
+  "B": "vLLM sans surcharge de max-num-seqs",
+  "C": "vLLM avec --max-num-seqs 16",
+  "choix": "En A, environ 11 à 13 demandes en vol en moyenne côté client. Tester si plafonner les séquences du moteur à 16 améliore les attentes longues ou crée une file.",
+  "commun": {
+    "gpu": "une NVIDIA T4",
+    "modele": "Qwen/Qwen2.5-7B-Instruct-AWQ",
+    "dtype": "float16",
+    "max_model_len": 4096,
+    "gpu_memory_utilization": 0.9,
+    "prefix_caching": false,
+    "chemin": "client CPU vers Pod vLLM:8000/v1/completions, sans passerelle",
+    "duree_limite_requete_s": 120,
+    "temperature": 0,
+    "seed": 71,
+    "ignore_eos": true,
+    "grille_sha256": "fd4cad3921a9c744d4a1755696271d0e7c5dde875809c02b3e4c7cfda1b45435",
+    "echauffement": 60,
+    "envois_mesures": 300,
+    "periode_s": 1,
+    "attente_fin_echauffement": true
+  },
+  "ordre": "BC CB BC CB BC CB BC CB BC CB. Redémarrage du moteur au changement de réglage, même Pod GPU. Un contrôle préalable de trois envois hors analyse.",
+  "analyse": "P95 interpolé sur les réussites de chaque essai. Calculer C moins B dans chaque paire, moyenne des 10 différences et intervalle de Student exploratoire à 95 %. Plus petit = meilleur.",
+  "decision": "Pour recommander C à cette charge, gain moyen du p95 TTFT d’au moins 0,3 s avec borne haute de l’intervalle ≤ −0,3 s, sans hausse des erreurs ni dégradation moyenne de plus de 5 % du p95 total ou baisse de débit servi de plus de 5 %. Seuils pédagogiques. Sinon garder la référence et expliquer.",
+  "controle": "Vérifier couverture, corps envoyés, cadence, longueurs entrée et sortie, état GPU et échecs. Signaler tout retard d’envoi de plus de 100 ms. Rapporter séparément les variations de texte généré."
+}

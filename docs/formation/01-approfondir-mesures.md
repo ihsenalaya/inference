@@ -103,29 +103,29 @@ Ce calcul reproduit le débit du rapport client. Dans les [contrôles de l’ess
 
 ## Préparer une comparaison entre deux réglages
 
-Vous proposez maintenant une vraie comparaison. La configuration actuelle sera **A**, la référence. Vous changez un seul réglage et appelez cette version **B**, la variante. Par exemple, `max-num-seqs` limite le nombre de séquences que le moteur peut traiter ensemble.
+Dans la [séance du 30 décembre](01-mesurer-sans-se-tromper.md#rejeu), la configuration de référence s’appelle **B** et la variante **C**. Seule C fixe `max-num-seqs` à 16 pour limiter le nombre de séquences traitées ensemble. A désigne la séance historique de novembre, avec d’autres demandes.
 
 Avant de lancer un nouvel essai, écrivez votre décision à l’avance.
 
 1. **Quel résultat serait utile ?** Par exemple, diminuer d’au moins 0,3 s la moyenne des p95 du premier token. Ce chiffre est une hypothèse pédagogique. En pratique, choisissez-le avec les personnes qui utilisent le service.
 2. **Que faut-il préserver ?** Surveillez aussi les erreurs, le nombre de réponses servies et la durée totale. Un p95 calculé uniquement sur les réussites peut baisser si les requêtes lentes se mettent à échouer.
 3. **Que faut-il garder identique ?** Même modèle, machine, trajet, texte ou tirages comparables, rythme, échauffement, durée et méthode de calcul. Consignez ce qui peut varier.
-4. **Comment recueillir les mesures ?** Prévoyez plusieurs essais de chaque côté. Répartissez les essais A et B dans le temps pour limiter le risque de confondre l’effet du réglage avec un changement de la machine en cours de séance.
+4. **Comment recueillir les mesures ?** Prévoyez plusieurs essais de chaque côté. Alternez B et C pour limiter le risque de confondre l’effet du réglage avec un changement de la machine en cours de séance.
 5. **Comment juger ?** Calculez la différence entre les moyennes des deux séries. Estimez aussi l’incertitude de cette différence à partir des deux séries. Si les données restent compatibles avec une dégradation comme avec une amélioration, le verdict reste ouvert.
 
 ### Lire une conclusion sans connaître les formules
 
-Un **intervalle de confiance** permet d’exprimer l’incertitude autour d’un écart mesuré. Prenez la moyenne de B moins celle de A. Pour un délai, une valeur négative correspond à une amélioration.
+Un **intervalle de confiance** permet d’exprimer l’incertitude autour d’un écart mesuré. Prenez la moyenne des différences C moins B. Pour un délai, une valeur négative correspond à une amélioration.
 
 Les trois exemples ci-dessous sont **fictifs**. Le gain utile choisi est toujours de 0,3 s. Essayez de décider avant de lire la dernière colonne.
 
-| Intervalle estimé pour B − A | Ce que les valeurs permettent encore | Décision prudente |
+| Intervalle estimé pour C − B | Ce que les valeurs permettent encore | Décision prudente |
 |---|---|---|
 | De −0,8 à +0,2 s | Une baisse ou une hausse du délai | L’effet reste incertain. |
 | De −0,5 à −0,1 s | Une baisse qui pourrait se limiter à 0,1 s | L’amélioration paraît réelle, mais son utilité reste incertaine. |
 | De −0,7 à −0,4 s | Une baisse d’au moins 0,4 s sur tout l’intervalle | L’objectif de 0,3 s est soutenu par les données. Vérifiez aussi les erreurs et le débit. |
 
-Notre série actuelle ne contient que A. Elle aide à préparer la comparaison. Il manque encore les mesures de B.
+Sur la T4, [la séance](../../results/2026-12-30-aks-t4-rejeu-bc/README.md) s’est arrêtée après trois paires et un passage isolé. L’intervalle prévu exigeait dix paires. On se limite donc à décrire les différences observées.
 
 <a id="variation"></a>
 ## Combien représentent les écarts entre les trois p95 en pourcentage ?
@@ -190,30 +190,70 @@ Les deux séries diffèrent par le modèle, le format des poids, le débit deman
 <details>
 <summary>Approfondir · Calculer une marge à 95 % et planifier les répétitions</summary>
 
-Une méthode possible repose sur la loi de Student pour deux échantillons indépendants. Elle suppose ici une dispersion comparable des deux versions et des valeurs approximativement normales d’un essai à l’autre. Avec trois répétitions, on vérifie mal ces hypothèses. Si vous avez apparié les essais, par exemple en rejouant exactement les mêmes requêtes par paire, l’analyse doit tenir compte de cet appariement.
+Cet exercice de planification utilise la dispersion de novembre pour imaginer deux séries **indépendantes**, X et Y. La méthode suppose une dispersion comparable des deux versions et des valeurs approximativement normales d’un essai à l’autre. Avec trois répétitions, on vérifie mal ces hypothèses. Pour les [paires B et C de décembre](../../tests/rejeu/README.md), on travaille directement sur les différences au sein des paires.
 
-Avec `n` essais de chaque côté, notez `sA` et `sB` les écarts-types des répétitions. Pour l’indicateur choisi, vous disposez d’une valeur par essai.
+Avec `n` essais de chaque côté, notez `sX` et `sY` les écarts-types des répétitions. Pour l’indicateur choisi, vous disposez d’une valeur par essai.
 
 ```text
-écart-type commun = √((sA² + sB²) / 2)
+écart-type commun = √((sX² + sY²) / 2)
 marge à 95 % = coefficient de Student × √(2 / n) × écart-type commun
-intervalle = (moyenne B − moyenne A) ± marge
+intervalle = (moyenne Y − moyenne X) ± marge
 ```
 
-Avec trois essais de chaque côté, les quatre degrés de liberté donnent un coefficient d’environ 2,776. Le facteur total vaut `2,776 × √(2 ÷ 3) ≈ 2,27`. En supposant provisoirement que B varie comme A, la marge prévue pour le TTFT p95 vaut `2,27 × 0,626 ≈ 1,42 s`, soit environ **66 %** de la moyenne de référence. C’est large face au gain de 0,3 s envisagé. Il faudrait recalculer la marge avec les deux écarts-types réellement observés.
+Avec trois essais de chaque côté, les quatre degrés de liberté donnent un coefficient d’environ 2,776. Le facteur total vaut `2,776 × √(2 ÷ 3) ≈ 2,27`. En supposant que les deux séries varient comme en novembre, la marge prévue pour le TTFT p95 vaut `2,27 × 0,626 ≈ 1,42 s`, soit environ **66 %** de la moyenne de référence. C’est large face au gain de 0,3 s envisagé. Il faudrait recalculer la marge avec les deux écarts-types réellement observés.
 
-| Répétitions A et B | Facteur approximatif | Marge prévue pour le TPOT p50 du 7B | Marge prévue pour le TTFT p95 du 7B |
+| Répétitions X et Y | Facteur approximatif | Marge prévue pour le TPOT p50 du 7B | Marge prévue pour le TTFT p95 du 7B |
 |---|---:|---:|---:|
 | 3 et 3 | 2,27 | 5,3 % | 65,9 % |
 | 5 et 5 | 1,46 | 3,4 % | 42,4 % |
 | 10 et 10 | 0,94 | 2,2 % | 27,3 % |
 | 20 et 20 | 0,64 | 1,5 % | 18,6 % |
 
-Ces chiffres aident à prévoir l’effort. Ils ne garantissent pas qu’un effet sera détecté. Avec une seule répétition de B, on ne peut même pas estimer sa dispersion propre. Dix répétitions de chaque côté représentent déjà deux heures d’envoi prévu, hors démarrage et attente des dernières réponses.
+Ces chiffres aident à prévoir l’effort. Ils ne garantissent pas qu’un effet sera détecté. Avec une seule répétition de la variante, on ne peut même pas estimer sa dispersion propre. Dix répétitions de chaque côté représentent déjà deux heures d’envoi prévu, hors démarrage et attente des dernières réponses.
 
 Les p95 varient davantage ici que le temps médian par token. Si le problème des utilisateurs porte sur le premier token, gardez cet indicateur. Vous pouvez prévoir davantage de répétitions ou tester des essais plus longs en mesurant à nouveau la dispersion des deux côtés. Pour l’[expérience V1 sur les textes longs](../sre/EXPERIENCE-V1.md), il faut établir une nouvelle référence.
 
 </details>
+
+<a id="covariance"></a>
+## Quand le premier mot tarde, est-ce que la réponse finit tard aussi ?
+
+La **covariance** sert à regarder comment deux mesures varient ensemble. On peut parfaitement calculer le bruit de la section précédente sans elle. Le script `tests/noise.py` calcule le CV. Le calcul qui suit est un exercice séparé.
+
+Pour commencer, prenez l’essai 3. Ses premiers mots tardent davantage que la moyenne des trois essais. Sa réponse complète tarde aussi davantage. C’est le premier indice que les deux mesures vont dans le même sens.
+
+Pour chaque essai, on associe le p95 du premier texte au p95 de la durée totale (`request_latency`). On obtient **trois couples de mesures**, un par essai. Les liens ouvrent le deuxième chiffre dans le rapport.
+
+| Essai | Premier texte au p95 | Fin au p95 |
+|---|---:|---:|
+| 1 | 1,652 s | [23,477 s](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L28-L40) |
+| 2 | 1,954 s | [22,710 s](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L28-L40) |
+| 3 | 2,855 s | [33,154 s](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L28-L40) |
+| Moyenne arrondie | **2,154 s** | **26,447 s** |
+
+**Pourquoi multiplier ?** On cherche à repérer les essais où les deux délais sont du même côté de leur moyenne. Deux nombres positifs multipliés ensemble donnent un résultat positif. Deux nombres négatifs aussi. Si l’un est positif et l’autre négatif, le résultat devient négatif.
+
+Calculons ensemble la troisième ligne.
+
+1. Début de réponse · 2,855 − 2,154 = **+0,701 s** par rapport à la moyenne des débuts.
+2. Fin de réponse · 33,154 − 26,447 = **+6,707 s** par rapport à la moyenne des fins.
+3. Les deux délais dépassent leur moyenne. Le produit est donc positif. **0,701 × 6,707 ≈ 4,70 s²**. Les secondes au carré viennent de la multiplication de deux durées.
+
+On fait le même calcul pour les trois lignes.
+
+| Essai | Écart du début × écart de la fin | Produit arrondi |
+|---|---|---:|
+| 1 | (−0,502) × (−2,970) | +1,49 s² |
+| 2 | (−0,200) × (−3,737) | +0,75 s² |
+| 3 | (+0,701) × (+6,707) | +4,70 s² |
+
+La covariance de cet échantillon vaut **(1,49 + 0,75 + 4,70) ÷ (3 − 1) ≈ 3,47 s²**.
+
+**Comment lire +3,47 s² ?** Regardez d’abord le signe. Dans les deux premiers essais, les deux délais sont sous leur moyenne respective. Dans le troisième, ils sont tous les deux au-dessus. La covariance est donc positive. Le nombre 3,47 ne correspond pas à un délai supplémentaire de 3,47 secondes.
+
+**Limite.** On n’a que trois paires de p95. À lui seul, le troisième essai apporte 4,70 sur 6,94 dans la somme. On ne peut pas savoir si les mêmes questions ont été lentes au début et à la fin, ni déterminer la cause de ces lenteurs.
+
+[Retour à la décision SRE](01-mesurer-sans-se-tromper.md#4-que-peut-on-conclure-pour-le-chat-)
 
 ## Un piège rencontré dans le lab
 
@@ -261,7 +301,7 @@ La phrase initiale comparait les essais 2 et 3. En choisissant un autre point de
 
 ### Exercice 3 · Prendre une décision avec une incertitude
 
-Cas fictif. Une variante diminue la moyenne des p95 de 0,4 s. L’équipe a estimé une marge de 0,25 s de part et d’autre. Elle avait fixé comme objectif une baisse d’au moins 0,3 s. Calculez les bornes de l’intervalle pour B − A, puis rédigez une décision en une phrase.
+Cas fictif. Une variante diminue la moyenne des p95 de 0,4 s. L’équipe a estimé une marge de 0,25 s de part et d’autre. Elle avait fixé comme objectif une baisse d’au moins 0,3 s. Calculez les bornes de l’intervalle pour C − B, puis rédigez une décision en une phrase.
 
 <details>
 <summary>Corrigé · Séparer la direction et l’ampleur de l’effet</summary>

@@ -1,12 +1,19 @@
 # Module 1 · Pourquoi refaire trois fois le même test du chat ?
 
-[Formation](README.md) · [Calcul du bruit](#bruit) · [Covariance](#covariance) · [4. Calcul des 5,5 %](#debit) · [Exercice](CARNET.md#module-1)
+[Formation](README.md) · [Bruit de mesure](#bruit) · [Calcul des 5,5 %](#debit) · [Mêmes 300 demandes sur la T4](#rejeu) · [Exercice](CARNET.md#module-1)
 
 > « Le chat commence à répondre une demi-seconde plus tôt. Est-ce grâce à mon nouveau réglage ? »
 
 **Pour le savoir, on a d’abord testé trois fois le chat sans changer le réglage.** On voulait voir de combien l’attente pouvait varier toute seule. C’est cette variation entre répétitions qu’on appelle ici le **bruit de mesure**.
 
-On va suivre une question et retrouver deux pourcentages dans les résultats du lab. Les **29,1 %** décrivent la variation de l’attente entre trois essais. Les **[5,5 %](#debit)** décrivent la hausse du débit de texte entre les essais 2 et 3. Vous pouvez refaire les calculs avec les fichiers du dépôt, sans démarrer de machine.
+Le lab s’est déroulé en deux temps. Vous pouvez refaire tous les calculs sans démarrer de machine.
+
+| Séance | Qu’a-t-on envoyé ? | Qu’est-ce qu’on cherche ? |
+|---|---|---|
+| **A** · 17 novembre | Trois fois 300 demandes. Les questions changent à chaque passage. | De combien les résultats changent-ils sans toucher au réglage ? |
+| **[B et C](#rejeu)** · 30 décembre | On prépare une nouvelle liste de 300 demandes et on la rejoue à chaque passage. | Avec les mêmes entrées, est-ce que limiter le travail simultané du moteur réduit l’attente ? |
+
+**300 demandes par essai** indique combien on envoie. Pour savoir si on a envoyé **les mêmes**, il faut aussi vérifier le contenu de chaque demande.
 
 ## 1. Qu’a-t-on chronométré ?
 
@@ -55,7 +62,7 @@ Le **p95**, ou 95ᵉ percentile, est ce délai. On se situe vers la 285ᵉ place
 
 Chaque essai donne **un p95 pour le premier token**. Pour mesurer le bruit, on compare donc **trois nombres**. Cliquez sur un essai pour retrouver le chiffre dans son rapport.
 
-| Même test sur la T4 | Questions mesurées | Attente au p95 |
+| A · Même réglage sur la T4 | Questions mesurées | Attente au p95 |
 |---|---:|---:|
 | [Essai 1](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L76-L88) | 300 | 1,652 s |
 | [Essai 2](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L76-L88) | 300 | 1,954 s |
@@ -83,56 +90,48 @@ Pourquoi multiplier chaque écart par lui-même ? Avec les valeurs exactes, les 
 2. On divise par **3 − 1 = 2**. On a utilisé les trois mesures pour calculer leur moyenne. Une fois la moyenne connue, deux écarts suffisent à retrouver le troisième. La **variance de l’échantillon** vaut donc **0,7834 ÷ 2 = 0,3917 s²**.
 3. On prend la racine carrée pour revenir aux secondes. **√0,3917 ≈ 0,626 s**. Ce nombre s’appelle l’**écart-type**. Il résume la dispersion des trois p95 autour de leur moyenne.
 
-### C. Exprimer cette dispersion en pourcentage
+### C. À quoi servent les 29,1 % ?
 
-**0,626 ÷ 2,154 × 100 ≈ 29,1 %**
+Imaginez que vous attendez le premier mot du chat. **Une variation de six dixièmes de seconde, est-ce beaucoup ?** Tout dépend de votre attente habituelle.
 
-C’est le **coefficient de variation (CV)**. Autrement dit, l’écart-type représente environ 29 % de la moyenne des trois p95. Si les trois essais avaient donné exactement le même p95, tous les écarts auraient été nuls et le CV aurait valu **0 %**.
+| Exemple | Délai moyen | Même écart-type | Quelle place prend cet écart ? |
+|---|---:|---:|---:|
+| Un service lent, exemple fictif | 60 s | 0,626 s | 0,626 ÷ 60 × 100 ≈ **1 %** |
+| Notre chat, sur les trois essais A | 2,154 s | 0,626 s | 0,626 ÷ 2,154 × 100 ≈ **29 %** |
 
-**À quoi sert ce chiffre ?** Pour les mêmes essais, le nombre de réponses terminées par seconde a un CV de **0,2 %**. Le service termine presque autant de réponses par seconde à chaque passage, mais le délai avant les premiers mots varie beaucoup plus.
+Dans la première ligne, 0,626 s est une petite partie d’une minute. Dans la deuxième, c’est presque **un tiers** de notre délai moyen. Voilà pourquoi on divise par la moyenne.
 
-Le [programme `tests/noise.py`](../../tests/noise.py#L9-L22) lit les trois rapports et effectue ce calcul avant arrondi. [Vérifier ses résultats et la différence entre moyenne et médiane](01-approfondir-mesures.md#variation).
+**Refaites le calcul du lab sur une calculatrice.**
 
-<a id="covariance"></a>
-### Et la covariance ?
+1. Tapez **0,626 ÷ 2,154**. Le premier nombre mesure la dispersion des trois p95. Le second est leur moyenne. Vous obtenez environ **0,2906**.
+2. Multipliez par **100** pour lire cette proportion en pourcentage. Vous obtenez **29,06 %**, soit **29,1 %** après arrondi.
 
-Le **CV** décrit la dispersion d’une seule mesure. La **covariance** répond à une autre question. Dans les essais où le p95 du premier texte est élevé, le p95 de la durée totale est-il élevé lui aussi ? On compare alors **deux séries**. Leur covariance vaut ici **+3,47 s²**. C’est un calcul complémentaire, indépendant du calcul des 29,1 %.
+Ce pourcentage s’appelle le **coefficient de variation (CV)**. On l’utilise ici pour juger si on retrouve à peu près le même résultat en répétant le test.
 
-<details>
-<summary>Voir le calcul de la covariance avec les trois essais du lab</summary>
+| Que mesure-t-on ? | Essai 1 | Essai 2 | Essai 3 | Ce qu’on remarque |
+|---|---:|---:|---:|---|
+| Réponses terminées par seconde | 0,979 | 0,977 | 0,980 | Presque le même rythme. CV ≈ 0,2 %. |
+| Attente au p95 avant le premier texte | 1,652 s | 1,954 s | 2,855 s | Plus d’une seconde entre les extrêmes. CV ≈ 29,1 %. |
 
-Pour chaque essai, on associe le p95 du premier texte au p95 de la durée totale (`request_latency`). On obtient **trois couples de mesures**, un par essai. Les liens ouvrent le deuxième chiffre dans le rapport.
-
-| Essai | Premier texte au p95 | Fin au p95 |
-|---|---:|---:|
-| 1 | 1,652 s | [23,477 s](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L28-L40) |
-| 2 | 1,954 s | [22,710 s](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L28-L40) |
-| 3 | 2,855 s | [33,154 s](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L28-L40) |
-| Moyenne arrondie | **2,154 s** | **26,447 s** |
-
-On enlève à chaque mesure la moyenne de sa colonne. Cette fois, on multiplie les deux écarts du même essai entre eux.
-
-| Essai | Écart du début × écart de la fin | Produit arrondi |
-|---|---|---:|
-| 1 | (−0,502) × (−2,970) | +1,49 s² |
-| 2 | (−0,200) × (−3,737) | +0,75 s² |
-| 3 | (+0,701) × (+6,707) | +4,70 s² |
-
-La covariance de cet échantillon vaut **(1,49 + 0,75 + 4,70) ÷ (3 − 1) ≈ 3,47 s²**.
-
-Le signe est positif. Dans les deux premiers essais, les deux délais sont sous leur moyenne respective. Dans le troisième, ils sont tous les deux au-dessus. Avec seulement trois essais, le troisième pèse beaucoup. Ces résumés ne disent pas si les mêmes questions ont tardé à commencer et à finir, ni ce qui a causé les retards.
-
-</details>
+Le service peut donc terminer autant de réponses par seconde tout en faisant attendre certaines personnes plus longtemps. **29,1 % ne veut pas dire que 29 personnes sur 100 ont attendu trop longtemps.** On a comparé trois résultats de test. Pour compter les demandes en retard, il faut choisir un délai puis ouvrir le détail de chaque demande. [Essayez avec un délai d’une seconde](#une-seconde).
 
 <a id="4-décider-si-un-changement-a-un-effet-doc-calcul"></a>
 <a id="4-que-peut-on-conclure-pour-le-chat-"></a>
-### Que peut-on conclure pour le chat ?
+### D. Est-ce qu’on a vraiment gagné une demi-seconde ?
 
-**On ne peut pas attribuer le gain de 0,5 s au nouveau réglage après un seul essai.** Le p95 a déjà varié de 1,203 s entre deux répétitions de la référence. La longueur moyenne des questions passe par exemple de [509 tokens](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L197-L201) à [522 tokens](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L197-L201) entre les essais 1 et 3. On ne sait pas quelle part de la variation elles expliquent.
+Imaginez que vous lisiez nos résultats **dans l’ordre inverse**.
 
-Les **29,1 %** décrivent la dispersion des trois p95. Ils ne donnent ni le pourcentage d’utilisateurs en retard, ni un seuil à dépasser pour prouver un gain.
+```text
+Essai 3      2,855 s
+Essai 2      1,954 s     →  0,901 s de moins
+```
 
-**Décision SRE.** Alterner plusieurs fois l’ancien et le nouveau réglage avec les mêmes questions au même rythme. Vérifier si le p95 baisse de façon régulière, puis contrôler la durée totale et les échecs. Si les requêtes lentes se mettent à échouer, le p95 des réussites peut baisser alors que le service se dégrade.
+On pourrait annoncer « le chat répond presque une seconde plus tôt ». Pourtant, on **n’a changé aucun réglage** entre ces deux essais. Les questions variaient, et on ignore ce qui explique précisément l’écart.
+
+**Voilà le piège pour le SRE.** Une seule comparaison qui montre 0,5 s de mieux ne suffit pas pour donner le mérite au nouveau réglage. Dans [la séance B et C](#rejeu), on a donc fixé les demandes, changé un seul réglage et vérifié que les réponses lentes ne disparaissaient pas du calcul à cause d’erreurs.
+
+<a id="covariance"></a>
+**Pour aller plus loin** · [Vérifier les 29,1 % avec le script du lab](01-approfondir-mesures.md#variation) · [Les essais qui commencent lentement finissent-ils aussi plus tard ? Comprendre la covariance](01-approfondir-mesures.md#covariance).
 
 <a id="3-enquêter-sur-les-55--annoncés"></a>
 <a id="debit"></a>
@@ -260,6 +259,80 @@ flowchart TD
 
 
 </details>
+
+<a id="rejeu"></a>
+## 5. Que se passe-t-il quand on rejoue les mêmes 300 demandes ?
+
+**Décision à prendre sur notre T4** · Faut-il limiter à 16 le nombre de séquences que vLLM traite ensemble pour que le chat commence à répondre plus tôt ? Une séquence correspond ici à une demande dont le moteur traite le texte. Une limite plus basse pourrait laisser davantage de ressources à chacune. Elle pourrait aussi faire attendre les suivantes.
+
+### Étape 1 — Fixer les demandes
+
+En A, le [réglage `per_request: false`](../../results/2026-11-17-baseline-7b-steady-noise-r1/config.yaml#L73-L78) a laissé des statistiques par essai, sans la liste des demandes. On a donc créé **300 nouvelles entrées synthétiques distinctes**. La première est identique d’un passage à l’autre, la deuxième aussi, et ainsi de suite jusqu’à la 300ᵉ.
+
+```text
+                  60 envois pour échauffer le moteur
+                  On attend que ces réponses soient finies.
+                                     ↓
+                  Même liste, une demande par seconde
+                     ↙                          ↘
+          B · réglage de vLLM            C · limite de 16
+          m001, m002 … m300              m001, m002 … m300
+                     ↘                          ↙
+                   Comparer les deux p95 du premier texte
+```
+
+Le programme [`client.py`](../../tests/rejeu/client.py) écrit le plan dans [`grille.csv`](../../results/2026-12-30-aks-t4-rejeu-bc/grille.csv#L62). Un CSV est un tableau. Chaque ligne donne une demande. Ouvrez la ligne `m001` dans les deux relevés du client.
+
+| Même demande | Tokens envoyés | Tokens reçus | Premier texte après |
+|---|---:|---:|---:|
+| [B01, ligne 62](../../results/2026-12-30-aks-t4-rejeu-bc/b01.csv#L62) | 388 | 184 | 0,310851 s |
+| [C01, ligne 62](../../results/2026-12-30-aks-t4-rejeu-bc/c01.csv#L62) | 388 | 184 | 0,311839 s |
+
+Deux questions différentes peuvent avoir la même longueur. La colonne `sha256` est une **empreinte** calculée sur le contenu envoyé. Le [contrôle](../../tests/rejeu/verifier.py) a retrouvé la même empreinte pour chaque demande à chacun des sept passages. L’empreinte de la **réponse** est dans une autre colonne, `output_sha256`. Elle peut changer.
+
+### Étape 2 — Comparer les passages deux par deux
+
+Pour chaque passage, on trie les 300 attentes et on relève le p95. [Refaire le calcul de B01 avec les deux lignes du CSV](../../results/2026-12-30-aks-t4-rejeu-bc/README.md#calcul-p95). Une **paire** réunit un passage B et un passage C. On alterne l’ordre pour que B ne passe pas systématiquement en premier.
+
+```text
+Paire 1        Paire 2        Paire 3        Passage seul
+B01 → C01      C02 → B02      B03 → C03      C04 → arrêt
+```
+
+**On soustrait toujours B à C**, même quand C passe en premier. Un signe moins signifie que le texte apparaît plus tôt avec C. Une milliseconde (ms) vaut un millième de seconde.
+
+![Paire 1, C attend 13,060 ms de plus. Paires 2 et 3, C gagne 0,811 et 1,364 ms.](../../results/2026-12-30-aks-t4-rejeu-bc/ecarts-p95.svg)
+
+**Pourquoi C gagne-t-il deux fois sur trois et perd-il en moyenne ?** Ses deux gains additionnés valent à peine 2,175 ms. Ils ne compensent pas les 13,060 ms perdues au premier passage. Avec les valeurs arrondies, **(13,060 − 0,811 − 1,364) ÷ 3 ≈ +3,6 ms**. C04 reste disponible dans le [bilan](../../results/2026-12-30-aks-t4-rejeu-bc/bilan.json). Il manque B04 pour calculer un quatrième écart.
+
+### Étape 3 — Décider quoi faire en production
+
+| Moyenne des trois passages comparés | A · Repère historique | B · Référence du jour | C · Limite de 16 |
+|---|---:|---:|---:|
+| Premier texte au p95 | 2,153 s | 0,858 s | 0,862 s |
+| Fin de réponse au p95 | 26,45 s | 17,50 s | 17,72 s |
+| Réponses terminées par seconde | 0,978 | 0,973 | 0,973 |
+| Échecs mesurés | 0 sur 900 | 0 sur 900 | 0 sur 900 |
+
+**Pourquoi ne pas annoncer un gain de plus d’une seconde entre A et B ?** En A, les demandes passaient par une passerelle, LiteLLM. En B et C, le client contacte directement vLLM. Le jeu de demandes et le réglage du cache ont changé aussi. On peut décrire les deux séances. On ne peut pas attribuer l’écart à une cause précise.
+
+**Je garde B à un envoi par seconde.** On cherchait à gagner au moins 300 ms. On observe un petit écart dans l’autre sens. Les trois paires ne suffisent pas à établir que C ralentit systématiquement le service.
+
+<a id="une-seconde"></a>
+<details>
+<summary>Combien de demandes ont vraiment attendu plus d’une seconde ?</summary>
+
+Prenons une seconde comme exemple de délai acceptable. Dans le [tableau B01](../../results/2026-12-30-aks-t4-rejeu-bc/b01.csv), gardez les lignes `phase = measure` et comptez celles où `ttft_s` dépasse 1. Vous en trouverez **3 sur 300**, soit **1 %**. Les trois passages B en comptent 3, 4 et 5. Les trois passages C comparés en comptent 4, 4 et 4.
+
+Au total, **12 demandes sur 900** de chaque côté dépassent une seconde, soit **1,33 %**. Ce pourcentage compte des demandes. Le coefficient de variation compare des p95 entre passages. Ce sont deux questions différentes. [Continuer avec le module 2](02-classes-de-charge-et-sli.md).
+
+</details>
+
+**Pourquoi la limite de 16 a-t-elle pu si peu jouer ?** Les [relevés du moteur](../../results/2026-12-30-aks-t4-rejeu-bc/controles.json) montrent au maximum **14 demandes en cours** et aucune en attente aux instants observés. Si le moteur en traite 14, un plafond à 16 laisse encore deux places. Une pointe entre deux relevés reste possible.
+
+En production, si l’attente monte aux heures de pointe, regardez **au même moment** combien de demandes sont en cours, combien attendent et combien échouent. Si la file grandit au plafond de 16, comparez les deux réglages avec une charge de pointe représentative avant de modifier le service. Un pic d’activité GPU à 100 % ne suffit pas pour choisir ce plafond.
+
+[Retrouver les fichiers, les calculs et les limites de la séance](../../results/2026-12-30-aks-t4-rejeu-bc/README.md) · [Vérifier les résultats sur votre ordinateur](../../tests/rejeu/README.md)
 
 ### Si vous voulez vérifier un autre chiffre
 
