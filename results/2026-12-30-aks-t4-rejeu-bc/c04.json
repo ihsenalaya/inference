@@ -1,0 +1,32 @@
+{
+  "run": "c04",
+  "start": 1798636882.4074216,
+  "end": 1798637259.002849,
+  "exit": 0,
+  "engine": {
+    "variant": "c",
+    "status": "ready",
+    "args": [
+      "vllm",
+      "serve",
+      "Qwen/Qwen2.5-7B-Instruct-AWQ",
+      "--host",
+      "0.0.0.0",
+      "--port",
+      "8000",
+      "--dtype",
+      "float16",
+      "--max-model-len",
+      "4096",
+      "--gpu-memory-utilization",
+      "0.90",
+      "--no-enable-prefix-caching",
+      "--max-num-seqs",
+      "16"
+    ],
+    "start": 1798636438.626022,
+    "ready": 1798636480.6374886
+  },
+  "sha256.csv": "e6258df6af5f295dd3ea1167957150d2a7a2acfe3fff7c44a6975d9ac20a811b",
+  "sha256-serveur.csv": "99f49edb15941d67197c907db5ee816bf602d3a3daa1c2028a535f765f2e490f"
+}

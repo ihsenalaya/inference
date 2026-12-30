@@ -1,0 +1,5 @@
+{
+  "passages": ["b01", "c01", "c02", "b02", "b03", "c03", "c04"],
+  "arret": "Fin demandée au septième passage. Le protocole initial de dix paires est conservé.",
+  "portee": "Description des trois paires complètes. C04 est conservé séparément. Aucun intervalle de confiance du plan initial."
+}

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="fr" width="1100" height="486" viewBox="0 0 1100 486" role="img" aria-labelledby="titre" aria-describedby="description">
+<title id="titre">Attente du premier texte au p95</title><desc id="description">Différences en millisecondes entre le p95 de C et celui de B. Une valeur négative indique un délai plus court avec C, max-num-seqs 16. Une valeur positive indique un délai plus court avec B, le réglage par défaut de vLLM. Paire 1, +13,060 ms. Paire 2, −0,811 ms. Paire 3, −1,364 ms. Moyenne des différences, +3,628 ms.</desc>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g font-family="DejaVu Sans, Arial, sans-serif" aria-hidden="true">
+<text x="38" y="48" text-anchor="start" font-size="32" font-weight="700" fill="#152e42">Attente du premier texte au p95</text>
+<text x="38" y="82" text-anchor="start" font-size="18" font-weight="400" fill="#445b70">Pour chaque paire, on soustrait le p95 de B à celui de C. Le centre indique un délai égal.</text>
+<text x="330" y="125" text-anchor="middle" font-size="20" font-weight="700" fill="#00665c">−  Délai plus court avec C</text>
+<text x="710" y="125" text-anchor="middle" font-size="20" font-weight="700" fill="#643e92">+  Délai plus court avec B</text>
+<text x="330" y="152" text-anchor="middle" font-size="16" font-weight="400" fill="#445b70">vLLM avec --max-num-seqs 16</text>
+<text x="710" y="152" text-anchor="middle" font-size="16" font-weight="400" fill="#445b70">Réglage par défaut de vLLM</text>
+<text x="78" y="188" text-anchor="middle" font-size="17" font-weight="700" fill="#445b70">Paire</text>
+<text x="986" y="188" text-anchor="middle" font-size="17" font-weight="700" fill="#445b70">C − B</text>
+<text x="164" y="188" text-anchor="middle" font-size="16" font-weight="400" fill="#445b70">−13,060 ms</text>
+<path d="M164 198V364" stroke="#cfdce3" stroke-width="2"/>
+<text x="520" y="188" text-anchor="middle" font-size="16" font-weight="400" fill="#445b70">0 ms</text>
+<path d="M520 198V364" stroke="#445b70" stroke-width="2"/>
+<text x="876" y="188" text-anchor="middle" font-size="16" font-weight="400" fill="#445b70">+13,060 ms</text>
+<path d="M876 198V364" stroke="#cfdce3" stroke-width="2"/>
+<text x="78" y="234" text-anchor="middle" font-size="18" font-weight="400" fill="#445b70">01</text>
+<path d="M520 228H876.000" stroke="#643e92" stroke-width="14"/>
+<circle cx="876.000" cy="228" r="5" fill="#643e92"/>
+<text x="986" y="234" text-anchor="middle" font-size="18" font-weight="700" fill="#643e92">+13,060 ms</text>
+<text x="78" y="288" text-anchor="middle" font-size="18" font-weight="400" fill="#445b70">02</text>
+<path d="M520 282H497.895" stroke="#00665c" stroke-width="14"/>
+<circle cx="497.895" cy="282" r="5" fill="#00665c"/>
+<text x="986" y="288" text-anchor="middle" font-size="18" font-weight="700" fill="#00665c">−0,811 ms</text>
+<text x="78" y="342" text-anchor="middle" font-size="18" font-weight="400" fill="#445b70">03</text>
+<path d="M520 336H482.823" stroke="#00665c" stroke-width="14"/>
+<circle cx="482.823" cy="336" r="5" fill="#00665c"/>
+<text x="986" y="342" text-anchor="middle" font-size="18" font-weight="700" fill="#00665c">−1,364 ms</text>
+<path d="M38 374H1062" stroke="#cfdce3"/>
+<text x="38" y="414" text-anchor="start" font-size="20" font-weight="700" fill="#152e42">Écart moyen sur les paires complètes</text>
+<text x="986" y="414" text-anchor="middle" font-size="20" font-weight="700" fill="#152e42">+3,628 ms</text>
+<text x="38" y="454" text-anchor="start" font-size="16" font-weight="400" fill="#445b70">Chaque ligne compare deux passages de 300 demandes. Un passage sans partenaire reste hors du calcul.</text>
+</g></svg>
