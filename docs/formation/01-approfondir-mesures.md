@@ -240,6 +240,8 @@ L’attente du premier mot au p95 passe de 1,954 à 2,855 secondes, soit **0,9 s
 
 **Comment lire le résultat.** Avec trois essais de A et trois essais de B, un gain inférieur à 1,42 seconde reste invisible. Votre demi-seconde est perdue dans le bruit.
 
+> **Référence.** Comparaison de deux moyennes : [manuel statistique du NIST, section 7.3.1](https://itl.nist.gov/div898/handbook/prc/section3/prc31.htm). La formule de ce cours en est la version simple : autant d’essais de chaque côté et la même dispersion.
+
 **Combien d’essais faut-il ?** La marge diminue quand on répète.
 
 | Essais de A et de B | Marge sur le p95 du premier mot | Un gain de 0,5 s est-il visible ? |
@@ -318,6 +320,8 @@ r = \frac{\text{cov}(x, y)}{s_x \, s_y}
 
 **Comment lire le résultat.** Une valeur proche de +1 signifie que les deux attentes montent ensemble. Ici, l’essai 3 est le plus lent des deux côtés. Avec trois points seulement, un seul essai suffit à créer cette impression. C’est un indice à suivre, et rien de plus. Une corrélation ne dit jamais laquelle des deux mesures entraîne l’autre.
 
+> **Référence.** Google range cette confusion parmi les pièges classiques d’une enquête : [*SRE Book*, chapitre 12, « Common Pitfalls »](https://sre.google/sre-book/effective-troubleshooting/).
+
 **Ce qu’on y gagne.** Des tableaux de bord plus courts. Si deux courbes montent ensemble pendant des semaines, une seule suffit souvent pour alerter. Si elles se séparent, gardez les deux.
 
 ## 9. En production
@@ -330,6 +334,8 @@ r = \frac{\text{cov}(x, y)}{s_x \, s_y}
 | **Pendant** | Il compare la nouvelle version et l’ancienne **au même moment**, sur le même type de trafic. Comparer aujourd’hui avec hier mélange le réglage et l’heure de pointe. |
 | **Arrêt** | Il revient en arrière dès que les échecs ou les attentes dépassent la limite fixée. |
 | **Après** | Il note le résultat, y compris quand le réglage n’a rien changé. |
+
+> **Référence.** Google, [*SRE Workbook*, chapitre 16, « Canarying Releases »](https://sre.google/workbook/canarying-releases/). La section « Before/After Evaluation Is Risky » explique pourquoi on compare les deux versions au même moment.
 
 Pour comparer deux copies en direct, on calcule le p95 séparément pour chaque pod.
 
@@ -412,6 +418,5 @@ On cherche les 38 réponses manquantes. Elles ont probablement échoué ou expir
 - Les trois rapports : [essai 1](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L76-L91), [essai 2](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L76-L91), [essai 3](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L76-L91).
 - Le programme qui calcule le bruit : [tests/noise.py](../../tests/noise.py). Depuis la racine du dépôt, lancez `python3 tests/noise.py "results/2026-11-17-baseline-7b-steady-noise-r[123]"`.
 - La montée en charge : [palier à 3 req/s](../../results/2026-11-17-baseline-7b-sweep/stage_4_lifecycle_metrics.json) et [palier à 4 req/s](../../results/2026-11-17-baseline-7b-sweep/stage_5_lifecycle_metrics.json).
-- Pour aller plus loin sur la comparaison de deux moyennes : [manuel statistique du NIST](https://itl.nist.gov/div898/handbook/prc/section3/prc31.htm).
 
 [Réviser dans l’atelier interactif](atelier.html#module-1) · [Suite : module 1, partie C](01-comparer-deux-reglages.md)

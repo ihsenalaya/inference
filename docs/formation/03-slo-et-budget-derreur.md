@@ -26,6 +26,8 @@ Un **objectif de service** règle la question une fois pour toutes, avant l’in
 
 L’idée fondatrice du SRE est là : **on décide combien d’échecs on accepte, et on utilise cette marge pour avancer.**
 
+> **Référence.** Google, [*SRE Book*, chapitre 3, « Embracing Risk »](https://sre.google/sre-book/embracing-risk/). Son exemple : sur un téléphone fiable à 99 %, l’utilisateur ne distingue pas un service à 99,99 % d’un service à 99,999 %.
+
 ## 2. Les mots du module
 
 | Mot | Définition simple | Exemple |
@@ -38,6 +40,8 @@ L’idée fondatrice du SRE est là : **on décide combien d’échecs on accept
 | **Disponibilité** | Part des requêtes sans échec du service. | 99 %. |
 
 **Pour ne plus les confondre.** Le SLI est le thermomètre. Le SLO est la température à ne pas dépasser. Le SLA est le contrat signé avec le client. On fixe toujours le SLO plus exigeant que le SLA, pour réagir avant de payer.
+
+> **Référence.** Google sépare SLO et SLA par une question : que se passe-t-il si l’objectif est manqué ? Sans conséquence écrite, c’est un SLO. Voir le [*SRE Book*, chapitre 4](https://sre.google/sre-book/service-level-objectives/), qui conseille aussi un objectif interne plus strict que celui annoncé.
 
 ## 3. Étape 1 · Écrire un objectif que l’on peut vérifier
 
@@ -56,6 +60,8 @@ Mis bout à bout, cela donne une phrase.
 > **L’objectif du lab.** Sur les 30 derniers jours, au moins 95 % des questions sur documents reçoivent leur premier mot en 10 secondes ou moins, mesuré à la passerelle.
 
 **D’où sortent ces chiffres ?** On part de l’utilisateur : combien de temps accepte-t-il d’attendre ? On vérifie ensuite que le service peut le tenir. Enfin, on accepte de réviser l’objectif après quelques semaines. Un objectif copié sur une autre entreprise ne vaut rien.
+
+> **Référence.** Google conseille plutôt une fenêtre glissante de quatre semaines, soit 28 jours : [*SRE Workbook*, chapitre 2, « Choosing an Appropriate Time Window »](https://sre.google/workbook/implementing-slos/). Elle contient toujours le même nombre de week-ends. Le lab a choisi 30 jours.
 
 Le lab ajoute deux autres objectifs par classe : 95 % de réponses complètes dans leur délai, et 99 % de disponibilité. **On juge chaque objectif séparément.** Une bonne fin ne rattrape pas un mauvais début.
 
@@ -155,6 +161,8 @@ Le budget d’erreur est un outil de décision. L’équipe écrit la règle à 
 | Épuisé | On arrête les nouveautés. Seules les corrections de fiabilité passent. |
 
 Ces seuils sont un exemple. L’important est de les fixer ensemble et de les respecter.
+
+> **Référence.** Un exemple de règle complète : Google, [*SRE Workbook*, « Error Budget Policy »](https://sre.google/workbook/error-budget-policy/). L’accord entre produit et exploitation est expliqué dans le [*SRE Book*, chapitre 3, « Motivation for Error Budgets »](https://sre.google/sre-book/embracing-risk/).
 
 > **En production.** Le budget réconcilie deux équipes. Le produit veut livrer vite. L’exploitation veut de la stabilité. Tant qu’il reste du budget, on livre. Quand il est vide, on stabilise. Plus personne n’a besoin de se disputer.
 
@@ -269,6 +277,5 @@ En réalité, tout dépend de la copie restante. Si elle peut absorber tout le t
 - Les objectifs configurés : [values.yaml](../../gitops/observability/config/values.yaml), section `slo`.
 - La durée de démarrage : [module 6](06-demarrage-a-froid.md) et [mesures de référence](../BASELINE.md).
 - La conservation de 7 jours : [configuration de Prometheus](../../gitops/observability/kube-prometheus-stack/values.yaml).
-- Pour approfondir : Google, [SRE Book, Service Level Objectives](https://sre.google/sre-book/service-level-objectives/) et [SRE Workbook, Error Budget Policy](https://sre.google/workbook/error-budget-policy/).
 
 [Réviser dans l’atelier interactif](atelier.html#module-3) · [Suite : module 4](04-burn-rate-et-alertes.md)

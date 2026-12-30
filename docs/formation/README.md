@@ -51,13 +51,15 @@ Tous les modules suivent le même plan. Vous savez toujours où vous êtes.
 | **À retenir** | L’essentiel en quelques lignes |
 | **Où vérifier les chiffres** | Les fichiers bruts du dépôt |
 
-Trois encadrés reviennent partout.
+Quatre encadrés reviennent partout.
 
 > **Côté utilisateur.** Ce que vit la personne devant son écran.
 
 > **En production.** Ce que fait le SRE sur un vrai service.
 
 > **Piège.** L’erreur que presque tout le monde fait une fois.
+
+> **Référence.** Le livre, l’article ou la documentation qui appuie l’idée que vous venez de lire. Quand le lab s’en écarte, c’est écrit.
 
 ## Comment lire une équation
 
@@ -111,6 +113,18 @@ Elle s’appuie uniquement sur ce que le lab a mesuré : une ou deux cartes T4 d
 - **La justesse des réponses.** Le lab a mesuré la rapidité et les échecs, pas encore la qualité du texte.
 
 La méthode, elle, reste la même sur ces sujets : mesurer ce que vit l’utilisateur, fixer un objectif, trouver la limite, agir et vérifier.
+
+## Les textes de référence
+
+Chaque module cite ses sources à l’endroit où il s’en sert. Si vous ne deviez en lire que cinq, commencez par ceux-ci. Ils sont en anglais et en accès libre.
+
+| Dans l’ordre | Texte | Pour quel module |
+|---:|---|---|
+| 1 | Google, [*SRE Book*, chapitre 4, « Service Level Objectives »](https://sre.google/sre-book/service-level-objectives/) | 0, 2 et 3 |
+| 2 | Google, [*SRE Workbook*, chapitre 2, « Implementing SLOs »](https://sre.google/workbook/implementing-slos/) | 2 et 3 |
+| 3 | Google, [*SRE Workbook*, chapitre 5, « Alerting on SLOs »](https://sre.google/workbook/alerting-on-slos/) | 4 |
+| 4 | Google, [*SRE Book*, chapitre 12, « Effective Troubleshooting »](https://sre.google/sre-book/effective-troubleshooting/) | 8 |
+| 5 | W. Kwon et al., [l’article qui a présenté vLLM](https://arxiv.org/abs/2309.06180), 2023 | 5 |
 
 ## Pour aller plus loin
 

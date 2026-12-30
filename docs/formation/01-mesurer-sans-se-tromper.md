@@ -69,6 +69,8 @@ Dans l’autre méthode, la **boucle fermée**, chaque client simulé attend sa 
 
 **Ce qu’on y gagne.** Avant de lire un résultat, vérifiez comment les questions sont parties. Tous les essais de cette formation sont en boucle ouverte.
 
+> **Référence.** B. Schroeder, A. Wierman et M. Harchol-Balter, [*Open Versus Closed: A Cautionary Tale*](https://www.usenix.org/conference/nsdi-06/open-versus-closed-cautionary-tale), NSDI 2006. Avec la même charge, les deux méthodes donnent des résultats très différents.
+
 ## 4. Moyenne, médiane, p95 : que choisir ?
 
 Voici les 300 attentes du premier mot, résumées de six façons.
@@ -83,6 +85,8 @@ Voici les 300 attentes du premier mot, résumées de six façons.
 | Maximum | 2,523 s | Le pire cas | Il dépend d’une seule requête |
 
 **La bonne pratique SRE** consiste à donner deux chiffres : la médiane pour l’expérience ordinaire, le p95 pour les personnes mal servies. On ajoute toujours le nombre de requêtes et le taux d’échec.
+
+> **Référence.** Google préfère lui aussi les percentiles à la moyenne, qui peut cacher les réponses lentes : [*SRE Book*, chapitre 4, « Aggregation »](https://sre.google/sre-book/service-level-objectives/).
 
 <a id="recalculer"></a>
 ## 5. Calculer un p95 à la main
@@ -164,6 +168,8 @@ P = 1 - p^{\,k}
 
 > **Côté utilisateur.** On se souvient de la question qui n’avançait pas. On ne se souvient pas des neuf autres. C’est pour cela qu’un SRE surveille les lenteurs rares.
 
+> **Référence.** J. Dean et L. A. Barroso, [*The Tail at Scale*](https://research.google/pubs/pub40801/), *Communications of the ACM*, 2013. Des lenteurs rares, sans importance dans un petit système, finissent par dominer dans un grand.
+
 <a id="debit"></a>
 ## 7. Le débit : combien de travail par seconde
 
@@ -208,6 +214,8 @@ histogram_quantile(0.95,
 | `histogram_quantile(0.95, ...)` | Calcule le p95 sur l’ensemble. |
 
 Le module 2, partie B, explique ce que contiennent les compteurs `_bucket`.
+
+> **Référence.** La documentation de Prometheus donne la même consigne, avec les requêtes : [*Histograms and summaries*, « Quantiles »](https://prometheus.io/docs/practices/histograms/).
 
 ### Méfiez-vous d’un p95 sur peu de requêtes
 

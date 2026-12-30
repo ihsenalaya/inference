@@ -28,12 +28,14 @@ La durée totale est la même. Alice trouve le chat rapide. Samir pense qu’il 
 
 ### Ce que fait un SRE
 
-**SRE** signifie *Site Reliability Engineering*, l’ingénierie de la fiabilité. Un SRE répond à quatre questions, toujours dans cet ordre.
+**SRE** signifie *Site Reliability Engineering*, l’ingénierie de la fiabilité. Un SRE répond à quatre questions. L’ordre est logique : on mesure avant de juger, et on juge avant d’agir. Pendant une panne, on entre souvent par la question 3, quand l’alerte sonne.
 
 1. **Que vit l’utilisateur ?** On mesure.
 2. **Est-ce acceptable ?** On compare la mesure à un objectif fixé d’avance.
 3. **Faut-il réagir maintenant ?** On règle des alertes qui préviennent au bon moment.
 4. **Que change-t-on, et est-ce que cela a marché ?** On agit, puis on mesure à nouveau.
+
+> **Référence.** Cette liste simplifie la boucle de Google : suivre les indicateurs, les comparer aux objectifs, choisir l’action utile, l’appliquer ([*SRE Book*, chapitre 4, « Control Measures »](https://sre.google/sre-book/service-level-objectives/)). La question 3 vient de la méthode d’alerte du [*SRE Workbook*, chapitre 5](https://sre.google/workbook/alerting-on-slos/). Le métier lui-même est présenté dans le [chapitre 1 du *SRE Book*](https://sre.google/sre-book/introduction/).
 
 | Exploitation classique | Approche SRE |
 |---|---|
@@ -43,6 +45,8 @@ La durée totale est la même. Alice trouve le chat rapide. Samir pense qu’il 
 | On corrige à la main, à chaque fois. | On automatise ce qui se répète et on apprend de chaque incident. |
 
 Un SRE surveille aussi son propre temps. Redémarrer le même programme chaque lundi matin ne rend pas le service plus fiable. Ce travail manuel et répétitif s’appelle le *toil*. Google demande à ses équipes SRE d’y consacrer moins de la moitié de leur temps, afin d’en garder assez pour corriger les causes.
+
+> **Référence.** Google, [*SRE Book*, « Eliminating Toil »](https://sre.google/sre-book/eliminating-toil/).
 
 ### Pourquoi l’inférence demande une attention particulière
 
@@ -88,6 +92,8 @@ Une fois sur le GPU, chaque requête passe par deux phases très différentes. R
 |---|---|---|---|
 | **Prefill** | Il lit tout le prompt. | Une longue question, un document, un historique | L’écran reste vide plus longtemps. |
 | **Decode** | Il écrit la réponse, token après token. | Une réponse longue, ou beaucoup de requêtes en même temps | Le texte avance lentement. |
+
+> **Référence.** Le découpage en deux phases, avec un délai pour chacune (TTFT et TPOT), est expliqué dans Zhong et al., [*DistServe*](https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin), OSDI 2024. L’article montre aussi que les deux phases se gênent quand elles partagent la même carte.
 
 ## 4. Les trois délais d’une réponse
 
@@ -162,9 +168,13 @@ Les symboles sont ceux de l’équation 0.2.
 
 **Ce qu’on y gagne.** On voit d’où vient l’attente. Ici, 8 % du temps se passe avant le premier mot et 92 % pendant l’écriture. Pour raccourcir cette réponse, il faudrait donc agir sur l’écriture ou sur la longueur du texte.
 
-> **Côté utilisateur.** Les études d’ergonomie donnent trois repères. Jusqu’à 0,1 seconde, la réaction paraît immédiate. Jusqu’à 1 seconde, on garde le fil de sa pensée. Vers 10 secondes, l’attention décroche. Le lab demande un premier mot en 5 secondes pour le chat et en 10 secondes pour les documents.
+> **Côté utilisateur.** L’ergonome Jakob Nielsen donne trois repères. Jusqu’à 0,1 seconde, la réaction paraît immédiate. Jusqu’à 1 seconde, on garde le fil de sa pensée. Vers 10 secondes, l’attention décroche. Les limites du lab sont un choix à part : un premier mot en 5 secondes pour le chat et en 10 secondes pour les documents, deux durées que ses outils savent compter exactement (module 2, partie B).
+
+> **Référence.** J. Nielsen, [*Response Times: The 3 Important Limits*](https://www.nngroup.com/articles/response-times-3-important-limits/), extrait de *Usability Engineering*, 1993. Il s’appuie sur des travaux de 1968 et de 1991, donc bien antérieurs aux chats d’IA.
 
 > **Côté utilisateur.** Un adulte lit environ 238 mots par minute en anglais, soit 4 mots par seconde. À 1 ou 2 tokens par mot, cela fait 4 à 8 tokens par seconde. Tant que le TPOT reste sous 125 millisecondes, le texte s’affiche donc plus vite qu’on ne le lit. Au-delà de 250 millisecondes, le lecteur attend le modèle.
+
+> **Référence.** Vitesse de lecture : M. Brysbaert, [*How many words do we read per minute?*](https://doi.org/10.1016/j.jml.2019.104047), *Journal of Memory and Language*, 2019. La conversion en tokens est un calcul de ce cours.
 
 ## 5. D’une réponse à 600
 
@@ -244,8 +254,6 @@ Par exemple : « Est-ce que l’écran reste vide longtemps, ou est-ce que le te
 
 - Requête étudiée : [fichier des 720 requêtes du chat 1,5B](../../results/2026-11-17-small-fp16-interactive-class/requests.csv), cherchez `18374.163805445`.
 - Résumé des 600 dernières : [goodput.json](../../results/2026-11-17-small-fp16-interactive-class/goodput.json).
-- Repères d’attention : [Nielsen Norman Group, les trois limites de temps de réponse](https://www.nngroup.com/articles/response-times-3-important-limits/).
-- Part du travail répétitif : Google, [SRE Book, Eliminating Toil](https://sre.google/sre-book/eliminating-toil/).
-- Vitesse de lecture : M. Brysbaert, [How many words do we read per minute?](https://doi.org/10.1016/j.jml.2019.104047), *Journal of Memory and Language*, 2019.
+- Limites de 5 et 10 secondes : [décision D-31](../DECISIONS.md).
 
 [Réviser dans l’atelier interactif](atelier.html#module-0) · [Suite : module 1, partie A](01-mesurer-sans-se-tromper.md)

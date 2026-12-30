@@ -168,6 +168,8 @@ On reprend la règle écrite avant l’essai, ligne par ligne.
 
 > **Côté utilisateur.** Le premier mot arrive après 858 millisecondes avec B et 862 avec C. Cette différence de 4 millisecondes est vingt-cinq fois plus petite que le dixième de seconde sous lequel une réaction paraît immédiate. Personne ne la verra.
 
+> **Référence.** Le repère du dixième de seconde vient de [J. Nielsen](https://www.nngroup.com/articles/response-times-3-important-limits/), déjà vu au module 0.
+
 ## 7. Étape 5 · Pourquoi rien n’a changé
 
 Un résultat nul n’est pas un échec. C’est une question : pourquoi ? Regardons combien de requêtes étaient en cours.
@@ -177,6 +179,8 @@ Un résultat nul n’est pas un échec. C’est une question : pourquoi ? Regard
 *Figure 1.8 · Requêtes en cours pendant le passage C01, vues par le client.*
 
 **Le plafond n’a jamais servi.** Sur 889 relevés du moteur, il n’y a jamais eu plus de 14 requêtes en cours, et jamais une seule en attente. Limiter une route à 130 km/h ne change rien pour une voiture qui roule à 90.
+
+> **Référence.** La [documentation de vLLM, « Preemption »](https://docs.vllm.ai/en/v0.8.1/performance/optimization.html) conseille de baisser `max_num_seqs` quand la mémoire des conversations (cache KV, module 5) déborde. Ici, elle ne débordait pas.
 
 **On pouvait le prévoir.** La loi de Little, que vous verrez au module 5, donne le nombre de requêtes présentes : rythme × durée. Ici, 1 question par seconde × 9,1 secondes ≈ **9 requêtes** en moyenne. Le plafond laissait sept places libres.
 
@@ -220,6 +224,8 @@ Un détail intrigue. Les questions sont identiques, et pourtant la durée moyenn
 **Et dans nos trois paires ?** La durée suit la température, et non le réglage. Dans les paires 1 et 2, C tournait sur une carte plus chaude d’environ 1,4 °C, et ses réponses duraient 3 % de plus. Dans la paire 3, C tournait sur une carte plus froide de 1,1 °C, et ses réponses duraient 3 % de moins.
 
 **Pourquoi c’est important.** Imaginez trois passages B sur une carte froide, puis trois passages C sur une carte chaude. On aurait annoncé : « C ralentit les réponses. » La phrase aurait été fausse, et très convaincante.
+
+> **Référence.** Google décrit le même piège pour les mises en production : comparer avant et après, c’est aussi comparer deux moments différents ([*SRE Workbook*, chapitre 16, « Before/After Evaluation Is Risky »](https://sre.google/workbook/canarying-releases/)).
 
 **Ce qu’on y gagne.** Trois réflexes : relever la température pendant chaque essai, alterner l’ordre, et attendre que la carte soit stable avant de mesurer. L’échauffement d’une minute prépare le moteur, mais pas la carte : pendant B01, elle chauffait encore cinq minutes plus tard.
 

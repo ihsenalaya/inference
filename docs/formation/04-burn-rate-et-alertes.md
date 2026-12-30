@@ -91,10 +91,12 @@ Le calcul suppose un budget plein, un trafic régulier et une vitesse constante.
 
 ## 5. Étape 3 · D’où viennent 14,4 et 6 ?
 
-Ces deux nombres paraissent sortis de nulle part. Ils viennent d’une décision simple : **quelle part du budget accepte-t-on de perdre avant de prévenir quelqu’un ?** Le lab reprend les choix recommandés par Google.
+Ces deux nombres paraissent sortis de nulle part. Ils viennent d’une décision simple : **quelle part du budget accepte-t-on de perdre avant de prévenir quelqu’un ?** Le lab reprend deux seuils recommandés par Google.
 
 - **Alerte rapide** : prévenir quand on perd 2 % du budget mensuel en une heure.
 - **Alerte lente** : prévenir quand on perd 5 % du budget mensuel en six heures.
+
+> **Référence.** Google, [*SRE Workbook*, chapitre 5, « Alerting on SLOs »](https://sre.google/workbook/alerting-on-slos/), tableau 5-8. **Une différence à connaître** : Google fait un **appel** pour ces deux seuils, et garde le ticket pour une troisième alerte, 10 % du budget perdus en trois jours (vitesse 1). Traiter l’alerte lente comme un ticket est un choix du lab.
 
 #### Équation 4.3 · Le seuil d’alerte
 
@@ -137,6 +139,8 @@ On exige donc que les **deux** dépassent le seuil en même temps. La fenêtre l
 | Rapide, `LabSLOBurnFast` | Plus de 14,4 sur 1 heure **et** sur 5 minutes | Appel |
 | Lente, `LabSLOBurnSlow` | Plus de 6 sur 6 heures **et** sur 30 minutes | Ticket |
 
+> **Référence.** La fenêtre courte vaut un douzième de la longue : 5 minutes pour 1 heure, 30 minutes pour 6 heures. C’est le repère donné par Google dans le [même chapitre](https://sre.google/workbook/alerting-on-slos/).
+
 ![Simulation d’une panne totale d’une heure. La mesure sur cinq minutes monte tout de suite. La mesure sur une heure atteint 14,4 après 43 minutes. L’alerte est active entre ces deux moments et s’arrête dès que la panne est réparée.](img/04-fenetres.png)
 
 *Figure 4.2 · Panne totale simulée de la minute 60 à la minute 120. L’alerte n’est active que dans la zone rouge.*
@@ -156,6 +160,8 @@ Regardez de nouveau la figure 4.2. La panne est totale, et pourtant l’alerte r
 Quand toutes les réponses sont mauvaises, la part observée vaut 100 %. Avec un budget de 5 %, la vitesse ne dépasse donc jamais 100 ÷ 5 = **20**. Le seuil de 14,4 est tout proche de ce plafond.
 
 **Ce qu’on y gagne.** Vous repérez une alerte qui ne sonnera jamais. Avec un objectif de 90 %, la vitesse plafonne à 10. Une alerte réglée à 14,4 resterait donc muette, même pendant une panne totale.
+
+> **Référence.** Google donne le même exemple : avec un objectif de 90 %, l’alerte à 2 % du budget en une heure ne peut jamais partir ([*SRE Workbook*, chapitre 5](https://sre.google/workbook/alerting-on-slos/)).
 
 #### Équation 4.5 · Le délai avant l’alerte
 
@@ -247,6 +253,8 @@ Voici la vraie règle rapide du lab.
 4. **Testez l’alerte** avec des données simulées, puis une fois en vrai.
 5. **Faites le tri chaque mois.** Une alerte ignorée trois fois de suite est une mauvaise alerte.
 
+> **Référence.** Les deux premières règles viennent de Google : prévenir sur le symptôme plutôt que sur la cause, et seulement si une personne doit agir ([*SRE Book*, chapitre 6, « Monitoring Distributed Systems »](https://sre.google/sre-book/monitoring-distributed-systems/)). Les autres sont des conseils de ce cours.
+
 ## 11. S’entraîner
 
 ### Exercice 1 · Deux incidents de dix minutes
@@ -335,6 +343,5 @@ Quatorze jours valent 336 heures. Rapide : 0,02 × 336 ÷ 1 = **6,72**. Lente : 
 - Les règles : [slo.yaml](../../gitops/observability/config/templates/slo.yaml) et leurs [tests sur données simulées](../../tests/promtool/lab_rules_test.yml).
 - Les fiches d’intervention : [alerte rapide](../runbooks/LabSLOBurnFast.md) et [alerte lente](../runbooks/LabSLOBurnSlow.md).
 - La figure 4.2 et le tableau des délais sont des calculs, avec un trafic régulier.
-- Pour approfondir : Google, [SRE Workbook, Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/).
 
 [Réviser dans l’atelier interactif](atelier.html#module-4) · [Suite : module 5](05-lire-un-gpu.md)

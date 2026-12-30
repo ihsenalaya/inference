@@ -96,6 +96,8 @@ Le dernier diagnostic ne signale aucun échec, et le rapport de santé dit « en
 | 63 | Une zone de mémoire est mise de côté | Prévoir un redémarrage, une fois la machine vidée. |
 | 79 | La machine a perdu le contact avec la carte | Si la panne est réelle : vider et remplacer la machine, prévenir le fournisseur. |
 
+> **Référence.** Tous les codes et les actions conseillées : [catalogue XID de NVIDIA](https://docs.nvidia.com/deploy/xid-errors/analyzing-xid-catalog.html).
+
 « Vider la machine » signifie déplacer d’abord le trafic et les pods ailleurs.
 
 **Les quatre vérifications avant de décider.** L’heure exacte, l’identité de la carte, la présence du code dans le journal de la machine, et l’existence d’un test prévu à ce moment-là. Un code 79 simulé hier n’excuse jamais un code 79 inexpliqué aujourd’hui.
@@ -226,6 +228,8 @@ Pour trancher, il faudrait alterner A et B plusieurs fois, avec les mêmes quest
 
 **Le bridage est-il grave ?** Dans l’essai A, la carte atteignait sa limite de 70 W en permanence et réglait sa fréquence en conséquence. C’est normal sous forte charge. On s’inquiète si le bridage vient de la température ou du matériel, ou si les délais se dégradent.
 
+> **Référence.** NVIDIA distingue les causes d’un bridage, par exemple la limite de puissance (*SW Power Cap*) ou la température (*SW* et *HW Thermal Slowdown*) : [documentation NVML, « Clocks Event Reasons »](https://docs.nvidia.com/deploy/nvml-api/group__nvmlClocksEventReasons.html).
+
 ### Une carte chaude ralentit bien avant l’alerte
 
 Le 30 décembre 2026, le lab a envoyé sept fois les mêmes 300 questions au modèle 7B. Voici le passage le plus froid et le passage le plus chaud.
@@ -323,7 +327,7 @@ La puissance est presque la même dans les deux cas. Une carte moins chargée co
 - Diagnostics : [modèle chargé](../../results/session-gpu-2026-11-17/dcgm/diag-r3.txt), [carte libre](../../results/session-gpu-2026-11-17/dcgm/diag-r3-gpu-libre.txt), [rapport de santé final](../../results/session-gpu-2026-11-17/dcgm/health-apres-diag-libre.txt).
 - Réglage A : [client](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/summary_lifecycle_metrics.json) et [serveur](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/server_window.json).
 - Réglage B : [client](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/summary_lifecycle_metrics.json) et [serveur](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/server_window.json).
-- Codes XID : [table du lab](../gpu/04-diagnostic-et-optimisation.md) et [catalogue NVIDIA](https://docs.nvidia.com/deploy/xid-errors/analyzing-xid-catalog.html).
+- Codes XID : [table du lab](../gpu/04-diagnostic-et-optimisation.md).
 - Température et durée le 30 décembre : `python3 tests/rejeu/lecture.py results/2026-12-30-aks-t4-rejeu-bc`, depuis la racine du dépôt. Relevés de la carte : [carte.csv](../../results/2026-12-30-aks-t4-rejeu-bc/carte.csv).
 - Seuils des alertes : [values.yaml](../../gitops/observability/config/values.yaml).
 

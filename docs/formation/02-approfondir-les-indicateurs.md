@@ -45,6 +45,8 @@ Le premier réflexe est de penser que la passerelle ajoute 3 secondes. **C’est
 
 **Pourquoi le lab mesure ses indicateurs à la passerelle.** Toutes les requêtes y passent, et elle connaît l’usage grâce à la clé d’accès du client. C’est le meilleur compromis entre « proche de l’utilisateur » et « mesuré en permanence ».
 
+> **Référence.** Google rappelle qu’une mesure prise au serveur peut manquer un problème visible chez l’utilisateur : [*SRE Book*, chapitre 4, « Collecting Indicators »](https://sre.google/sre-book/service-level-objectives/).
+
 ## 4. Étape 2 · Les trois sortes de mesures
 
 Prometheus ne conserve pas chaque requête. Il conserve trois sortes de nombres.
@@ -106,6 +108,8 @@ v = b_{\text{bas}} + \frac{\text{rang} - C_{\text{bas}}}{C_{\text{haut}} - C_{\t
 
 **Ce qu’on y gagne.** Avant de chercher où se perdent 3 secondes, regardez la largeur des seaux.
 
+> **Référence.** La documentation de Prometheus montre la même erreur : un p95 réel proche de 320 ms est affiché à 443 ms à cause d’un seau trop large ([« Errors of quantile estimation »](https://prometheus.io/docs/practices/histograms/)).
+
 > **Piège.** Soustraire deux percentiles pour trouver « le temps perdu entre les deux » ne marche jamais. Les deux chiffres ne concernent pas forcément les mêmes requêtes, ni la même période, ni la même méthode.
 
 ## 6. Étape 4 · Un indicateur exact avec un histogramme
@@ -125,6 +129,8 @@ L’histogramme est imprécis pour un p95. Il est **exact** pour compter les ré
 **Ce qu’on y gagne.** Une alerte construite sur ce chiffre ne repose sur aucune supposition.
 
 **Une leçon du lab.** La première version de l’objectif du chat fixait le premier mot à 3 secondes. LiteLLM n’a pas de borne à 3 secondes : il propose 1, 2, 5, 10, 30… Le calcul ne renvoyait donc aucune valeur. Une alerte construite dessus serait restée muette pour toujours. L’équipe a choisi 5 secondes.
+
+> **Référence.** Prometheus confirme les deux points : une borne placée sur la limite donne la part exacte, et une borne absente ne renvoie aucun résultat ([*Histograms and summaries*](https://prometheus.io/docs/practices/histograms/)).
 
 Voici la vraie règle du lab pour les questions sur documents. Elle calcule la part de premiers mots **en retard** sur 5 minutes.
 

@@ -89,6 +89,8 @@ On n’attend pas la même chose d’un chat et d’un traitement de nuit. Le la
 
 **Ce qu’on y gagne par rapport à un p95.** Le p95 de cet essai vaut 13,2 secondes. Il dit que la limite de 10 secondes est dépassée, sans dire pour combien de personnes. Le SLI le dit : 5 personnes sur 60. En plus, un pourcentage s’additionne correctement d’une heure à l’autre et d’un serveur à l’autre, ce que le p95 ne permet pas.
 
+> **Référence.** Google recommande aussi d’écrire un SLI comme un rapport entre bons événements et total : [*SRE Workbook*, chapitre 2, « What to Measure: Using SLIs »](https://sre.google/workbook/implementing-slos/).
+
 ## 6. Étape 3 · Appliquer deux limites à la même réponse
 
 Une réponse peut commencer à temps et finir trop tard. Pour compter les réponses vraiment bonnes, on vérifie les deux limites **sur la même ligne**.
@@ -136,6 +138,8 @@ Une réponse peut commencer à temps et finir trop tard. Pour compter les répon
 
 > **Côté production.** Un service qui termine 100 réponses par seconde, dont 60 trop tard, a un débit utile de 40. Ajouter des utilisateurs peut augmenter le débit total et réduire le débit utile. Vous verrez ce phénomène au module 5.
 
+> **Référence.** Le mot *goodput* n’a pas partout le même sens. Ici, on compte les réponses conformes d’un essai. Dans [*DistServe*](https://arxiv.org/abs/2401.09670) (OSDI 2024), c’est le débit **maximal** par GPU qui respecte les limites pour une part fixée des requêtes, par exemple 90 %. C’est plus proche de la « capacité utile » du module 5. Avant de comparer deux chiffres, demandez la définition.
+
 ## 8. Étape 5 · Regarder quand les retards arrivent
 
 Les cinq débuts tardifs ne sont pas répartis au hasard. Les cinq questions sont parties en **13 secondes**, sur un essai de dix minutes (figure 2.1, à droite). Au moment du dernier de ces envois, le client avait 7 requêtes en cours. La moyenne de l’essai est de 1,2.
@@ -164,6 +168,8 @@ Les cinq débuts tardifs ne sont pas répartis au hasard. Les cinq questions son
 | Tokens par seconde | Mauvais indicateur de service | Il monte quand les réponses s’allongent (module 1, partie B). |
 
 > **En production.** Gardez deux ou trois indicateurs par classe, pas davantage. Le lab suit la disponibilité, le premier mot et la fin de la réponse. Les mesures de la machine restent indispensables, mais elles servent à **expliquer**, après coup.
+
+> **Référence.** Google conseille lui aussi une poignée d’indicateurs : [*SRE Book*, chapitre 4, « What Do You and Your Users Care About? »](https://sre.google/sre-book/service-level-objectives/). Le chiffre de deux ou trois est un choix de ce cours.
 
 **Ce que ces indicateurs ne disent pas.** Une réponse rapide peut être fausse. Le délai et l’absence d’erreur ne mesurent pas la justesse du texte. Il faut une évaluation séparée, avec des questions dont on connaît la bonne réponse. Le lab ne l’a pas encore faite.
 

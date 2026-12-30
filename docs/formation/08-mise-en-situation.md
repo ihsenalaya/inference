@@ -43,7 +43,11 @@ Ce module réunit tout ce que vous avez appris dans une seule enquête. Les mesu
 | 5. Agir | Que fait-on maintenant ? Peut-on revenir en arrière ? | 5 et 6 |
 | 6. Transmettre et apprendre | Que doit savoir la personne suivante ? | ce module |
 
+> **Référence.** Cette méthode adapte celle de Google : recevoir le problème, trier, examiner, diagnostiquer, tester, corriger ([*SRE Book*, chapitre 12, « Effective Troubleshooting »](https://sre.google/sre-book/effective-troubleshooting/)).
+
 > **En production.** Si l’impact est grave, passez de l’étape 2 à l’étape 5 pour atténuer, puis reprenez l’enquête. **On protège d’abord les utilisateurs, on comprend ensuite.**
+
+> **Référence.** Google fixe le même ordre : arrêter les dégâts, rétablir le service, garder les preuves ([*SRE Book*, chapitre 14, « Managing Incidents »](https://sre.google/sre-book/managing-incidents/)).
 
 ## 4. Étape 1 · Qualifier la plainte
 
@@ -196,6 +200,8 @@ Comparons les propositions, au lieu de choisir la première venue.
 | 4. Action | Ce qui est fait, ce qui reste à faire |
 | 5. Garde-fou | Quand revenir en arrière, qui prévenir |
 
+> **Référence.** Une relève n’est terminée que lorsque la personne suivante confirme qu’elle prend la suite : [*SRE Book*, chapitre 14, « Clear, Live Handoff »](https://sre.google/sre-book/managing-incidents/). Le format en cinq lignes est propre à ce cours.
+
 <details>
 <summary>Exemple de relève pour ce cas</summary>
 
@@ -219,6 +225,8 @@ On l’écrit quelques jours plus tard. Il ne cherche pas de coupable : si une p
 | Causes | Qu’est-ce qui a rendu l’incident possible ? | Aucune limite sur la longueur des conversations |
 | Ce qui a bien marché | Que faut-il garder ? | Le client conserve le message exact des refus |
 | Actions | Qui fait quoi, pour quand ? | Suivre les refus 400 à part ; résumer l’historique ; tester |
+
+> **Référence.** Google, [*SRE Book*, « Postmortem Culture »](https://sre.google/sre-book/postmortem-culture/).
 
 **L’action la plus utile est souvent celle sur la détection.** Ici, créer un indicateur « part des conversations refusées » aurait révélé le problème avant la plainte.
 
@@ -250,6 +258,8 @@ T_{\text{panne}} = T_{\text{détecter}} + T_{\text{réagir}} + T_{\text{rétabli
 **Comment lire le résultat.** Avec un objectif de 99,9 %, deux pannes de ce type consomment 83 % du budget. La troisième fait perdre l’objectif.
 
 **Ce qu’on y gagne.** Vous savez où investir. Dans les deux cas, l’étape la plus longue est la remise en service. Raccourcir le démarrage ou garder une copie de réserve rapporte plus qu’une alerte encore plus sensible.
+
+> **Référence.** Google juge aussi une réponse à incident d’abord sur le temps de rétablissement, le MTTR : [*SRE Book*, chapitre 1, « Emergency Response »](https://sre.google/sre-book/introduction/).
 
 > **Côté utilisateur.** Il ne voit ni l’alerte ni la réparation. Il voit une seule durée, du premier échec jusqu’au retour du service. C’est cette durée que vous devez réduire.
 
@@ -345,6 +355,5 @@ Votre responsable vous écrit : « Redémarre le pod, on verra après. » Que r�
 - Comparaison avec le 1,5B : [goodput.json](../../results/2026-11-17-small-fp16-multi-turn-class/goodput.json).
 - Lot du 7B : [goodput.json](../../results/2026-11-17-baseline-7b-batch-class/goodput.json) et [server_window.json](../../results/2026-11-17-baseline-7b-batch-class/server_window.json).
 - Durée d’une panne : délai de l’alerte calculé au [module 4](04-burn-rate-et-alertes.md), remise en service mesurée au [module 6](06-demarrage-a-froid.md). Le temps de réaction est supposé.
-- Pour approfondir : Google, [SRE Book, Postmortem Culture](https://sre.google/sre-book/postmortem-culture/).
 
 [Atelier A : router entre deux GPU](tp-llmd-2t4.md) · [Atelier B : partager les GPU](tp-kai-2t4.md) · [Retour au sommaire](README.md)

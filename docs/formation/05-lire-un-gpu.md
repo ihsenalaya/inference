@@ -53,6 +53,8 @@ Les deux raisonnements semblent logiques. Les deux sont faux. Ce module vous mon
 
 **Comment l’expliquer ?** L’utilisation répond à une seule question : « Est-ce qu’au moins un calcul tourne ? » Imaginez une cuisine de dix feux. Si un seul feu est allumé toute la journée, la cuisine est « active 100 % du temps ». Il reste pourtant neuf feux libres.
 
+> **Référence.** Définition officielle : [documentation NVIDIA NVML](https://docs.nvidia.com/deploy/nvml-api/structnvmlUtilization__t.html).
+
 **Comment lire les deux cas.**
 
 - **Le chat** : la carte travaille sans arrêt, personne n’attend. C’est une carte bien employée. On n’achète rien.
@@ -77,6 +79,8 @@ vLLM fait avancer beaucoup de requêtes ensemble. Cela remplit mieux le GPU, mai
 > **Côté utilisateur.** À 20 millisecondes par token, le texte défile bien plus vite qu’on ne lit. À 273 millisecondes, le lecteur attend chaque mot. Pour un lot de nuit, cela n’a aucune importance. Pour un chat, c’est pénible.
 
 **Ce qu’on y gagne.** Il n’existe pas de « meilleur réglage » du GPU. Il existe un réglage pour servir vite et un réglage pour produire beaucoup. On choisit selon l’usage. C’est aussi pourquoi on évite de mélanger le chat et le lot sur la même carte.
+
+> **Référence.** L’article qui a présenté vLLM : W. Kwon et al., [*Efficient Memory Management for Large Language Model Serving with PagedAttention*](https://arxiv.org/abs/2309.06180), SOSP 2023. Il explique pourquoi un bon débit demande de grouper beaucoup de requêtes, et pourquoi le cache KV limite la taille du groupe (section 8).
 
 ## 5. Étape 3 · La loi de Little
 
@@ -118,6 +122,8 @@ L = \lambda \times W
 4. **Savoir si un plafond agira.** Avec 9 requêtes présentes, limiter le moteur à 16 ne change rien. Le lab l’a vérifié en décembre (module 1, partie C).
 
 **La condition.** La loi suppose un régime stable : autant de requêtes sortent qu’il en entre. Pendant une montée en charge, elle ne s’applique pas telle quelle.
+
+> **Référence.** J. D. C. Little, [*A Proof for the Queuing Formula: L = λW*](https://doi.org/10.1287/opre.9.3.383), *Operations Research*, 1961. L’auteur est revenu sur ses usages, y compris en informatique, dans un [article de 2011](https://doi.org/10.1287/opre.1110.0940), plus facile à lire.
 
 ## 6. Étape 4 · Trouver la limite
 
@@ -191,6 +197,8 @@ On s’engage toujours sur la **capacité utile**. Et on reste prudent : au modu
 **Comment lire ce tableau.** ρ est le taux de charge de l’équation 5.2, écrit comme une part. Passer de 50 à 80 % de charge multiplie la durée par 2,5. Passer de 90 à 95 % la double. C’est un modèle théorique simple. vLLM s’en écarte, mais la forme de la courbe est la même. Entre 0,5 et 1 question par seconde, ce modèle prévoit une durée multipliée par 1,9. Le lab mesure 2,2 sur la médiane.
 
 **Ce qu’on y gagne.** Une règle pratique : on vise 60 à 70 % de charge. Le reste n’est pas du gaspillage. C’est ce qui absorbe les vagues.
+
+> **Référence.** Dean et Barroso notent aussi que les réponses lentes sont plus difficiles à contenir quand l’utilisation monte ([*The Tail at Scale*](https://research.google/pubs/pub40801/), 2013). La cible de 60 à 70 % est un repère de ce cours, à vérifier sur votre service.
 
 #### Équation 5.4 · Le retard qui s’accumule
 
@@ -324,6 +332,8 @@ Google recommande de suivre quatre signaux pour tout service. Voici leur traduct
 
 L’utilisation du GPU n’y figure pas. Ce n’est pas un oubli.
 
+> **Référence.** Google, [*SRE Book*, chapitre 6, « The Four Golden Signals »](https://sre.google/sre-book/monitoring-distributed-systems/). La colonne de droite du tableau est l’adaptation du lab.
+
 ### Du symptôme à l’action
 
 | Ce que je vois | Cause probable | Ce que je fais |
@@ -334,6 +344,8 @@ L’utilisation du GPU n’y figure pas. Ce n’est pas un oubli.
 | File vide, premier mot lent | Questions très longues, ou problème avant le moteur | Regarder la longueur des questions, puis la passerelle |
 | File vide, texte qui défile lentement | Trop de requêtes dans le groupe | Vérifier que le nombre maximal de requêtes simultanées est atteint, puis le baisser |
 | GPU peu utilisé, délais mauvais | Le problème est ailleurs | Vérifier le processeur, le réseau et le client |
+
+> **Référence.** Quand le cache est plein, vLLM interrompt des requêtes et les recalcule. Sa [documentation, « Preemption »](https://docs.vllm.ai/en/v0.8.1/performance/optimization.html) conseille notamment de baisser `max_num_seqs`.
 
 ### Une astuce d’expert
 
@@ -426,7 +438,5 @@ L’équipe produit veut un premier mot en 0,8 seconde au plus, à une question 
 - Rejeu du 30 décembre et vitesse de lecture : `python3 tests/rejeu/lecture.py results/2026-12-30-aks-t4-rejeu-bc`, depuis la racine du dépôt ([le programme](../../tests/rejeu/lecture.py)).
 - Lot du 7B : [serveur](../../results/2026-11-17-baseline-7b-batch-class/server_window.json) et [client](../../results/2026-11-17-baseline-7b-batch-class/goodput.json).
 - Taille du cache : [mesures de référence, section 4](../BASELINE.md).
-- Définition de l’utilisation : [documentation NVIDIA NVML](https://docs.nvidia.com/deploy/nvml-api/structnvmlUtilization__t.html).
-- Les quatre signaux : Google, [SRE Book, Monitoring Distributed Systems](https://sre.google/sre-book/monitoring-distributed-systems/).
 
 [Réviser dans l’atelier interactif](atelier.html#module-5) · [Suite : module 6](06-demarrage-a-froid.md)

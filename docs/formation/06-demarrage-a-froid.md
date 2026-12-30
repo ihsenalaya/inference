@@ -195,6 +195,8 @@ Le lab demande une copie de plus quand il y a en moyenne plus de 2 requêtes en 
 sum(vllm:num_requests_waiting) / count(vllm:num_requests_waiting)
 ```
 
+> **Référence.** Le projet vLLM propose le même signal, `vllm:num_requests_waiting`, dans son tutoriel [*Autoscaling with KEDA*](https://docs.vllm.ai/projects/production-stack/en/vllm-stack-0.1.8/use_cases/autoscaling-keda.html). Le seuil de 2 est un choix du lab.
+
 **La liste de contrôle avant un événement.**
 
 - [ ] J’ai mesuré le temps de préparation **plusieurs fois**, et noté le plus long.
