@@ -151,7 +151,18 @@ Le même calcul, appliqué aux mêmes trois essais, donne des résultats très d
 
 *Figure 1.3 · Plus on regarde les cas extrêmes, plus le chiffre bouge d’un essai à l’autre.*
 
-**Comment l’expliquer ?** Le p95 repose sur les 15 réponses les plus lentes d’un essai. Quelques questions longues qui arrivent en même temps suffisent à le déplacer. Le nombre de réponses par seconde repose sur les 300 réponses. Il est donc très stable.
+**Pourquoi le p95 bouge-t-il autant ?** Classez les 300 attentes de la plus courte à la plus longue. Le p95 se trouve vers la 285ᵉ : il reste 15 réponses derrière. Quelques questions longues qui arrivent en même temps suffisent à le déplacer.
+
+*Exemple inventé.* Une attente normale ne dépasse pas 1,6 seconde. Une attente lente dure 3 secondes.
+
+| Réponses lentes sur 300 | p95 |
+|---:|---:|
+| 14 | 1,6 s |
+| 20 | 3 s |
+
+Six réponses lentes de plus, et le p95 double presque.
+
+**Pourquoi le nombre de réponses par seconde bouge-t-il si peu ?** Le banc de charge envoie toujours une question par seconde. Tant que la carte n’est pas saturée, il sort donc environ une réponse par seconde, quelle que soit l’attente. Ce chiffre dit si le service suit la demande. Il ne dit pas si quelqu’un attend.
 
 **Ce qu’on y gagne.** Vous savez combien de répétitions prévoir. Pour juger un débit, trois essais donnent déjà une bonne idée. Pour juger un p95, il en faut beaucoup plus. L’étape 4 montre comment calculer ce nombre.
 
@@ -194,11 +205,29 @@ Le même calcul, appliqué aux mêmes trois essais, donne des résultats très d
 | **Débit de texte** (produit des deux) | **140,9 tokens/s** | **148,7 tokens/s** | **+5,5 %** |
 
 <!-- longueur:debut -->
+**D’où viennent les réponses par seconde ?** On divise le nombre de réponses par la durée de l’essai.
+
+| | Essai 2 | Essai 3 |
+|---|---:|---:|
+| Réponses reçues | 300 | 300 |
+| Durée de l’essai | 307,14 s | 306,11 s |
+| **Réponses par seconde** | 300 ÷ 307,14 = **0,977** | 300 ÷ 306,11 = **0,980** |
+
+**Pourquoi pas exactement 1 ?** Le banc de charge envoie une question par seconde pendant environ 300 secondes. Il faut encore 6 à 8 secondes pour finir les dernières réponses. La durée totale est donc un peu plus longue.
+
 **D’où vient la longueur moyenne ?** C’est une simple moyenne. Le banc de charge compte les tokens de chaque réponse, additionne, puis divise par le nombre de réponses. Pour l’essai 2, 43 273 tokens ÷ 300 réponses ≈ 144,2 tokens.
 
 **D’où vient l’équation ?** Le débit de texte est un nombre de tokens divisé par un temps. On le coupe en deux : (réponses ÷ secondes) × (tokens ÷ réponses). « Réponses » apparaît en haut puis en bas, et se simplifie.
 
 **Pourquoi la longueur change-t-elle ?** Le banc de charge tire au hasard une longueur entre [64 et 256 tokens](../../results/2026-11-17-baseline-7b-steady-noise-r2/config.yaml#L24) pour chaque réponse. Le tirage de l’essai 3 était un peu plus long.
+
+**D’où viennent les variations ?** De l’équation 1.10. Ce sont des calculs du cours, absents des fichiers.
+
+| Ligne du tableau | Calcul | Variation |
+|---|---|---:|
+| Réponses par seconde | (0,980 − 0,977) ÷ 0,977 × 100 | +0,3 % |
+| Longueur moyenne | (151,7 − 144,2) ÷ 144,2 × 100 | +5,2 % |
+| Débit de texte | (148,7 − 140,9) ÷ 140,9 × 100 | +5,5 % |
 
 **Voir les chiffres dans les fichiers.** Cliquez sur la ligne : GitHub la surligne.
 
@@ -206,6 +235,8 @@ Le même calcul, appliqué aux mêmes trois essais, donne des résultats très d
 |---|---|---|
 | Réponses de l’essai 2 : **300** | `300` | [ligne 26](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L26) |
 | Réponses de l’essai 3 : **300** | `300` | [ligne 26](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L26) |
+| Durée de l’essai 2 : **307,14 s** | `307.13925998099967` | [ligne 2](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L2) |
+| Durée de l’essai 3 : **306,11 s** | `306.1067645680005` | [ligne 2](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L2) |
 | Longueur moyenne, essai 2 : **144,2 tokens** | `144.24333333333334` | [ligne 217](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L217) |
 | Longueur moyenne, essai 3 : **151,7 tokens** | `151.71666666666667` | [ligne 217](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L217) |
 | Réponses par seconde, essai 2 : **0,977** | `0.9767556255053772` | [ligne 113](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L113) |
