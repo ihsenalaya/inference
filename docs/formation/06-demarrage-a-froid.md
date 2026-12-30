@@ -41,8 +41,11 @@ Pour un site web classique, on ajoute un serveur en quelques secondes. Beaucoup 
 | Quand le lab sera-t-il utilisable, en partant de rien ? | Début de la création de l’infrastructure | Modèle prêt | 18 min 55 s |
 | Combien de temps pour une nouvelle machine GPU ? | Machine créée | Modèle prêt | 12 min 01 s |
 | Combien de temps pour une copie de plus, la machine étant là ? | Décision d’ajouter une copie | Copie prête | 6 min 51 s |
+| Combien de temps pour relancer seulement vLLM, tout étant sur la machine ? | Lancement de vLLM | Modèle prêt | De 42 s à 3 min 12 s |
 
 **La bonne habitude.** Une durée s’écrit toujours avec ses deux bornes : « 12 min 01 s, de la création de la machine au modèle prêt ».
+
+**Une seule mesure ne suffit pas.** La dernière ligne vient de quatre relances du même modèle, sur la même machine, le 30 décembre : 192, 90, 64, puis 42 secondes. La première est quatre fois et demie plus longue que la dernière. L’explication la plus probable est que des fichiers déjà lus restent en mémoire, mais le lab ne l’a pas vérifiée. Pour préparer un événement, on retient la mesure la plus longue.
 
 ## 4. Étape 2 · Découper le temps
 
@@ -199,7 +202,9 @@ sum(vllm:num_requests_waiting) / count(vllm:num_requests_waiting)
 - [ ] L’image et le modèle sont déjà sur la machine.
 - [ ] J’ai testé que la nouvelle copie reçoit vraiment du trafic.
 - [ ] Je sais ce que je fais si le renfort n’arrive pas.
-- [ ] Je sais quand j’éteins la réserve.
+- [ ] Je sais quand j’éteins la réserve, et je vérifie qu’elle est bien éteinte.
+
+**Un arrêt demandé n’est pas un arrêt constaté.** Le 30 décembre, l’équipe a demandé l’arrêt du cluster à 13:27:50 UTC. À 13:30:40, un contrôle a confirmé qu’il ne restait aucune machine, ni GPU ni CPU. Sans ce contrôle, une carte oubliée coûte 0,526 dollar par heure, jour et nuit.
 
 **Le lien avec le budget d’erreur.** Au module 3, une panne de 12 minutes consommait 27,8 % du budget mensuel à 99,9 %. Raccourcir le démarrage augmente donc directement la fiabilité que vous pouvez promettre.
 
@@ -264,6 +269,8 @@ On part de la plus longue, 14 minutes, et on ajoute une marge du même ordre. De
 - Essai du pic : [mesures de référence, section 7](../BASELINE.md) et [rapport du palier central](../../results/2026-11-17-baseline-7b-keda-burst/stage_1_lifecycle_metrics.json).
 - Réglage de l’ajout automatique : [scénario KEDA](../../gitops/scenarios/baseline-7b-keda.yaml).
 - Tarifs retenus : valeurs par défaut de [lab.sh](../../lab.sh), région `eastus`, hors disques et réseau.
+- Les quatre relances de vLLM : `python3 tests/rejeu/lecture.py results/2026-12-30-aks-t4-rejeu-bc`, depuis la racine du dépôt.
+- L’arrêt vérifié : [arret-azure.json](../../results/2026-12-30-aks-t4-rejeu-bc/arret-azure.json).
 - Script qui mesure un démarrage : [tests/coldstart.py](../../tests/coldstart.py).
 
 [Réviser dans l’atelier interactif](atelier.html#module-6) · [Suite : module 7](07-sante-et-efficacite-du-gpu.md)

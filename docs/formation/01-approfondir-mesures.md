@@ -1,6 +1,6 @@
 # Module 1, partie B · Savoir si un résultat est solide
 
-[Sommaire](README.md) · [Formulaire](FORMULAIRE.md) · [Partie A : résumer 300 attentes](01-mesurer-sans-se-tromper.md) · [Fiche : lire les fichiers](01-lire-les-fichiers.md)
+[Sommaire](README.md) · [Formulaire](FORMULAIRE.md) · [Partie A : résumer 300 attentes](01-mesurer-sans-se-tromper.md) · [Partie C : mener une vraie comparaison](01-comparer-deux-reglages.md) · [Fiche : lire les fichiers](01-lire-les-fichiers.md)
 
 > **La question du module.** « Le chat commence à répondre une demi-seconde plus tôt. Est-ce grâce à mon réglage ? »
 
@@ -219,7 +219,7 @@ L’attente du premier mot au p95 passe de 1,954 à 2,855 secondes, soit **0,9 s
 | 2. Fixer d’avance le gain utile | Un gain réel de 0,02 seconde ne vaut pas un déploiement. |
 | 3. Changer **une seule** chose entre A et B | Avec deux changements, on ne sait pas lequel a agi. |
 | 4. Garder le reste identique : questions, rythme, durée, échauffement | Des questions plus longues suffisent à ralentir le service. |
-| 5. Répéter A et B en alternance : A, B, A, B… | Si la machine change au fil des heures, les deux réglages le subissent autant. |
+| 5. Répéter A et B en alternance : A, B, A, B… | Si la machine change au fil des heures, les deux réglages le subissent autant. La partie C en donne un exemple mesuré : la température de la carte. |
 | 6. Vérifier aussi les échecs et le débit | Un meilleur p95 peut cacher des requêtes perdues (étape 5). |
 
 #### Équation 1.12 · La marge d’erreur d’une comparaison
@@ -253,7 +253,7 @@ L’attente du premier mot au p95 passe de 1,954 à 2,855 secondes, soit **0,9 s
 **Ce qu’on y gagne.** Vous savez avant de commencer combien d’essais prévoir. Vingt-huit essais de six minutes représentent presque trois heures de test. C’est le prix d’une réponse sûre. Trois solutions permettent de le réduire.
 
 - **Allonger chaque essai**, pour que le p95 repose sur plus de réponses.
-- **Rejouer exactement les mêmes questions** pour A et pour B.
+- **Rejouer exactement les mêmes questions** pour les deux réglages. Le lab l’a essayé en décembre, et la marge est tombée à environ 15 millisecondes. C’est le sujet de la partie C.
 - **Suivre un indicateur plus stable**, par exemple la médiane, si elle répond à la question posée. Avec trois essais de chaque côté, sa marge n’est que de 0,17 seconde.
 
 Ces chiffres supposent que B varie autant que A et que les essais sont indépendants. Après le test, refaites le calcul avec les écarts-types réellement observés.
@@ -414,4 +414,4 @@ On cherche les 38 réponses manquantes. Elles ont probablement échoué ou expir
 - La montée en charge : [palier à 3 req/s](../../results/2026-11-17-baseline-7b-sweep/stage_4_lifecycle_metrics.json) et [palier à 4 req/s](../../results/2026-11-17-baseline-7b-sweep/stage_5_lifecycle_metrics.json).
 - Pour aller plus loin sur la comparaison de deux moyennes : [manuel statistique du NIST](https://itl.nist.gov/div898/handbook/prc/section3/prc31.htm).
 
-[Réviser dans l’atelier interactif](atelier.html#module-1) · [Suite : module 2, partie A](02-classes-de-charge-et-sli.md)
+[Réviser dans l’atelier interactif](atelier.html#module-1) · [Suite : module 1, partie C](01-comparer-deux-reglages.md)

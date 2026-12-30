@@ -1,6 +1,6 @@
 # Même demande, même T4, deux réglages de vLLM
 
-[Retour au module 1](../../docs/formation/01-mesurer-sans-se-tromper.md#rejeu) · [Scripts et vérification hors ligne](../../tests/rejeu/README.md)
+[Retour au module 1, partie C](../../docs/formation/01-comparer-deux-reglages.md) · [Scripts et vérification hors ligne](../../tests/rejeu/README.md)
 
 **On garde B à un envoi par seconde.** Sur trois paires, le p95 du premier texte atteint en moyenne **857,9 ms en B** et **861,6 ms en C**. Limiter le moteur à 16 séquences n’a pas apporté le gain recherché de 300 ms. Les demandes sont synthétiques. La séance ne mesure ni la qualité des textes ni la capacité maximale de la carte.
 
@@ -95,7 +95,7 @@ Les liens ouvrent les relevés du client. L’écart se calcule avant d’arrond
 
 La moyenne des trois écarts vaut **+3,628 ms**. Le [passage C04](c04.csv) a un p95 de **868,840 ms**. On le conserve pour décrire C. Il n’existe aucun B04 à lui soustraire. Réutiliser B03 donnerait deux fois du poids au même essai.
 
-**Que reste-t-il du bruit ?** En B, le p95 passe de 850,559 à 863,817 ms entre les deux extrêmes, soit **13,258 ms** d’écart. Même sur la même carte avec les mêmes entrées, on ne retrouve pas exactement le même chronométrage. Sur les trois passages appariés par réglage, le coefficient de variation du p95 vaut **0,79 % pour B** et **0,31 % pour C**. Le [calcul de A](../../docs/formation/01-mesurer-sans-se-tromper.md#bruit) donnait 29,1 %. On a changé plusieurs conditions entre les deux dates. Impossible de savoir quelle part de la baisse de dispersion vient du seul fait de figer les questions.
+**Que reste-t-il du bruit ?** En B, le p95 passe de 850,559 à 863,817 ms entre les deux extrêmes, soit **13,258 ms** d’écart. Même sur la même carte avec les mêmes entrées, on ne retrouve pas exactement le même chronométrage. Sur les trois passages appariés par réglage, le coefficient de variation du p95 vaut **0,79 % pour B** et **0,31 % pour C**. Le [calcul de A](../../docs/formation/01-approfondir-mesures.md#bruit) donnait 29,1 %. On a changé plusieurs conditions entre les deux dates. Impossible de savoir quelle part de la baisse de dispersion vient du seul fait de figer les questions.
 
 **Les réponses sont-elles les mêmes ?** À chaque passage, le moteur a traité 154 223 tokens d’entrée et produit 44 038 tokens sur la phase mesurée. Chaque sortie a la longueur demandée. Mais le contenu change parfois, même entre B01 et B02 où 21 empreintes de texte diffèrent sur 300. On ne peut donc pas attribuer toutes les différences du tableau au plafond de 16.
 

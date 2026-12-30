@@ -9,7 +9,7 @@
 | Niveau | Vous savez… | Modules |
 |---|---|---|
 | **1 · Débutant** | mesurer ce que vit l’utilisateur et dire si c’est acceptable | 0, 1A, 2A, 3 |
-| **2 · Confirmé** | comparer deux réglages, régler une alerte, trouver la limite d’un GPU, préparer un pic | 1B, 2B, 4, 5, 6 |
+| **2 · Confirmé** | comparer deux réglages, régler une alerte, trouver la limite d’un GPU, préparer un pic | 1B, 1C, 2B, 4, 5, 6 |
 | **3 · Expert** | mener une enquête, arbitrer entre attente, énergie et coût, partager un cluster | 7, 8, ateliers A et B |
 
 ## Module 0
@@ -24,15 +24,20 @@
 
 ## Module 1
 
-[Partie A](01-mesurer-sans-se-tromper.md) · [Partie B](01-approfondir-mesures.md) · [Fiche des fichiers](01-lire-les-fichiers.md)
+[Partie A](01-mesurer-sans-se-tromper.md) · [Partie B](01-approfondir-mesures.md) · [Partie C](01-comparer-deux-reglages.md) · [Fiche des fichiers](01-lire-les-fichiers.md)
 
 - [ ] J’explique pourquoi la moyenne cache les personnes mal servies.
 - [ ] Je calcule un p95 à la main sur vingt valeurs.
 - [ ] Je calcule un écart-type et un coefficient de variation.
 - [ ] Je sais dire si un écart dépasse le bruit.
 - [ ] Je ne lis plus jamais un délai sans regarder le taux d’échec.
+- [ ] J’écris la règle de décision et les garde-fous avant l’essai.
+- [ ] Je compare par paires, et je regarde de combien.
+- [ ] Je vérifie que la charge atteint la limite testée, et que la température n’a pas changé.
 
 **Ma phrase.** « L’écart vaut ___ ± ___ s. Il est donc ___ (prouvé, incertain). Les échecs sont ___. »
+
+**Ma décision.** « On cherchait au moins ___. On observe ___ sur ___ paires. On ___ (adopte, garde), parce que ___. »
 
 ## Module 2
 

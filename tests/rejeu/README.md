@@ -1,6 +1,6 @@
 # Rejouer les mêmes demandes sur une T4
 
-[Module 1](../../docs/formation/01-mesurer-sans-se-tromper.md) · [Dossier de la séance](../../results/2026-12-30-aks-t4-rejeu-bc/)
+[Module 1, partie C](../../docs/formation/01-comparer-deux-reglages.md) · [Dossier de la séance](../../results/2026-12-30-aks-t4-rejeu-bc/)
 
 ## Vérifier les chiffres sans machine Azure
 
@@ -17,6 +17,8 @@ python3 tests/rejeu/graphique.py "$D"
 [Le test local](../test_rejeu.py) utilise des données fictives temporaires. Il vérifie notamment qu’une demande modifiée rend la paire invalide. [L’analyse](../analyse_rejeu.py) charge les trois rapports historiques A et les mesures de B et C. Elle calcule le p95 par interpolation entre les deux délais entourant le rang recherché. Pour 300 réponses classées de la plus rapide à la plus lente, on avance de 95 % sur les 299 intervalles. On prend le délai de rang 285, puis 5 % de l’écart jusqu’au rang 286.
 
 [Le contrôle](verifier.py) régénère les demandes, compare les empreintes des CSV, vérifie les arguments du moteur et contrôle la chronologie. [Le graphique](graphique.py) représente les paires complètes après vérification de toute la séance. Un passage annoncé qui manque ou dont les données ont changé fait échouer le contrôle.
+
+[La lecture du cours](lecture.py) recalcule les chiffres utilisés dans la [formation](../../docs/formation/README.md) : température de la carte, comparaison de C01 et C02 minute par minute, questions les plus longues, vitesse de lecture et relances de vLLM. Elle n’écrit aucun fichier. Lancez `python3 tests/rejeu/lecture.py results/2026-12-30-aks-t4-rejeu-bc`.
 
 Sur Windows, vous pouvez aussi utiliser PowerShell.
 

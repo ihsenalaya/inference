@@ -1,6 +1,6 @@
 # Lire les résultats du lab
 
-**Une T4 et les mêmes 300 demandes.** [Comparer deux réglages du moteur](2026-12-30-aks-t4-rejeu-bc/README.md) et [comprendre la décision SRE dans le module 1](../docs/formation/01-mesurer-sans-se-tromper.md#rejeu).
+**Une T4 et les mêmes 300 demandes.** [Comparer deux réglages du moteur](2026-12-30-aks-t4-rejeu-bc/README.md) et [comprendre la décision SRE dans le module 1, partie C](../docs/formation/01-comparer-deux-reglages.md).
 
 **Le test affiche zéro erreur. Peut-on dire que le chat fonctionne bien ?** Sur un essai à deux requêtes par seconde, les 180 demandes ont abouti. Pourtant, pour certaines personnes, la réponse a pris plus d’une minute et demie. Voici comment retrouver ce que la ligne « succès » laisse de côté.
 

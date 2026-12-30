@@ -158,7 +158,7 @@ P = 1 - p^{\,k}
 | 10 | 40 % | 10 % |
 | 20 | 64 % | 18 % |
 
-**Comment lire le résultat.** Quand les conversations font dix questions, quatre sur dix contiennent au moins une attente longue. Le p95 concerne donc presque tout le monde, tôt ou tard. Le calcul suppose que les lenteurs tombent au hasard, sans lien entre elles. Quand elles arrivent par vagues, comme au module 2, moins de conversations sont touchées, mais elles le sont plus durement.
+**Comment lire le résultat.** Quand les conversations font dix questions, quatre sur dix contiennent au moins une attente longue. Le p95 concerne donc presque tout le monde, tôt ou tard. Le calcul suppose que les lenteurs tombent au hasard, sans lien entre elles. Quand elles arrivent par vagues, comme au module 2, moins de conversations sont touchées, mais elles le sont plus durement. Et parfois, ce sont toujours les mêmes questions qui attendent : la partie C en donne un exemple réel.
 
 **Ce qu’on y gagne.** Un argument que tout le monde comprend. « 5 % de réponses lentes » paraît acceptable. « Quatre conversations sur dix touchées » appelle une décision.
 

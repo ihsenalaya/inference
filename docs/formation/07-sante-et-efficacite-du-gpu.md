@@ -7,7 +7,7 @@
 | Fiche du module | |
 |---|---|
 | Niveau | Intermédiaire, après le module 6 |
-| Durée | Environ 50 min |
+| Durée | Environ 55 min |
 | Vous saurez | Lire un diagnostic NVIDIA, interpréter un code XID, calculer un rendement et un coût par million de tokens |
 | Vous y gagnez | Vous ne remplacez plus une carte saine, et vous ne vendez plus une économie qui ralentit les utilisateurs |
 
@@ -226,6 +226,20 @@ Pour trancher, il faudrait alterner A et B plusieurs fois, avec les mêmes quest
 
 **Le bridage est-il grave ?** Dans l’essai A, la carte atteignait sa limite de 70 W en permanence et réglait sa fréquence en conséquence. C’est normal sous forte charge. On s’inquiète si le bridage vient de la température ou du matériel, ou si les délais se dégradent.
 
+### Une carte chaude ralentit bien avant l’alerte
+
+Le 30 décembre 2026, le lab a envoyé sept fois les mêmes 300 questions au modèle 7B. Voici le passage le plus froid et le passage le plus chaud.
+
+| | Passage le plus froid | Passage le plus chaud | Variation |
+|---|---:|---:|---:|
+| Température moyenne | 71,8 °C | 75,7 °C | +3,9 °C |
+| Fréquence moyenne | 1 073 MHz | 1 017 MHz | −5 % |
+| Durée moyenne d’une réponse | 8,68 s | 9,48 s | **+9 %** |
+
+**Comment lire ce tableau.** L’alerte du lab attend 85 °C. La carte n’a jamais dépassé 77 °C, et pourtant les réponses duraient déjà 9 % de plus. Aucune alerte ne pouvait le dire.
+
+**Ce qu’on y gagne.** Devant un ralentissement sans file d’attente, on regarde aussi la température et la fréquence. Et on ne compare jamais deux réglages mesurés sur une carte froide, puis sur une carte chaude. La partie C du module 1 raconte comment le lab s’en est aperçu.
+
 ## 10. S’entraîner
 
 ### Exercice 1 · Un troisième réglage
@@ -279,6 +293,20 @@ Une alerte signale un XID 79 sur une carte qui sert le chat. Aucune simulation n
 
 </details>
 
+### Exercice 5 · Placer un nouvel essai
+
+Le 30 décembre, à une question par seconde, le même modèle produit 142,8 tokens/s pour une puissance moyenne de 66,6 W. Calculez le rendement et le coût d’un million de tokens. Comparez avec le réglage A à 1,5 question par seconde : 177,8 tokens/s et 64,6 W.
+
+<details>
+<summary>Corrigé de l’exercice 5</summary>
+
+- Rendement : 142,8 ÷ 66,6 ≈ **2,1 tokens par joule**, contre 2,75.
+- Coût : 0,526 ÷ (142,8 × 3 600) × 1 000 000 ≈ **1,02 $**, contre 0,82 $.
+
+La puissance est presque la même dans les deux cas. Une carte moins chargée consomme presque autant et produit moins de texte. C’est pour cela qu’une carte peu utilisée coûte cher. Les deux essais n’ont ni les mêmes questions ni le même programme d’envoi : la comparaison donne un ordre de grandeur.
+
+</details>
+
 ## 11. À retenir
 
 - Un test qui échoue ne prouve pas qu’une carte est en panne. Lisez la raison.
@@ -287,6 +315,7 @@ Une alerte signale un XID 79 sur une carte qui sert le chat. Aucune simulation n
 - Tokens par joule = tokens par seconde ÷ watts.
 - +21 % de rendement équivaut à −17 % d’énergie par token.
 - Dans le cloud, ralentir une carte augmente le coût de chaque token.
+- Une carte plus chaude calcule moins vite, bien avant le seuil d’alerte.
 - On cherche le réglage le moins cher **parmi ceux qui respectent l’objectif**.
 
 ## 12. Où vérifier les chiffres
@@ -295,6 +324,7 @@ Une alerte signale un XID 79 sur une carte qui sert le chat. Aucune simulation n
 - Réglage A : [client](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/summary_lifecycle_metrics.json) et [serveur](../../results/2026-11-17-gpu-health-steady-direct-escalier-r1.5/server_window.json).
 - Réglage B : [client](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/summary_lifecycle_metrics.json) et [serveur](../../results/2026-11-17-gpu-health-steady-direct-s5-lgc900/server_window.json).
 - Codes XID : [table du lab](../gpu/04-diagnostic-et-optimisation.md) et [catalogue NVIDIA](https://docs.nvidia.com/deploy/xid-errors/analyzing-xid-catalog.html).
+- Température et durée le 30 décembre : `python3 tests/rejeu/lecture.py results/2026-12-30-aks-t4-rejeu-bc`, depuis la racine du dépôt. Relevés de la carte : [carte.csv](../../results/2026-12-30-aks-t4-rejeu-bc/carte.csv).
 - Seuils des alertes : [values.yaml](../../gitops/observability/config/values.yaml).
 
 [Réviser dans l’atelier interactif](atelier.html#module-7) · [S’exercer sur quatre incidents GPU](../gpu/astreinte.html) · [Suite : module 8](08-mise-en-situation.md)

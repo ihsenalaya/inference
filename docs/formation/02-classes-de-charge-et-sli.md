@@ -7,7 +7,7 @@
 | Fiche du module | |
 |---|---|
 | Niveau | Débutant, après le module 1 |
-| Durée | Environ 45 min |
+| Durée | Environ 50 min |
 | Vous saurez | Définir un indicateur de service (SLI), l’adapter à chaque usage, calculer un débit utile |
 | Vous y gagnez | Un tableau de bord qui devient rouge quand les utilisateurs souffrent, et qui reste vert le reste du temps |
 
@@ -208,6 +208,23 @@ Par exemple : « Part des questions vocales dont la première phrase commence à
 
 </details>
 
+### Exercice 4 · Choisir une limite qui informe
+
+Le 30 décembre 2026, le lab a mesuré 900 réponses du modèle 7B à une question par seconde. 438 ont commencé en 0,5 seconde ou moins, 888 en 1 seconde ou moins, et les 900 en 5 secondes ou moins. Calculez le SLI pour chacune des trois limites. Laquelle choisissez-vous pour le chat ?
+
+<details>
+<summary>Corrigé de l’exercice 4</summary>
+
+| Limite | SLI | Ce qu’il vous apprend |
+|---:|---:|---|
+| 0,5 s | 438 ÷ 900 = **48,7 %** | Toujours rouge. Cette carte ne peut pas lire une longue question aussi vite. |
+| 1 s | 888 ÷ 900 = **98,7 %** | Il bouge dès que l’attente s’allonge un peu. |
+| 5 s | 900 ÷ 900 = **100 %** | Toujours vert, même si l’attente passait de 0,9 à 4 secondes. |
+
+La limite se choisit avec l’utilisateur, et non pour obtenir un beau chiffre. On peut garder 5 secondes comme engagement et suivre 1 seconde en interne, pour voir venir une dégradation.
+
+</details>
+
 ## 11. À retenir
 
 - Une réponse sans erreur peut être une mauvaise réponse si elle arrive trop tard.
@@ -222,6 +239,7 @@ Par exemple : « Part des questions vocales dont la première phrase commence à
 - Les 60 requêtes : [requests.csv](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/requests.csv) (lignes 8 à 67) et leur bilan, [goodput.json](../../results/2026-11-17-baseline-7b-long-prompt-class-nominal/goodput.json).
 - Les limites de chaque classe : [values.yaml](../../gitops/observability/config/values.yaml), section `slo`.
 - Le programme qui classe les réponses : [tests/goodput.py](../../tests/goodput.py).
+- Les 900 réponses de l’exercice 4 : passages B01, B02 et B03 du [dossier du 30 décembre](../../results/2026-12-30-aks-t4-rejeu-bc/README.md), colonne `ttft_s`.
 - Le même usage avec le 1,5B : [goodput.json](../../results/2026-11-17-small-fp16-long-prompt-class/goodput.json).
 
 [Réviser dans l’atelier interactif](atelier.html#module-2) · [Suite : module 2, partie B](02-approfondir-les-indicateurs.md)

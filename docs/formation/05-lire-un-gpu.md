@@ -7,8 +7,8 @@
 | Fiche du module | |
 |---|---|
 | Niveau | Intermédiaire, après le module 4 |
-| Durée | Environ 70 min |
-| Vous saurez | Distinguer un GPU occupé d’un GPU saturé, utiliser la loi de Little, trouver la limite d’un service, calculer le nombre de cartes nécessaires |
+| Durée | Environ 80 min |
+| Vous saurez | Distinguer un GPU occupé d’un GPU saturé, utiliser la loi de Little, trouver la limite d’un service, calculer le nombre de cartes nécessaires, prévoir l’attente d’une question d’après sa longueur |
 | Vous y gagnez | Vous achetez une carte quand elle est utile, et vous évitez une promesse impossible à tenir |
 
 ## 1. Pourquoi ce module existe
@@ -103,17 +103,19 @@ L = \lambda \times W
 | Essai | Rythme λ | Durée moyenne W | Calcul λ × W | Compté par vLLM |
 |---|---:|---:|---:|---:|
 | Chat 7B | 1 /s | 4,84 s | **4,8** | **4,8** |
+| Chat 7B, rejeu du 30 décembre | 1 /s | 9,06 s | **9,1** | **8,9** |
 | Chat 1,5B | 2 /s | 2,97 s | 5,9 | 5,1 |
 | Conversation 7B | 0,5 /s | 14,07 s | 7,0 | 6,3 |
 | Documents 7B | 0,1 /s | 12,01 s | 1,2 | 0,9 |
 
-**Comment lire le résultat.** Les deux colonnes sont proches. Les mesures sont cohérentes. Les petits écarts viennent des périodes, qui ne coïncident pas exactement, et des requêtes encore en chemin.
+**Comment lire le résultat.** Les deux dernières colonnes sont proches. Les mesures sont cohérentes. La deuxième ligne est la plus précise : trois passages avec les mêmes 300 questions (module 1, partie C). Les petits écarts viennent des périodes, qui ne coïncident pas exactement, et des requêtes encore en chemin.
 
 **Ce qu’on y gagne en production.**
 
 1. **Vérifier.** Si vous calculez 5 et que le moteur en compte 40, l’une des mesures est fausse, ou des requêtes attendent quelque part.
 2. **Prévoir.** Si les réponses deviennent deux fois plus longues, il y aura deux fois plus de requêtes présentes, donc plus de mémoire occupée.
 3. **Estimer un délai.** W = L ÷ λ. Avec 60 requêtes présentes et 1,5 réponse par seconde, il faut environ 40 secondes pour traverser le service.
+4. **Savoir si un plafond agira.** Avec 9 requêtes présentes, limiter le moteur à 16 ne change rien. Le lab l’a vérifié en décembre (module 1, partie C).
 
 **La condition.** La loi suppose un régime stable : autant de requêtes sortent qu’il en entre. Pendant une montée en charge, elle ne s’applique pas telle quelle.
 
@@ -277,7 +279,37 @@ vLLM annonce au démarrage une place de 130 512 tokens. On vérifie : 130 512 ×
 
 **Et dans le chat ?** Dans les relevés du chat 7B, le cache ne dépasse jamais 3,5 %. La mémoire est presque vide : la première limite rencontrée sera le calcul. **Deux usages, deux limites, sur la même carte.**
 
-## 9. En production
+<a id="lecture"></a>
+## 9. Niveau expert · Prévoir l’attente d’après la longueur de la question
+
+**Pourquoi cet essai ?** Le 30 décembre 2026, le lab a envoyé trois fois les mêmes 300 questions au modèle 7B, une par seconde. Aucune file ne s’est formée. L’attente du premier mot vient donc surtout du temps que met la carte à **lire** la question. C’est le prefill du module 0.
+
+![900 réponses. L’attente du premier mot augmente en ligne presque droite avec la longueur de la question, de 0,2 seconde pour 128 tokens à environ 1 seconde pour 1 024 tokens. Seules les cinq questions les plus longues dépassent une seconde.](img/05-lecture.png)
+
+*Figure 5.3 · Chaque point est une réponse. La droite résume la tendance.*
+
+#### Équation 5.8 · Le temps de lecture d’une question
+
+**À quoi elle sert.** Prévoir l’attente du premier mot avant même d’envoyer la question.
+
+```math
+\text{TTFT} \approx t_0 + \frac{\text{tokens lus}}{v}
+```
+
+| Symbole | Signification | Ici |
+|---|---|---|
+| t<sub>0</sub> | Temps fixe, quelle que soit la question | 0,03 s |
+| v | Vitesse de lecture de la carte | 1 057 tokens par seconde |
+
+**Avec les chiffres du lab.** Pour 512 tokens : 0,03 + 512 ÷ 1 057 ≈ **0,51 s**. Pour 1 024 tokens : 0,03 + 1 024 ÷ 1 057 ≈ **1,00 s**. Le lab a mesuré 1,05 s en médiane.
+
+**Comment lire le résultat.** Cent tokens de plus à lire ajoutent environ un dixième de seconde d’écran vide.
+
+**Ce qu’on y gagne.** On passe d’une limite de temps à une limite de longueur. Dans cet essai, toutes les questions de 913 tokens ou moins ont commencé en moins d’une seconde. On sait aussi quel bouton tourner : raccourcir la question, ou réutiliser ce qui a déjà été lu, comme dans l’atelier A.
+
+> **Piège.** Une droite ne vaut que là où on l’a mesurée, ici de 128 à 1 024 tokens. Pour les documents de novembre, longs d’environ 2 700 tokens, elle annonce 2,6 secondes. Or le plus rapide des 60 a mis 3,1 secondes, et la moitié plus de 4,5. Le trajet et l’arrivée des questions n’étaient pas les mêmes non plus. Avant de prévoir plus loin, on mesure plus loin.
+
+## 10. En production
 
 ### Les quatre signaux à surveiller
 
@@ -300,7 +332,7 @@ L’utilisation du GPU n’y figure pas. Ce n’est pas un oubli.
 | File qui monte, cache loin d’être plein | Le calcul ne suit plus | Limiter les entrées, puis ajouter une copie |
 | File qui monte, cache proche de 100 % | La mémoire est pleine | Réduire le nombre de requêtes simultanées ou leur longueur |
 | File vide, premier mot lent | Questions très longues, ou problème avant le moteur | Regarder la longueur des questions, puis la passerelle |
-| File vide, texte qui défile lentement | Trop de requêtes dans le groupe | Baisser le nombre maximal de requêtes simultanées |
+| File vide, texte qui défile lentement | Trop de requêtes dans le groupe | Vérifier que le nombre maximal de requêtes simultanées est atteint, puis le baisser |
 | GPU peu utilisé, délais mauvais | Le problème est ailleurs | Vérifier le processeur, le réseau et le client |
 
 ### Une astuce d’expert
@@ -313,7 +345,7 @@ sum(rate(vllm:e2e_request_latency_seconds_sum[5m]))
 
 La somme des durées accumulées par seconde vaut exactement λ × W. Comparez-la à `sum(vllm:num_requests_running + vllm:num_requests_waiting)`. Si les deux courbes s’éloignent durablement, une mesure est fausse ou le service change de régime.
 
-## 10. S’entraîner
+## 11. S’entraîner
 
 ### Exercice 1 · Quelle carte faut-il doubler ?
 
@@ -364,7 +396,18 @@ Retard : (2,5 − 1,5) × 240 = **240 requêtes**. Ensuite, la carte termine 1,5
 
 </details>
 
-## 11. À retenir
+### Exercice 5 · Fixer une longueur maximale
+
+L’équipe produit veut un premier mot en 0,8 seconde au plus, à une question par seconde. Avec l’équation 5.8, quelle longueur maximale proposez-vous ? Que faites-vous avant de la mettre en place ?
+
+<details>
+<summary>Corrigé de l’exercice 5</summary>
+
+(0,8 − 0,03) × 1 057 ≈ **814 tokens**. C’est une prévision moyenne : la moitié des questions de cette taille attendront un peu plus. On prend une marge, par exemple 700 tokens, puis on vérifie par un essai. On prévoit aussi ce que voit l’utilisateur dont la question est trop longue : un message clair, et non un refus muet.
+
+</details>
+
+## 12. À retenir
 
 - L’utilisation du GPU dit que la carte travaille. Elle ne dit pas qu’elle est pleine.
 - La file d’attente et les délais disent la vérité.
@@ -373,12 +416,14 @@ Retard : (2,5 − 1,5) × 240 = **240 requêtes**. Ensuite, la carte termine 1,5
 - On s’engage sur la capacité utile, celle qui respecte les objectifs.
 - On garde 30 à 40 % de marge pour absorber les vagues.
 - La limite peut être le calcul ou la mémoire. Ce n’est pas la même solution.
+- Sans file d’attente, la longueur de la question décide de l’attente du premier mot.
 
-## 12. Où vérifier les chiffres
+## 13. Où vérifier les chiffres
 
 - Chat et lot, côté serveur : [chat](../../results/2026-11-17-small-fp16-interactive-class/server_window.json), [lot](../../results/2026-11-17-small-fp16-batch-class/server_window.json).
 - Montée en charge : [dossier de l’essai](../../results/2026-11-17-baseline-7b-sweep/), un rapport par palier.
-- Loi de Little : λ et W calculés sur les fichiers `requests.csv`, comparés à `running` et `waiting` des fichiers `server_window.json` des quatre essais.
+- Loi de Little : λ et W calculés sur les fichiers `requests.csv`, comparés à `running` et `waiting` des fichiers `server_window.json` des quatre essais de novembre.
+- Rejeu du 30 décembre et vitesse de lecture : `python3 tests/rejeu/lecture.py results/2026-12-30-aks-t4-rejeu-bc`, depuis la racine du dépôt ([le programme](../../tests/rejeu/lecture.py)).
 - Lot du 7B : [serveur](../../results/2026-11-17-baseline-7b-batch-class/server_window.json) et [client](../../results/2026-11-17-baseline-7b-batch-class/goodput.json).
 - Taille du cache : [mesures de référence, section 4](../BASELINE.md).
 - Définition de l’utilisation : [documentation NVIDIA NVML](https://docs.nvidia.com/deploy/nvml-api/structnvmlUtilization__t.html).

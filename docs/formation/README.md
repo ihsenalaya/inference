@@ -19,13 +19,14 @@ Le **SRE** (*Site Reliability Engineering*) relie en permanence deux mondes : ce
 | [0 · Comprendre le service et le métier](00-premiers-pas.md) | Quatre secondes d’attente, est-ce grave ? | Suivre une question jusqu’au GPU et calculer ses trois délais | 45 min |
 | [1A · Résumer 300 attentes en un chiffre](01-mesurer-sans-se-tromper.md) | Quel chiffre donner à l’équipe ? | Choisir entre moyenne, médiane et p95 | 50 min |
 | [1B · Savoir si un résultat est solide](01-approfondir-mesures.md) | Mon réglage a-t-il vraiment aidé ? | Mesurer le bruit et comparer deux réglages | 60 min |
-| [2A · Choisir le bon indicateur](02-classes-de-charge-et-sli.md) | Zéro erreur, et pourtant des plaintes ? | Construire un indicateur qui suit l’utilisateur | 45 min |
+| [1C · Mener une vraie comparaison](01-comparer-deux-reglages.md) | Limiter vLLM à 16 requêtes accélère-t-il le chat ? | Écrire une règle, comparer par paires, expliquer un résultat nul | 60 min |
+| [2A · Choisir le bon indicateur](02-classes-de-charge-et-sli.md) | Zéro erreur, et pourtant des plaintes ? | Construire un indicateur qui suit l’utilisateur | 50 min |
 | [2B · Où mesurer](02-approfondir-les-indicateurs.md) | Deux outils, deux chiffres : lequel croire ? | Lire un histogramme Prometheus | 45 min |
 | [3 · Objectif et budget d’erreur](03-slo-et-budget-derreur.md) | 55 sur 60, est-ce suffisant ? | S’engager sur un chiffre et décider avec lui | 50 min |
 | [4 · Alerter au bon moment](04-burn-rate-et-alertes.md) | Pourquoi l’alerte est-elle muette ? | Régler et vérifier une alerte | 60 min |
-| [5 · Lire un GPU et trouver sa limite](05-lire-un-gpu.md) | GPU à 100 % : faut-il en acheter un autre ? | Trouver une limite et dimensionner | 70 min |
+| [5 · Lire un GPU et trouver sa limite](05-lire-un-gpu.md) | GPU à 100 % : faut-il en acheter un autre ? | Trouver une limite et dimensionner | 80 min |
 | [6 · Être prêt avant le pic](06-demarrage-a-froid.md) | Peut-on ajouter une copie au dernier moment ? | Mesurer un démarrage et l’anticiper | 45 min |
-| [7 · Santé et rendement du GPU](07-sante-et-efficacite-du-gpu.md) | Carte en panne ? Réglage rentable ? | Lire un diagnostic et calculer un coût | 50 min |
+| [7 · Santé et rendement du GPU](07-sante-et-efficacite-du-gpu.md) | Carte en panne ? Réglage rentable ? | Lire un diagnostic et calculer un coût | 55 min |
 | [8 · Prendre l’astreinte](08-mise-en-situation.md) | Que fait-on maintenant ? | Mener une enquête de bout en bout | 60 min |
 | [Atelier A · Router entre deux GPU](tp-llmd-2t4.md) | Le routeur aide-t-il tout le monde ? | Comparer deux trajets | 30 min |
 | [Atelier B · Partager les GPU](tp-kai-2t4.md) | Pourquoi mon calcul attend-il ? | Séparer attente et calcul | 30 min |

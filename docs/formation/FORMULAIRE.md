@@ -15,7 +15,9 @@ Gardez cette page ouverte pendant les modules et pendant votre astreinte. Chaque
 | Est-ce acceptable ? | SLO et budget consommé | [3](03-slo-et-budget-derreur.md) |
 | Faut-il réveiller quelqu’un ? | Vitesse de consommation, sur deux fenêtres | [4](04-burn-rate-et-alertes.md) |
 | Mon réglage a-t-il aidé ? | Écart entre A et B, avec sa marge | [1B](01-approfondir-mesures.md) |
+| Mon essai peut-il montrer quelque chose ? | Requêtes présentes, comparées à la limite testée | [1C](01-comparer-deux-reglages.md) |
 | La carte est-elle saturée ? | File d’attente, délais, cache KV | [5](05-lire-un-gpu.md) |
+| Combien de temps pour lire cette question ? | Nombre de tokens ÷ vitesse de lecture | [5](05-lire-un-gpu.md) |
 | Combien de cartes faut-il ? | Débit du pic ÷ capacité utile | [5](05-lire-un-gpu.md) |
 | Le renfort arrivera-t-il à temps ? | Temps de préparation | [6](06-demarrage-a-froid.md) |
 | La carte est-elle en panne ? | Code XID, journal, diagnostic | [7](07-sante-et-efficacite-du-gpu.md) |
@@ -125,6 +127,21 @@ s = \sqrt{\frac{(x_1 - \bar{x})^2 + (x_2 - \bar{x})^2 + \dots + (x_n - \bar{x})^
 
 ```math
 \text{cov}(x, y) = \frac{\sum (x_i - \bar{x})(y_i - \bar{y})}{n - 1} \qquad r = \frac{\text{cov}(x, y)}{s_x \, s_y}
+```
+
+
+### [Module 1C · Comparaison par paires](01-comparer-deux-reglages.md)
+
+**1.14 · L’écart d’une paire.** Mesurer l’effet d’un réglage en effaçant ce que les deux passages ont en commun.
+
+```math
+d = \text{p95}_{\text{C}} - \text{p95}_{\text{B}}
+```
+
+**1.15 · La marge d’une comparaison par paires.** Savoir si la moyenne des écarts peut venir du hasard. C’est la version « par paires » de l’équation 1.12.
+
+```math
+\text{marge} = t \times \frac{s_d}{\sqrt{n}}
 ```
 
 
@@ -280,6 +297,12 @@ L = \lambda \times W
 \text{octets par token} = 2 \times \text{couches} \times \text{têtes KV} \times \text{taille d'une tête} \times \text{octets par nombre}
 ```
 
+**5.8 · Le temps de lecture d’une question.** Prévoir l’attente du premier mot avant même d’envoyer la question.
+
+```math
+\text{TTFT} \approx t_0 + \frac{\text{tokens lus}}{v}
+```
+
 
 ### [Module 6 · Démarrage](06-demarrage-a-froid.md)
 
@@ -390,7 +413,9 @@ T_{\text{panne}} = T_{\text{détecter}} + T_{\text{réagir}} + T_{\text{rétabli
 | Fenêtre de contexte | 4 096 tokens |
 | Capacité maximale du 7B sur une T4, profil de l’essai | 1,5 réponse/s |
 | Capacité utile du même service | environ 1 réponse/s |
+| Vitesse de lecture du 7B sur une T4, de 128 à 1 024 tokens | environ 1 050 tokens/s |
 | Copie supplémentaire prête, machine déjà là | 6 min 51 s |
+| Relance de vLLM seul, tout étant sur la machine | de 42 s à 3 min 12 s |
 | Nouvelle machine GPU prête | 12 min 01 s |
 
 ## 4. Les mesures à connaître dans Prometheus
@@ -442,6 +467,7 @@ T_{\text{panne}} = T_{\text{détecter}} + T_{\text{réagir}} + T_{\text{rétabli
 | **Disponibilité** | Part des requêtes sans échec du service. | [3](03-slo-et-budget-derreur.md) |
 | **Écart-type** | Distance habituelle entre un résultat et la moyenne. | [1B](01-approfondir-mesures.md) |
 | **Échauffement** | Première période du test, qu’on ne compte pas. | [1A](01-mesurer-sans-se-tromper.md) |
+| **Empreinte (SHA-256)** | Suite de 64 caractères calculée à partir d’un contenu. Si le contenu change, elle change. | [1C](01-comparer-deux-reglages.md) |
 | **Étendue** | Différence entre le plus grand et le plus petit résultat. | [1B](01-approfondir-mesures.md) |
 | **Étiquette (label)** | Information attachée à une métrique pour la filtrer. | [2B](02-approfondir-les-indicateurs.md) |
 | **Fenêtre** | Période sur laquelle on calcule. | [2B](02-approfondir-les-indicateurs.md) |
@@ -451,6 +477,7 @@ T_{\text{panne}} = T_{\text{détecter}} + T_{\text{réagir}} + T_{\text{rétabli
 | **Fiche d’intervention (runbook)** | Marche à suivre écrite à l’avance pour une alerte. | [4](04-burn-rate-et-alertes.md) |
 | **File** | Groupe de travaux soumis aux mêmes règles de partage. | [B](tp-kai-2t4.md) |
 | **Fréquence (MHz)** | Vitesse de travail des unités de calcul. | [7](07-sante-et-efficacite-du-gpu.md) |
+| **Garde-fou** | Mesure qui ne doit pas se dégrader, même si l’indicateur principal s’améliore. | [1C](01-comparer-deux-reglages.md) |
 | **GPU** | Processeur capable de faire énormément de calculs en parallèle. | [0](00-premiers-pas.md) |
 | **Hypothèse** | Explication possible, qu’un essai peut confirmer ou contredire. | [8](08-mise-en-situation.md) |
 | **Image** | Paquet qui contient le logiciel à lancer. | [6](06-demarrage-a-froid.md) |
@@ -471,10 +498,12 @@ T_{\text{panne}} = T_{\text{détecter}} + T_{\text{réagir}} + T_{\text{rétabli
 | **Ordonnanceur** | Programme qui choisit quand et sur quelle machine un travail démarre. | [B](tp-kai-2t4.md) |
 | **p95** | Valeur sous laquelle se trouvent environ 95 % des réponses. | [1A](01-mesurer-sans-se-tromper.md) |
 | **p99** | Même idée avec 99 %. Il décrit les attentes très longues. | [1A](01-mesurer-sans-se-tromper.md) |
+| **Paire** | Un passage de chaque réglage, faits l’un après l’autre avec les mêmes questions. | [1C](01-comparer-deux-reglages.md) |
 | **PCIe** | Liaison qui relie la carte au reste de la machine. | [7](07-sante-et-efficacite-du-gpu.md) |
 | **`Pending`** | État d’un pod créé, mais pas encore placé. | [B](tp-kai-2t4.md) |
 | **Pilote (driver)** | Logiciel qui permet au système d’utiliser la carte. | [6](06-demarrage-a-froid.md) |
 | **Plafond** | Nombre maximal de cartes qu’une file peut utiliser. | [B](tp-kai-2t4.md) |
+| **Plafond de requêtes (`max-num-seqs`)** | Nombre maximal de requêtes que vLLM fait avancer ensemble. Les suivantes attendent. | [1C](01-comparer-deux-reglages.md) |
 | **Pod** | Unité que Kubernetes place et démarre sur une machine. | [0](00-premiers-pas.md) |
 | **Poids du modèle** | Les fichiers que le modèle doit charger pour répondre. | [6](06-demarrage-a-froid.md) |
 | **Préemption** | Le moteur interrompt une requête pour libérer de la mémoire. | [5](05-lire-un-gpu.md) |
@@ -484,10 +513,12 @@ T_{\text{panne}} = T_{\text{détecter}} + T_{\text{réagir}} + T_{\text{rétabli
 | **Prometheus** | Outil qui relève les mesures du service à intervalles réguliers et les conserve. | [2B](02-approfondir-les-indicateurs.md) |
 | **Prompt** | Tout le texte donné au modèle : la question, les consignes, l’historique, les documents. | [0](00-premiers-pas.md) |
 | **PromQL** | Langage pour interroger Prometheus. | [2B](02-approfondir-les-indicateurs.md) |
+| **Protocole** | Texte écrit avant l’essai : ce qu’on teste, comment, et ce qui fera décider. | [1C](01-comparer-deux-reglages.md) |
 | **RAG** | Question accompagnée de documents que le modèle doit lire avant de répondre. | [2A](02-classes-de-charge-et-sli.md) |
 | **Rapport de santé** | Un journal des événements passés de la carte. | [7](07-sante-et-efficacite-du-gpu.md) |
 | **Réglage A** | La configuration actuelle. On l’appelle aussi la référence. | [1B](01-approfondir-mesures.md) |
 | **Réglage B** | La même configuration avec un seul changement. | [1B](01-approfondir-mesures.md) |
+| **Rejeu** | On renvoie les mêmes questions, dans le même ordre, au même rythme. | [1C](01-comparer-deux-reglages.md) |
 | **Relève** | Message transmis à la personne qui prend la suite. | [8](08-mise-en-situation.md) |
 | **Répétition** | Le même test, relancé sans rien changer. | [1B](01-approfondir-mesures.md) |
 | **Réponse conforme** | Réponse sans erreur, qui respecte toutes les limites de sa classe. | [2A](02-classes-de-charge-et-sli.md) |
@@ -506,6 +537,7 @@ T_{\text{panne}} = T_{\text{détecter}} + T_{\text{réagir}} + T_{\text{rétabli
 | **Token** | Morceau de texte que le modèle lit ou écrit. Un mot courant fait environ 1 à 2 tokens. | [0](00-premiers-pas.md) |
 | **Traitement par groupe (batching)** | Le moteur fait avancer plusieurs requêtes ensemble, token par token. | [5](05-lire-un-gpu.md) |
 | **Utilisation du GPU** | Part du temps pendant laquelle **au moins un** calcul tourne sur la carte. | [5](05-lire-un-gpu.md) |
+| **Variable cachée** | Chose qui change pendant l’essai sans qu’on l’ait décidé, et qui modifie le résultat. | [1C](01-comparer-deux-reglages.md) |
 | **Vitesse de consommation (burn rate)** | De combien de fois on dépasse le rythme d’erreurs autorisé. | [4](04-burn-rate-et-alertes.md) |
 | **vLLM** | Le moteur : il charge le modèle sur le GPU et répond aux requêtes. | [0](00-premiers-pas.md) |
 | **Watt (W)** | Puissance : l’énergie consommée chaque seconde. | [7](07-sante-et-efficacite-du-gpu.md) |
