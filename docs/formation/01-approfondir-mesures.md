@@ -151,6 +151,32 @@ Le même calcul, appliqué aux mêmes trois essais, donne des résultats très d
 
 *Figure 1.3 · Plus on regarde les cas extrêmes, plus le chiffre bouge d’un essai à l’autre.*
 
+<!-- bruit-debits:debut -->
+**D’où viennent ces pourcentages ?** Voici les résultats des trois essais pour trois des sept indicateurs. Cliquez sur une valeur pour la voir dans le fichier. Les trois dernières colonnes sont calculées avec toutes les décimales.
+
+| Indicateur | Essai 1 | Essai 2 | Essai 3 | Moyenne | Écart-type | **Bruit (CV)** |
+|---|---:|---:|---:|---:|---:|---:|
+| Réponses par seconde | [0,979](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L113) | [0,977](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L113) | [0,980](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L113) | 0,978 | 0,0017 | **0,2 %** |
+| Débit de texte, en tokens/s | [146,0](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L111) | [140,9](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L111) | [148,7](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L111) | 145,2 | 3,96 | **2,7 %** |
+| Attente du premier mot, p95, en secondes | [1,652](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L88) | [1,954](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L88) | [2,855](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L88) | 2,153 | 0,626 | **29,1 %** |
+
+**Le calcul pour le débit de texte.** Ce sont les équations 1.7, 1.8 et 1.9, avec d’autres nombres.
+
+1. **La moyenne.** (146,0 + 140,9 + 148,7) ÷ 3 = **145,2 tokens/s**.
+2. **Les écarts à la moyenne.** +0,8, −4,3 et +3,5 tokens/s.
+3. **L’écart-type.** Les carrés valent 0,64, 18,49 et 12,25. Leur somme vaut 31,38. On divise par 2, puis on prend la racine : √15,69 ≈ **3,96 tokens/s**.
+4. **Le bruit.** 3,96 ÷ 145,2 × 100 ≈ **2,7 %**.
+
+**Comment s’en servir.** Le réglage n’a pas changé entre les trois essais. Ces écarts sont donc du bruit, pas un progrès. Après un changement de réglage, comparez l’écart obtenu à ce bruit.
+
+| Vous observez, sur un seul essai | Bruit habituel | Ce que vous pouvez en dire |
+|---|---:|---|
+| Le p95 du premier mot baisse de 10 % | 29,1 % | Rien. Il bouge davantage tout seul. |
+| Le débit de texte monte de 20 % | 2,7 % | L’écart dépasse nettement le bruit. Il reste à vérifier la longueur des réponses ([étape 3](#debit)) et à répéter. |
+
+Trois essais donnent une estimation grossière du bruit. Pour refaire le tableau, lancez depuis la racine du dépôt `python3 tests/noise.py "results/2026-11-17-baseline-7b-steady-noise-r[123]"` et lisez la colonne `CV (%)`.
+<!-- bruit-debits:fin -->
+
 **Pourquoi le p95 bouge-t-il autant ?** Classez les 300 attentes de la plus courte à la plus longue. Le p95 se trouve vers la 285ᵉ : il reste 15 réponses derrière. Quelques questions longues qui arrivent en même temps suffisent à le déplacer.
 
 *Exemple inventé.* Une attente normale ne dépasse pas 1,6 seconde. Une attente lente dure 3 secondes.
