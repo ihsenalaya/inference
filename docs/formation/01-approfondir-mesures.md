@@ -313,12 +313,24 @@ L’attente du premier mot au p95 passe de 1,954 à 2,855 secondes, soit **0,9 s
 | Symbole | Signification | Ici |
 |---|---|---|
 | t | Coefficient de Student. Il est plus grand quand on a peu d’essais. Il se lit dans une table. | 2,776 pour 3 essais de chaque côté |
-| s | **Le bruit calculé à l’étape 2** : l’écart-type d’un essai à l’autre ([équation 1.8](#bruit)) | 0,626 s |
+| s | **Le bruit de l’indicateur comparé** : son écart-type d’un essai à l’autre ([équation 1.8](#bruit)) | 0,626 s, pour le p95 du premier mot |
 | n | Nombre d’essais **de chaque côté** | 3 |
 
 **Le lien avec le bruit.** Le bruit dit de combien un essai bouge tout seul. La marge dit de combien l’écart entre A et B peut se tromper à cause de ce bruit. Deux fois moins de bruit donne une marge deux fois plus petite. Prenez bien s en secondes (0,626 s), pas le CV de 29,1 %, qui exprime le même bruit en pourcentage de la moyenne.
 
-**Avec les chiffres du lab.** 2,776 × 0,626 × √(2 ÷ 3) ≈ **1,42 s**.
+**Avec les chiffres du lab, pour le p95 du premier mot.** 2,776 × 0,626 × √(2 ÷ 3) ≈ **1,42 s**.
+
+**Quel bruit choisir ?** Chaque indicateur a le sien. Prenez l’écart-type de l’indicateur que vous comparez, dans son unité.
+
+| Vous comparez A et B sur | s à utiliser | Marge avec 3 essais de chaque côté |
+|---|---:|---:|
+| **Attente du premier mot, p95** (l’exemple ci-dessus) | **0,626 s** | **1,42 s** |
+| Attente du premier mot, médiane | 0,073 s | 0,17 s |
+| Réponse complète, p95 | 5,82 s | 13,2 s |
+| Débit de texte | 3,96 tokens/s | 9,0 tokens/s |
+| Réponses par seconde | 0,0017 | 0,004 |
+
+*Exemple inventé.* A produit 145 tokens/s en moyenne et B 150. L’écart de 5 est plus petit que la marge de 9 : on ne peut pas conclure.
 
 **Comment lire le résultat.** Avec trois essais de A et trois essais de B, un gain inférieur à 1,42 seconde reste invisible. Votre demi-seconde est perdue dans le bruit.
 
