@@ -313,8 +313,10 @@ L’attente du premier mot au p95 passe de 1,954 à 2,855 secondes, soit **0,9 s
 | Symbole | Signification | Ici |
 |---|---|---|
 | t | Coefficient de Student. Il est plus grand quand on a peu d’essais. Il se lit dans une table. | 2,776 pour 3 essais de chaque côté |
-| s | Écart-type d’un essai à l’autre | 0,626 s |
+| s | **Le bruit calculé à l’étape 2** : l’écart-type d’un essai à l’autre ([équation 1.8](#bruit)) | 0,626 s |
 | n | Nombre d’essais **de chaque côté** | 3 |
+
+**Le lien avec le bruit.** Le bruit dit de combien un essai bouge tout seul. La marge dit de combien l’écart entre A et B peut se tromper à cause de ce bruit. Deux fois moins de bruit donne une marge deux fois plus petite. Prenez bien s en secondes (0,626 s), pas le CV de 29,1 %, qui exprime le même bruit en pourcentage de la moyenne.
 
 **Avec les chiffres du lab.** 2,776 × 0,626 × √(2 ÷ 3) ≈ **1,42 s**.
 
