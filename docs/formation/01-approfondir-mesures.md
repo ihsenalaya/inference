@@ -358,15 +358,49 @@ Ces chiffres supposent que B varie autant que A et que les essais sont indépend
 
 On présente le résultat sous la forme « écart mesuré ± marge ». Pour une attente, un écart négatif est une bonne nouvelle : B attend moins que A.
 
-![Trois intervalles inventés. Le premier passe par zéro, le deuxième est négatif mais petit, le troisième dépasse entièrement le gain visé de 0,3 seconde.](img/01b-intervalles.png)
+![Trois intervalles mesurés au lab. De B à C, l’intervalle va de −0,017 à +0,024 seconde et contient zéro. Du 7B au 1,5B, celui du p95 va de −3,30 à −0,20 seconde et celui de la médiane de −0,68 à −0,32 seconde, au-delà du gain visé de 0,3 seconde.](img/01b-intervalles.png)
 
-*Figure 1.5 · Trois résultats possibles, avec un gain utile fixé d’avance à 0,3 seconde. Exemples inventés.*
+*Figure 1.5 · Trois intervalles calculés avec les essais du lab, comparés à un gain utile de 0,3 seconde.*
 
-| Cas | Intervalle | Ce que l’on sait | Décision |
-|---|---|---|---|
-| 1 | de −0,8 à +0,2 s | L’intervalle contient zéro : B peut aider ou gêner. | On ne déploie pas. On répète. |
-| 2 | de −0,5 à −0,1 s | B aide, mais peut-être de 0,1 seconde seulement. | On répète si l’enjeu le mérite. |
-| 3 | de −0,7 à −0,4 s | B fait gagner au moins 0,4 seconde. | On déploie, après contrôle des échecs. |
+Les écarts portent sur l’attente du premier mot. Ils se lisent « second moins premier ».
+
+| Cas | Ce qu’on compare | Intervalle | Ce que l’on sait | Décision |
+|---|---|---|---|---|
+| 1 | B, réglage par défaut, et C, `--max-num-seqs 16` (p95) | de −0,017 à +0,024 s | L’intervalle contient zéro : C peut aider ou gêner. Il reste loin de −0,3 s. | On garde B. |
+| 2 | Le modèle 7B et le modèle 1,5B (**p95**) | de −3,30 à −0,20 s | Le 1,5B répond plus tôt, mais peut-être de 0,2 seconde seulement. | On répète si l’enjeu le mérite. |
+| 3 | Les mêmes essais (**médiane**) | de −0,68 à −0,32 s | Le 1,5B fait gagner au moins 0,32 seconde. | Gain utile confirmé. On vérifie ensuite les échecs et la qualité. |
+
+**Les mêmes essais donnent les cas 2 et 3.** Au p95, l’écart moyen est plus grand (−1,75 s contre −0,50 s), mais la marge aussi (1,55 s contre 0,18 s). Le p95 du 7B est trop bruyant pour garantir 0,3 seconde. La médiane, plus stable, le permet tout juste.
+
+| Attente du premier mot | 7B, essais 1, 2 et 3 | 1,5B, essais 1, 2 et 3 | Écart ± marge |
+|---|---|---|---:|
+| p95 | [1,652](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L88) ; [1,954](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L88) ; [2,855](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L88) s | [0,428](../../results/2026-11-17-small-fp16-steady-noise-r1/stage_1_lifecycle_metrics.json#L88) ; [0,375](../../results/2026-11-17-small-fp16-steady-noise-r2/stage_1_lifecycle_metrics.json#L88) ; [0,416](../../results/2026-11-17-small-fp16-steady-noise-r3/stage_1_lifecycle_metrics.json#L88) s | −1,75 ± 1,55 s |
+| Médiane | [0,653](../../results/2026-11-17-baseline-7b-steady-noise-r1/stage_1_lifecycle_metrics.json#L85) ; [0,666](../../results/2026-11-17-baseline-7b-steady-noise-r2/stage_1_lifecycle_metrics.json#L85) ; [0,786](../../results/2026-11-17-baseline-7b-steady-noise-r3/stage_1_lifecycle_metrics.json#L85) s | [0,204](../../results/2026-11-17-small-fp16-steady-noise-r1/stage_1_lifecycle_metrics.json#L85) ; [0,196](../../results/2026-11-17-small-fp16-steady-noise-r2/stage_1_lifecycle_metrics.json#L85) ; [0,200](../../results/2026-11-17-small-fp16-steady-noise-r3/stage_1_lifecycle_metrics.json#L85) s | −0,50 ± 0,18 s |
+
+**À ne pas oublier en lisant ces chiffres.**
+
+- **Deux choses changent entre le 7B et le 1,5B :** le modèle et la charge, 1 puis 2 requêtes par seconde. C’est un exercice de lecture. La règle 3 n’est pas respectée. Le 1,5B répond pourtant plus tôt avec deux fois plus de requêtes.
+- **La qualité des réponses n’a pas été comparée.** Ces chiffres ne suffisent pas pour déployer le 1,5B.
+- **Le seuil de 0,3 seconde** avait été fixé d’avance pour B et C. On le reprend ici pour les deux modèles, après les mesures.
+- **Trois essais par côté** donnent une marge approximative. Pour B et C, le protocole prévoyait dix paires.
+
+<details>
+<summary>D’où viennent ces marges ?</summary>
+
+**Cas 1.** B et C ont reçu les mêmes questions. On calcule la marge sur les écarts de chaque paire, soit 20 ms. La [partie C](01-comparer-deux-reglages.md) détaille ce calcul.
+
+**Cas 2 et 3.** L’équation 1.12 suppose le même bruit des deux côtés. Ce n’est pas le cas : au p95, l’écart-type vaut 0,626 s pour le 7B et 0,028 s pour le 1,5B. On utilise la variante de Welch, qui garde les deux bruits.
+
+```math
+\text{marge} = t \times \sqrt{\frac{s_A^2}{n} + \frac{s_B^2}{n}}
+```
+
+- **p95.** 4,29 × √(0,626² ÷ 3 + 0,028² ÷ 3) ≈ **1,55 s**.
+- **Médiane.** 4,28 × √(0,0733² ÷ 3 + 0,0041² ÷ 3) ≈ **0,18 s**.
+
+Le coefficient t passe de 2,776 à environ 4,3, car presque tout le bruit vient des trois essais du 7B.
+
+</details>
 
 ## 7. Étape 5 · Le piège des survivants
 
